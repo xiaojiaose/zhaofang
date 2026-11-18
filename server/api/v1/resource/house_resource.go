@@ -6,6 +6,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	response2 "github.com/flipped-aurora/gin-vue-admin/server/model/house/response"
+	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
@@ -54,9 +55,9 @@ func (h *HouseResourceApi) States(c *gin.Context) {
 		return
 	}
 
-	status := "待出租"
+	status := house.ResourceStatusOnShelf
 	if req.State == 2 {
-		status = "已下架"
+		status = house.ResourceStatusOffShelf
 	}
 	err = ResourceService.SetState(req.Ids, status)
 	if err != nil {
@@ -83,13 +84,13 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 		return
 	}
 
-	approvalStatus := "未通过"
+	approvalStatus := house.ResourceApprovalRejected
 	status := ""
 	if req.State == 1 {
-		approvalStatus = "通过"
-		status = "待出租" // 上架
+		approvalStatus = house.ResourceApprovalPassed
+		status = house.ResourceStatusOnShelf // 上架
 	} else if req.State == 2 {
-		status = "已下架" // 下架
+		status = house.ResourceStatusOffShelf // 下架
 	}
 	err = ResourceService.SetApprovalStatus(req.Ids, approvalStatus, status)
 	if err != nil {
@@ -140,8 +141,8 @@ func (h *HouseResourceApi) List(c *gin.Context) {
 	//}
 
 	list, total, err = ResourceService.GetPage(pageInfo.XiaoquId, uId, pageInfo.ApprovalStatus, "", pageInfo.PageInfo, pageInfo.OrderKey, pageInfo.Desc, request.SearchOther{
-		Phone:  pageInfo.Phone,
-		Status: pageInfo.Status,
+		Phone:          pageInfo.Phone,
+		Status:         pageInfo.Status,
 		UpdatedAtStart: pageInfo.UpdatedAtStart,
 		UpdatedAtLast:  pageInfo.UpdatedAtLast,
 	})
@@ -245,6 +246,11 @@ func (h *HouseResourceApi) ListByUserId(c *gin.Context) {
 	user, _ := UserService.FindUserById(int(userId))
 	resourceList := list.([]house.Resource)
 	count, _ := ResourceService.CountOnShelfByUser(userId)
+	// 上架总数取自权益批次，和 ensurePublishQuota 的判断同一个来源。
+	publishTotal, err := MembershipEntitlementService.TotalCapacity(userId, membershipModel.EntitlementPublishSlot)
+	if err != nil {
+		global.GVA_LOG.Error("读取上架额度失败", zap.Uint("userID", userId), zap.Error(err))
+	}
 	var result []response2.MyResourceResponse
 	for _, item := range resourceList {
 		result = append(result, response2.MyResourceResponse{
@@ -252,9 +258,9 @@ func (h *HouseResourceApi) ListByUserId(c *gin.Context) {
 			WxNo:               user.WxNo,
 			WxNickName:         user.WxNickName,
 			HeaderImg:          user.HeaderImg,
-			PublishQuotaTotal:  user.PublishQuotaTotal,
+			PublishQuotaTotal:  publishTotal,
 			PublishQuotaUsed:   int(count),
-			PublishQuotaRemain: maxInt(user.PublishQuotaTotal-int(count), 0),
+			PublishQuotaRemain: maxInt(publishTotal-int(count), 0),
 		})
 	}
 	response.OkWithDetailed(response.PageResult{
@@ -299,7 +305,7 @@ func (h *HouseResourceApi) Create(c *gin.Context) {
 	req.DistrictIds = xiaoqu.DistrictIds
 	req.City = xiaoqu.City
 	req.Area = xiaoqu.Area
-	req.Status = "待出租"
+	req.Status = house.ResourceStatusOnShelf
 	err = ResourceService.CreateOrUpdate(&req)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)

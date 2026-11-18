@@ -288,3 +288,11 @@ mcp:
     sse_path: /sse
     message_path: /message
     url_prefix: ''
+virtual-call:
+    # 供应商标识，留空走空实现（本期未对接）
+    provider: ""
+    # 房东真实号码的加密密钥，必须 32 字节（AES-256）
+    # 换掉这个值会导致已有密文全部无法解密，虚拟号绑定永久失效
+    phone-encrypt-key: 6t8R1OX3wWK9YbKt2aCqYPtm4lBcOnjS
+    app-key: ""
+    app-secret: ""

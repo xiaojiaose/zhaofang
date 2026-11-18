@@ -25,6 +25,14 @@ func (s *ApiRouter) InitApiAuthRouter(Router *gin.RouterGroup) {
 	statisApi := v1.ApiGroupApp.Statis
 	xiaoQuApi := v1.ApiGroupApp.XiaoQu
 	fileUploadApi := v1.ApiGroupApp.ExampleApiGroup.FileUploadAndDownloadApi
+	membershipApi := v1.ApiGroupApp.MembershipAdmin
+	popupApi := v1.ApiGroupApp.PopupAdmin
+	featureApi := v1.ApiGroupApp.FeatureSwitch
+	dashboardApi := v1.ApiGroupApp.Dashboard
+	auditApi := v1.ApiGroupApp.Audit
+	inviteAdminApi := v1.ApiGroupApp.InviteAdmin
+	identityAdminApi := v1.ApiGroupApp.IdentityAdmin
+	companyAdminApi := v1.ApiGroupApp.CompanyAdmin
 
 	{
 		houseRouter.POST("xiaoqu", xiaoQuApi.List)
@@ -47,6 +55,45 @@ func (s *ApiRouter) InitApiAuthRouter(Router *gin.RouterGroup) {
 		houseRecordRouter.POST("contactQuota/list", resourceApi.ContactQuotaList)
 		houseRecordRouter.POST("landlordContactView/list", resourceApi.LandlordContactViewList)
 		houseRecordRouter.POST("landlordContactView/action", resourceApi.LandlordContactViewAction)
+
+		// R-19/R-21：线下收款登记是权益开通的唯一入口，小程序侧没有下单动作。
+		// 全部挂 OperationRecord：这些操作会改用户的付费权益，必须留审计。
+		houseRecordRouter.POST("membership/payment", membershipApi.PaymentRegister)
+		houseRecordRouter.POST("membership/payment/cancel", membershipApi.PaymentCancel)
+		houseRecordRouter.POST("membership/payment/list", membershipApi.PaymentList)
+		houseRecordRouter.GET("membership/product/list", membershipApi.ProductList)
+		houseRecordRouter.POST("membership/plan/save", membershipApi.PlanSave)
+		houseRecordRouter.POST("membership/package/save", membershipApi.PackageSave)
+		houseRecordRouter.GET("membership/user", membershipApi.UserEntitlement)
+
+		// R-23：首页弹窗配置。挂 OperationRecord——
+		// 弹窗是直接面向所有用户的内容，改了要能查出是谁改的。
+		houseRecordRouter.POST("popup/save", popupApi.PopupSave)
+		houseRecordRouter.GET("popup/list", popupApi.PopupList)
+		houseRecordRouter.POST("popup/toggle", popupApi.PopupToggle)
+
+		// R-22：功能开关。查询不挂 OperationRecord（只读，而且后台页面
+		// 每次打开都会调），修改挂上——关停一个功能影响所有用户。
+		houseRouter.GET("feature/list", featureApi.List)
+		houseRecordRouter.POST("feature/toggle", featureApi.Toggle)
+
+		// §10.2：数据中心。只读，不挂 OperationRecord——
+		// 后台首页打开就会调，每次都写操作记录会把那张表淹掉。
+		houseRouter.POST("statistics/dashboard", dashboardApi.Dashboard)
+
+		// §8.2 操作记录、§10.3 留痕查询。全部只读，不挂 OperationRecord——
+		// 给审计查询再写一条操作记录，查的人自己就成了最新一条记录。
+		houseRouter.GET("audit/list", auditApi.List)
+		houseRouter.GET("audit/timeline", auditApi.Timeline)
+		// §10.1：索引同步状态，回答"这套房源为什么搜不到"。
+		houseRouter.GET("audit/indexSyncStatus", auditApi.IndexSyncStatus)
+
+		// §8.2 后台查询。列表只读不挂 OperationRecord，
+		// 删除实名记录挂上——那是不可逆的操作。
+		houseRouter.GET("invite/admin/list", inviteAdminApi.InviteList)
+		houseRouter.GET("identity/admin/list", identityAdminApi.IdentityList)
+		houseRecordRouter.POST("identity/admin/delete", identityAdminApi.IdentityDelete)
+		houseRouter.GET("company/admin/list", companyAdminApi.CompanyList)
 	}
 
 	{

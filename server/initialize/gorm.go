@@ -1,8 +1,12 @@
 package initialize
 
 import (
+	"github.com/flipped-aurora/gin-vue-admin/server/model/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/feature"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/popup"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/search"
 	"os"
 
@@ -70,13 +74,35 @@ func RegisterTables() {
 		example.ExaFileUploadAndDownload{},
 		example.ExaAttachmentCategory{},
 
+		audit.AuditEvent{},
+		search.ResourceIndexSync{},
+		feature.FeatureSwitch{},
+		popup.PopupAd{},
+		popup.PopupAdDelivery{},
 		human.WxUser{},
 		human.Human{},
+		human.LandlordProfile{},
+		human.IdentityVerification{},
+		membership.MembershipPlan{},
+		membership.EntitlementPackage{},
+		membership.UserMembership{},
+		membership.EntitlementLot{},
+		membership.EntitlementAllocation{},
+		membership.EntitlementUsageLog{},
+		membership.EntitlementGrantLog{},
+		membership.OfflinePayment{},
+		membership.Company{},
+		membership.CompanyMember{},
+		membership.CompanyJoinRequest{},
 		house.Resource{},
 		search.StatisData{},
 		house.Favorite{},
 		house.RewardApplication{},
 		house.ContactQuotaLog{},
+		house.ContactEvent{},
+		house.VirtualNumberBinding{},
+		house.LandlordInvite{},
+		house.CallRecord{},
 		house.LandlordContactView{},
 		house.ShareToken{},
 		house.BatchUploadRecord{},
@@ -98,4 +124,14 @@ func RegisterTables() {
 		os.Exit(0)
 	}
 	global.GVA_LOG.Info("register table success")
+
+	// 建表完成后回填本期新增字段的存量数据，幂等、可重复执行。
+	MigrateResourceFields()
+	// 商品配置种子数据：不存在才插入，不覆盖后台改过的配置。
+	SeedMembershipProducts()
+	// 存量额度迁成权益批次。必须排在服务接请求之前——
+	// 额度判断已经切到批次，没迁的用户额度会是 0。
+	MigrateMembershipQuota()
+	// R-22：功能开关的默认配置。只插缺失的键，不覆盖运营改过的状态。
+	SeedFeatureSwitches()
 }

@@ -1,0 +1,131 @@
+package center
+
+import (
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/common/request"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
+	"github.com/flipped-aurora/gin-vue-admin/server/utils"
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+// 房东端房源管理（原型 17 / 17c / 17d）。
+//
+// 这组接口全部挂在 LandlordAuth 路由组下，所以到这里时身份已经是房东。
+// 但仍然用 GetLandlordUserID 取 ID 而不是 GetUserID：
+// 中间件保证了身份，访问器保证取到的是 wx_users.id。
+// 两道各管一件事，少任何一道都会出问题。
+
+type LandlordResourceApi struct{}
+
+// MyList
+// @Tags      Landlord
+// @Summary   [新增] 房东查看自己的房源列表
+// @Description [新增接口] 只返回该房东名下的直租房源，带派生状态标签（待审核/已上架/已下架/未通过）和佣金信息。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      request.PageInfo  true  "分页参数"
+// @Success   200   {object}  response.Response{data=response.PageResult}  "房源列表"
+// @Router    /landlord/house/my [post]
+func (a *LandlordResourceApi) MyList(c *gin.Context) {
+	var req request.PageInfo
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	landlordID := utils.GetLandlordUserID(c)
+	list, total, err := LandlordResourceService.GetMyResources(landlordID, req.Page, req.PageSize)
+	if err != nil {
+		global.GVA_LOG.Error("获取房东房源列表失败!", zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(response.PageResult{
+		List:     list,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}, "获取成功", c)
+}
+
+// Edit
+// @Tags      Landlord
+// @Summary   [新增] 房东编辑自己的房源
+// @Description [新增接口] 可改租金、图片（最多6张）和佣金。改租金或图片会把房源打回待审核；只改佣金不打回。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      houseService.LandlordEditRequest  true  "参数"
+// @Success   200
+// @Router    /landlord/house/edit [post]
+func (a *LandlordResourceApi) Edit(c *gin.Context) {
+	var req houseService.LandlordEditRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	landlordID := utils.GetLandlordUserID(c)
+	if err := LandlordResourceService.EditResource(landlordID, req); err != nil {
+		global.GVA_LOG.Error("房东编辑房源失败!", zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("保存成功，房源将重新审核", c)
+}
+
+// OffShelf
+// @Tags      Landlord
+// @Summary   [新增] 房东下架自己的房源
+// @Description [新增接口] 签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      houseService.LandlordOffShelfRequest  true  "参数"
+// @Success   200
+// @Router    /landlord/house/offShelf [post]
+func (a *LandlordResourceApi) OffShelf(c *gin.Context) {
+	var req houseService.LandlordOffShelfRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	landlordID := utils.GetLandlordUserID(c)
+	if err := LandlordResourceService.OffShelf(landlordID, req); err != nil {
+		global.GVA_LOG.Error("房东下架房源失败!", zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("下架成功", c)
+}
+
+// Profile
+// @Tags      Landlord
+// @Summary   [新增] 房东查看自己的档案
+// @Description [新增接口] 返回实名状态和脱敏后的对外电话。不返回任何明文号码或密文。
+// @Produce   application/json
+// @Success   200   {object}  response.Response{data=object}  "房东档案"
+// @Router    /landlord/profile [get]
+func (a *LandlordResourceApi) Profile(c *gin.Context) {
+	landlordID := utils.GetLandlordUserID(c)
+	if landlordID == 0 {
+		response.FailWithMessage("请以业主身份登录", c)
+		return
+	}
+
+	profile, err := LandlordResourceService.GetProfile(landlordID)
+	if err != nil {
+		global.GVA_LOG.Error("获取房东档案失败!", zap.Error(err))
+		response.FailWithMessage("获取失败", c)
+		return
+	}
+	// 只回脱敏值和状态。密文字段在 model 上已经是 json:"-"，
+	// 这里再显式挑字段返回，双重保险。
+	response.OkWithDetailed(gin.H{
+		"identityStatus":    profile.IdentityStatus,
+		"identityVerified":  profile.IsIdentityVerified(),
+		"publicPhoneMasked": profile.PublicPhoneMasked,
+		"firstAuthorizedAt": profile.FirstAuthorizedAt,
+	}, "获取成功", c)
+}

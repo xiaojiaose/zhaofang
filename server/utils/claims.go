@@ -66,6 +66,78 @@ func GetClaims(c *gin.Context) (*systemReq.CustomClaims, error) {
 }
 
 // GetUserID 从Gin的Context中获取从jwt解析出来的用户ID
+// BaseClaims.Type 的取值。
+//
+// 这个字段原来只有 "wx" 一个值，而且没人读。房东上线后它变成关键字段：
+// 两种身份的 ID 来自不同的表（sys_users / wx_users），各自自增，
+// 数值会撞。不看 Type 就用 ID 等于把两张表的主键混在一起用。
+const (
+	// ClaimTypeAgent 经纪人/运营，ID 指向 sys_users.id。
+	// 值保持 "wx" 不变——线上已签发的 token 里是这个值，改了会让所有人掉线。
+	ClaimTypeAgent = "wx"
+	// ClaimTypeLandlord 房东，ID 指向 wx_users.id。
+	ClaimTypeLandlord = "landlord"
+)
+
+// claimsFromContext 取 claims，优先用中间件已经放进 context 的那份。
+//
+// 不能直接调 GetClaims：它每次都从请求头重新解析 token，
+// 而 JWTAuth 中间件早就解析好放进 context 了。重复解析一是浪费，
+// 二是在中间件已经放好 claims 但请求头里没有 token 的场景下会解析失败。
+//
+// 这是 GetUserID 的既有做法，这里保持一致。
+func claimsFromContext(c *gin.Context) *systemReq.CustomClaims {
+	if claims, exists := c.Get("claims"); exists {
+		if waitUse, ok := claims.(*systemReq.CustomClaims); ok {
+			return waitUse
+		}
+		return nil
+	}
+	claims, err := GetClaims(c)
+	if err != nil {
+		return nil
+	}
+	return claims
+}
+
+// GetClaimType 取当前登录身份的类型。
+// 拿不到 claims 时返回空串，调用方应当按"未登录"处理。
+func GetClaimType(c *gin.Context) string {
+	if claims := claimsFromContext(c); claims != nil {
+		return claims.BaseClaims.Type
+	}
+	return ""
+}
+
+// GetLandlordUserID 取房东的 wx_users.id。
+//
+// 和 GetUserID 分开是刻意的：GetUserID 不检查 Type，
+// 房东 token 传进经纪人侧的代码时它会把 wx_users.id 当成 sys_users.id 返回，
+// 而那个 ID 在 sys_users 里可能正好是另一个人。
+//
+// 这个函数只在身份确实是房东时返回 ID，否则返回 0。
+// 房东侧的所有接口用它，不要用 GetUserID。
+func GetLandlordUserID(c *gin.Context) uint {
+	claims := claimsFromContext(c)
+	if claims == nil || claims.BaseClaims.Type != ClaimTypeLandlord {
+		return 0
+	}
+	return claims.BaseClaims.ID
+}
+
+// GetAgentUserID 取经纪人的 sys_users.id，身份不是经纪人时返回 0。
+//
+// 和 GetUserID 的区别：这个会挡住房东 token。
+// 新写的经纪人侧接口用它；存量代码仍用 GetUserID，
+// 因为房东 token 本来就到不了那些路由（房东走独立路由组）。
+func GetAgentUserID(c *gin.Context) uint {
+	claims := claimsFromContext(c)
+	if claims == nil || claims.BaseClaims.Type != ClaimTypeAgent {
+		return 0
+	}
+	return claims.BaseClaims.ID
+}
+
 func GetUserID(c *gin.Context) uint {
 	if claims, exists := c.Get("claims"); !exists {
 		if cl, err := GetClaims(c); err != nil {

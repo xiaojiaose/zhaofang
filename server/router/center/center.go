@@ -25,6 +25,17 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 	centerApi := v1.ApiGroupApp.ApiCenterGroup.WxUserApi
 	resourceApi := v1.ApiGroupApp.ApiCenterGroup.HouseResourceApi
 	xiaoQuApi := v1.ApiGroupApp.ApiCenterGroup.XiaoQuApi
+	inviteApi := v1.ApiGroupApp.ApiCenterGroup.LandlordInviteApi
+	landlordApi := v1.ApiGroupApp.ApiCenterGroup.LandlordResourceApi
+	identityApi := v1.ApiGroupApp.ApiCenterGroup.IdentityApi
+	membershipApi := v1.ApiGroupApp.ApiCenterGroup.MembershipApi
+	companyApi := v1.ApiGroupApp.ApiCenterGroup.CompanyApi
+	popupApi := v1.ApiGroupApp.ApiCenterGroup.PopupApi
+
+	// 房东侧独立路由组，挂 LandlordAuth 中间件。
+	// 和经纪人侧物理隔开：经纪人 token 到这里会被中间件拒掉，
+	// 不依赖每个 handler 自己判身份。
+	landlordRouter := Router.Group("landlord").Use(middleware.LandlordAuth())
 	fileUploadApi := v1.ApiGroupApp.ExampleApiGroup.FileUploadAndDownloadApi
 
 	{
@@ -58,6 +69,53 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		houseRouterRecord.GET("favorite/del", resourceApi.FavoriteDel)
 		houseRouterRecord.POST("favorite/list", resourceApi.FavoriteList)
 		houseRouterRecord.POST("house/state", resourceApi.States)
+		houseRouterRecord.POST("house/refresh", resourceApi.Refresh)
+		houseRouterRecord.POST("house/call/token", resourceApi.CallToken)
+
+		// R-10/R-12：邀约。创建和取消是经纪人侧，挂鉴权组。
+		houseRouterRecord.POST("invite/create", inviteApi.Create)
+		houseRouterRecord.POST("invite/cancel", inviteApi.Cancel)
+		// 授权页是公开的：房东点分享卡片进来时还没有账号，
+		// 不能要求先登录。身份校验靠分享 token 本身。
+		public.GET("invite/public", inviteApi.Public)
+		public.POST("invite/authorize", inviteApi.Authorize)
+
+		// 原型 17 / 17c / 17d：房东端房源管理。
+		landlordRouter.POST("house/my", landlordApi.MyList)
+		landlordRouter.POST("house/edit", landlordApi.Edit)
+		landlordRouter.POST("house/offShelf", landlordApi.OffShelf)
+		landlordRouter.GET("profile", landlordApi.Profile)
+
+		// 原型 10a / 10b / 17b：实名认证。
+		// 两组走不同路由组，身份类型由 handler 按组写死，不从请求体读。
+		houseRouterRecord.POST("identity/verify", identityApi.Verify)
+		houseRouterRecord.GET("identity/profile", identityApi.Profile)
+		landlordRouter.POST("identity/verify", identityApi.LandlordVerify)
+		landlordRouter.GET("identity/profile", identityApi.LandlordProfile)
+
+		// 原型 13：会员中心。只有读接口——开通权益走后台线下收款登记（R-19）。
+		houseRouter.GET("membership/center", membershipApi.Center)
+		houseRouter.GET("membership/usage", membershipApi.Usage)
+
+		// 原型 01b：首页弹窗。经纪人和房东各自一组——
+		// 受众隔离靠服务端从 token 判身份，不让前端传。
+		// 不挂 OperationRecord：首页打开就会调，每次都写一条操作记录
+		// 会让那张表被弹窗请求淹没，而展示记录本身已经存在 popup_ad_deliveries 里。
+		houseRouter.GET("popup/active", popupApi.Active)
+		houseRouter.POST("popup/close", popupApi.Close)
+		landlordRouter.GET("popup/active", popupApi.Active)
+		landlordRouter.POST("popup/close", popupApi.Close)
+
+		// 原型 11 / 12：公司与成员。审批和加人也在经纪人侧——
+		// 公司管理员是经纪人，他在小程序里完成审批，不进管理后台。
+		houseRouter.GET("company/list", companyApi.SelectableList)
+		houseRouter.GET("company/my", companyApi.My)
+		houseRouter.GET("company/members", companyApi.Members)
+		houseRouterRecord.POST("company/apply", companyApi.Apply)
+		houseRouterRecord.POST("company/joinRequests", companyApi.JoinRequests)
+		houseRouterRecord.POST("company/review", companyApi.Review)
+		houseRouterRecord.POST("company/addMember", companyApi.AddMember)
+		houseRouterRecord.POST("company/removeMember", companyApi.RemoveMember)
 		houseRouterRecord.GET("reward/recent", resourceApi.RewardRecent)
 		houseRouterRecord.POST("reward/apply", resourceApi.RewardApply)
 		houseRouterRecord.POST("reward/my/list", resourceApi.RewardMyApplyList)

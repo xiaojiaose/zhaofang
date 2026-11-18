@@ -1,0 +1,398 @@
+package house
+
+import (
+	"errors"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
+	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
+	"gorm.io/gorm"
+)
+
+// 房东端房源管理（原型 17 / 17c / 17d）。
+//
+// 和经纪人端的区别不只是数据过滤：房东的 userID 是 wx_users.id，
+// 所有查询都必须走 ScopeOwnedByLandlord，不能用 owner 字段。
+// 调用方必须用 utils.GetLandlordUserID 取 ID，不能用 GetUserID。
+
+type LandlordResourceService struct{}
+
+// MaxLandlordImages 房东最多能传 6 张图（原型 17c）。
+const MaxLandlordImages = 6
+
+// LandlordResourceItem 房东房源列表项。
+//
+// 不直接返回 house.Resource：那个结构体带 Phone、LandlordUserID 这类
+// 不该出现在列表响应里的字段，而且房东列表要的是"状态标签"这种
+// 前端直接能用的派生值。
+type LandlordResourceItem struct {
+	ID        uint   `json:"id"`
+	Xiaoqu    string `json:"xiaoqu"`
+	DoorNo    string `json:"doorNo"`
+	HouseType string `json:"houseType"`
+	RentType  string `json:"rentType"`
+	Price     int    `json:"price"`
+	// StateLabel 给前端直接展示的状态：待审核/已上架/已下架/未通过。
+	// 房源表上没有单一的状态字段能表达这些，要靠 status + approval_status
+	// 组合推导，所以在服务层算好，不让前端各自拼。
+	StateLabel        string               `json:"stateLabel"`
+	CommissionEnabled bool                 `json:"commissionEnabled"`
+	CommissionAmount  int                  `json:"commissionAmount"`
+	Attachments       common.AttachmentMap `json:"attachments"`
+	UpdatedAt         string               `json:"updatedAt"`
+}
+
+// deriveStateLabel 把 status + approval_status 翻译成房东看得懂的状态。
+//
+// 为什么要推导：房源表用两个字段表达状态——status 管上下架，
+// approval_status 管审核结论。房东端的"待审核"是
+// 「已下架 + 审核状态为空」这个组合，没有单独的字段。
+func deriveStateLabel(status, approvalStatus string) string {
+	if status == house.ResourceStatusOnShelf {
+		return "已上架"
+	}
+	switch approvalStatus {
+	case house.ResourceApprovalRejected:
+		return "未通过"
+	case house.ResourceApprovalNone:
+		// 下架且没有审核结论 = 刚授权完还没审，或者授权后被打回重审。
+		return "待审核"
+	default:
+		// 审核通过过但现在是下架状态 = 房东或后台主动下架了。
+		return "已下架"
+	}
+}
+
+// GetMyResources 房东的房源列表。
+//
+// 只返回 source_type = landlord_direct 且 landlord_user_id 匹配的房源。
+// 两个条件都要：少了前者会把经纪人录入的房源混进来（如果 owner 恰好
+// 等于这个房东的 wx_users.id），少了后者会泄露别人的房源。
+func (service *LandlordResourceService) GetMyResources(landlordUserID uint, page, pageSize int) ([]LandlordResourceItem, int64, error) {
+	if landlordUserID == 0 {
+		return nil, 0, errors.New("请以业主身份登录")
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 || pageSize > 100 {
+		pageSize = 10
+	}
+
+	db := global.GVA_DB.Model(&house.Resource{}).
+		Scopes(house.ScopeOwnedByLandlord(landlordUserID))
+
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var rows []house.Resource
+	err := db.Order("updated_last_at desc, id desc").
+		Offset((page - 1) * pageSize).
+		Limit(pageSize).
+		Find(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// 佣金在邀约表上，不在房源表上。一次批量查出来，避免 N+1。
+	commissions := service.loadCommissions(rows)
+
+	list := make([]LandlordResourceItem, 0, len(rows))
+	for _, item := range rows {
+		entry := LandlordResourceItem{
+			ID:          item.ID,
+			Xiaoqu:      item.Xiaoqu,
+			DoorNo:      item.DoorNo,
+			HouseType:   item.HouseType,
+			RentType:    item.RentType,
+			Price:       item.Price,
+			StateLabel:  deriveStateLabel(item.Status, item.ApprovalStatus),
+			Attachments: item.Attachments,
+			UpdatedAt:   item.UpdatedLastAt.Format(time.DateTime),
+		}
+		if c, ok := commissions[item.ID]; ok {
+			entry.CommissionEnabled = c.CommissionEnabled
+			entry.CommissionAmount = c.CommissionAmount
+		}
+		list = append(list, entry)
+	}
+	return list, total, nil
+}
+
+// commissionInfo 佣金的最小投影，只取要用的两个字段。
+type commissionInfo struct {
+	ResourceID        uint
+	CommissionEnabled bool
+	CommissionAmount  int
+}
+
+// loadCommissions 批量取这批房源的佣金信息。
+//
+// 一套房源可能有多条邀约（重复发起会作废旧的），
+// 所以只取 authorized 那条——它才是生效的授权。
+func (service *LandlordResourceService) loadCommissions(rows []house.Resource) map[uint]commissionInfo {
+	result := map[uint]commissionInfo{}
+	if len(rows) == 0 {
+		return result
+	}
+	ids := make([]uint, 0, len(rows))
+	for _, item := range rows {
+		ids = append(ids, item.ID)
+	}
+
+	var infos []commissionInfo
+	err := global.GVA_DB.Model(&house.LandlordInvite{}).
+		Select("resource_id, commission_enabled, commission_amount").
+		Where("resource_id IN ? AND status = ?", ids, house.InviteStatusAuthorized).
+		Scan(&infos).Error
+	if err != nil {
+		// 佣金查不出来不该让整个列表失败，降级成不展示佣金。
+		global.GVA_LOG.Error("房东房源列表查询佣金失败，降级展示")
+		return result
+	}
+	for _, info := range infos {
+		result[info.ResourceID] = info
+	}
+	return result
+}
+
+// GetProfile 取房东档案。
+//
+// 档案是授权时才创建的，所以刚登录但没授权过任何房源的房东查不到——
+// 这种情况返回一个零值档案而不是报错：前端要据此展示实名弹层（原型 17b），
+// 报错会让它没法区分"没档案"和"查询失败"。
+func (service *LandlordResourceService) GetProfile(landlordUserID uint) (*human.LandlordProfile, error) {
+	if landlordUserID == 0 {
+		return nil, errors.New("请以业主身份登录")
+	}
+	var profile human.LandlordProfile
+	err := global.GVA_DB.Where("wx_user_id = ?", landlordUserID).First(&profile).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return &human.LandlordProfile{
+			WxUserID:       landlordUserID,
+			IdentityStatus: human.IdentityNone,
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &profile, nil
+}
+
+// LandlordEditRequest 房东编辑房源（原型 17c）。
+type LandlordEditRequest struct {
+	ID    uint `json:"id" binding:"required"`
+	Price int  `json:"price"` // 月租金，0 表示不改
+	// Attachments 图片，最多 6 张。传 nil 表示不改；
+	// 传空 map 表示清空——这两种要区分开，否则房东改价格时会把图删掉。
+	Attachments common.AttachmentMap `json:"attachments"`
+	// 佣金落在邀约表上，不在房源表。
+	CommissionEnabled *bool `json:"commissionEnabled"`
+	CommissionAmount  *int  `json:"commissionAmount"`
+}
+
+// EditResource 房东编辑自己的房源。
+//
+// 改价格或图片会把房源打回待审核（R-06：所有进入公开状态的动作都要过审核）。
+// 只改佣金不打回——佣金不影响房源的公开展示内容。
+func (service *LandlordResourceService) EditResource(landlordUserID uint, req LandlordEditRequest) error {
+	if landlordUserID == 0 {
+		return errors.New("请以业主身份登录")
+	}
+	if len(req.Attachments) > 0 {
+		total := 0
+		for _, arr := range req.Attachments {
+			total += len(arr)
+		}
+		if total > MaxLandlordImages {
+			return errors.New("最多上传 6 张图片")
+		}
+	}
+	if req.CommissionAmount != nil && *req.CommissionAmount < 0 {
+		return errors.New("佣金金额不能为负")
+	}
+
+	var resource house.Resource
+	if err := global.GVA_DB.Where("id = ?", req.ID).First(&resource).Error; err != nil {
+		return err
+	}
+	// 归属校验走 BelongsToLandlord：它同时检查 source_type 和 landlord_user_id。
+	if !resource.BelongsToLandlord(landlordUserID) {
+		return errors.New("无权操作该房源")
+	}
+
+	now := time.Now()
+	changesPublicInfo := req.Price > 0 || req.Attachments != nil
+
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		updates := map[string]interface{}{"updated_last_at": now}
+		if req.Price > 0 {
+			updates["price"] = req.Price
+			updates["long_price"] = req.Price
+		}
+		if req.Attachments != nil {
+			updates["attachments"] = req.Attachments
+		}
+		if changesPublicInfo {
+			// 打回待审核：下架 + 清空审核结论。
+			// 不直接保持上架——改完的内容没人看过就公开，违反 R-06。
+			updates["status"] = house.ResourceStatusOffShelf
+			updates["approval_status"] = house.ResourceApprovalNone
+			updates["off_shelf_reason"] = ""
+		}
+		if err := tx.Model(&house.Resource{}).
+			Where("id = ?", req.ID).
+			Updates(updates).Error; err != nil {
+			return err
+		}
+
+		// 佣金更新到生效中的那条邀约上。
+		if req.CommissionEnabled != nil || req.CommissionAmount != nil {
+			commissionUpdates := map[string]interface{}{}
+			if req.CommissionEnabled != nil {
+				commissionUpdates["commission_enabled"] = *req.CommissionEnabled
+			}
+			if req.CommissionAmount != nil {
+				commissionUpdates["commission_amount"] = *req.CommissionAmount
+			}
+			if err := tx.Model(&house.LandlordInvite{}).
+				Where("resource_id = ? AND landlord_user_id = ? AND status = ?",
+					req.ID, landlordUserID, house.InviteStatusAuthorized).
+				Updates(commissionUpdates).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// LandlordOffShelfRequest 房东下架房源（原型 17d）。
+type LandlordOffShelfRequest struct {
+	ID uint `json:"id" binding:"required"`
+	// RentalPeriod 签约周期，必选（R-09）。
+	RentalPeriod string `json:"rentalPeriod" binding:"required"`
+	// Source 操作来源：业主自助或客服代办。
+	Source string `json:"source"`
+}
+
+// 下架操作来源。
+const (
+	OffShelfSourceSelf    = "landlord_self" // 业主自助
+	OffShelfSourceSupport = "support"       // 客服代办
+)
+
+// IsValidRentalPeriod 签约周期是否合法。
+//
+// 抽成导出函数是为了能单测：这个值校验失败的后果是 R-09 形同虚设——
+// 房东随便传个字符串就能绕过"必须选签约周期"。
+func IsValidRentalPeriod(period string) bool {
+	switch period {
+	case house.RentalPeriodNone, house.RentalPeriodUnderYear,
+		house.RentalPeriodOneYear, house.RentalPeriodOverYear:
+		return true
+	default:
+		return false
+	}
+}
+
+// OffShelf 房东下架房源。
+//
+// 下架后（原型 17d 的四条）：房源移出直租池、虚拟号立即失效、
+// 联系方式不再可用、下架记录保留。
+//
+// 前三条靠这个方法；第四条靠不物理删除——下架只改 status，记录一直在。
+func (service *LandlordResourceService) OffShelf(landlordUserID uint, req LandlordOffShelfRequest) error {
+	if landlordUserID == 0 {
+		return errors.New("请以业主身份登录")
+	}
+	// 签约周期必须是枚举内的值。只靠 binding:"required" 不够——
+	// 那只拦空串，拦不住乱传的字符串。
+	if !IsValidRentalPeriod(req.RentalPeriod) {
+		return errors.New("请选择有效的签约周期")
+	}
+
+	var resource house.Resource
+	if err := global.GVA_DB.Where("id = ?", req.ID).First(&resource).Error; err != nil {
+		return err
+	}
+	if !resource.BelongsToLandlord(landlordUserID) {
+		return errors.New("无权操作该房源")
+	}
+	if resource.Status == house.ResourceStatusOffShelf {
+		return errors.New("该房源已是下架状态")
+	}
+
+	source := req.Source
+	if source == "" {
+		source = OffShelfSourceSelf
+	}
+
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&house.Resource{}).
+			// 带状态条件，避免和并发的后台下架互相覆盖。
+			Where("id = ? AND status = ?", req.ID, house.ResourceStatusOnShelf).
+			Updates(map[string]interface{}{
+				"status": house.ResourceStatusOffShelf,
+				// 房东主动下架记 rented：原型 17d 的四个周期选项
+				// 都是"租出去了"的语境（连"不租了"也是退出出租）。
+				"off_shelf_reason": house.OffShelfReasonRented,
+				"rental_period":    req.RentalPeriod,
+				"off_shelf_source": source,
+				"updated_last_at":  time.Now(),
+				// 下架即释放推广位，和到期下架同一个口径。
+				"is_promoted": false,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("房源状态已变更，请刷新后重试")
+		}
+
+		// 审计写在事务里：§10.3 要求房源下架必须有审计记录。
+		//
+		// 这条路径尤其需要——签约周期（rental_period）只存在房源行上，
+		// 下次这套房重新上架再下架就会被覆盖。审计里留一份快照，
+		// 后台统计"这套房租出去过几次、每次签多久"才有依据。
+		recorder := auditService.RecorderService{}
+		err := recorder.Record(tx, auditService.Event{
+			EventType:    auditModel.EventResourceOffShelf,
+			ObjectType:   auditModel.ObjectResource,
+			ObjectID:     req.ID,
+			OperatorID:   landlordUserID,
+			OperatorType: auditModel.OperatorLandlord,
+			Source:       auditModel.SourceAPI,
+			BeforeState:  house.ResourceStatusOnShelf,
+			AfterState:   house.ResourceStatusOffShelf,
+			Reason:       house.OffShelfReasonRented,
+			ReasonText:   "房东自助下架",
+			Detail: map[string]interface{}{
+				"rentalPeriod":   req.RentalPeriod,
+				"offShelfSource": source,
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		// 虚拟号立即失效，挂在同一个事务上——
+		// 下架和失效是一个整体，不能出现"下架了但电话还能拨"的中间态。
+		virtual := VirtualNumberService{}
+		return virtual.ReleaseByResource(tx, req.ID, "房东下架房源")
+	})
+	if err != nil {
+		return err
+	}
+
+	resourceService := ResourceService{}
+	if err := resourceService.SyncIndexByIDs([]uint{req.ID}); err != nil {
+		global.GVA_LOG.Error("房东下架后同步搜索索引失败")
+	}
+	return nil
+}

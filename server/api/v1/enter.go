@@ -16,4 +16,12 @@ type ApiGroup struct {
 	House           resource.HouseResourceApi
 	Statis          resource.StatisDataApi
 	XiaoQu          resource.XiaoQuApi
+	MembershipAdmin resource.MembershipAdminApi
+	PopupAdmin      resource.PopupAdminApi
+	FeatureSwitch   resource.FeatureSwitchApi
+	Dashboard       resource.DashboardApi
+	Audit           resource.AuditApi
+	InviteAdmin     resource.InviteAdminApi
+	IdentityAdmin   resource.IdentityAdminApi
+	CompanyAdmin    resource.CompanyAdminApi
 }

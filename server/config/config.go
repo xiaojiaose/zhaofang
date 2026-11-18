@@ -42,4 +42,7 @@ type Server struct {
 	MCP MCP `mapstructure:"mcp" json:"mcp" yaml:"mcp"`
 
 	ZincSearch ZincSearch `mapstructure:"zinc-search" json:"zinc-search" yaml:"zinc-search"`
+
+	// 虚拟号外呼（R-11），未对接供应商时留空即走空实现
+	VirtualCall VirtualCall `mapstructure:"virtual-call" json:"virtual-call" yaml:"virtual-call"`
 }

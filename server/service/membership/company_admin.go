@@ -1,0 +1,101 @@
+package membership
+
+import (
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+)
+
+// 公司的后台查询（规格 8.2 的 /company/admin/list）。
+
+// CompanyAdminQuery 后台公司查询条件。全部可选。
+type CompanyAdminQuery struct {
+	// Keyword 按公司名模糊匹配。
+	Keyword string
+	// Status 为空时返回全部状态。
+	//
+	// 这一点和 ListSelectable 不同：那个方法只返回 active 的公司
+	//（R-27：停用公司不可被选择）。后台必须能看到停用的——
+	// 不然运营停用一家公司之后就再也找不到它，没法重新启用。
+	Status string
+
+	Page     int
+	PageSize int
+}
+
+// CompanyAdminView 公司及其成员数。
+//
+// 带成员数是因为后台列表第一个要回答的问题就是"这家公司有多少人"。
+// 不带的话运营得逐个点进详情页去数。
+type CompanyAdminView struct {
+	membership.Company
+	MemberCount int64 `json:"memberCount"`
+}
+
+// AdminList 后台翻公司列表。
+func (service *CompanyService) AdminList(q CompanyAdminQuery) ([]CompanyAdminView, int64, error) {
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 || q.PageSize > 100 {
+		q.PageSize = 20
+	}
+
+	db := global.GVA_DB.Model(&membership.Company{})
+	if q.Keyword != "" {
+		db = db.Where("name LIKE ?", "%"+q.Keyword+"%")
+	}
+	if q.Status != "" {
+		db = db.Where("status = ?", q.Status)
+	}
+
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var companies []membership.Company
+	err := db.Order("id desc").
+		Offset((q.Page - 1) * q.PageSize).
+		Limit(q.PageSize).
+		Find(&companies).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(companies) == 0 {
+		return nil, total, nil
+	}
+
+	// 成员数一次查完，不在循环里逐个查。
+	// 逐个查是 N+1：一页 20 家公司就是 21 次查询。
+	ids := make([]uint, 0, len(companies))
+	for _, c := range companies {
+		ids = append(ids, c.ID)
+	}
+
+	type countRow struct {
+		CompanyID uint
+		Total     int64
+	}
+	var rows []countRow
+	err = global.GVA_DB.Model(&membership.CompanyMember{}).
+		Select("company_id, COUNT(*) AS total").
+		Where("company_id IN ?", ids).
+		Group("company_id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	counts := make(map[uint]int64, len(rows))
+	for _, r := range rows {
+		counts[r.CompanyID] = r.Total
+	}
+
+	result := make([]CompanyAdminView, 0, len(companies))
+	for _, c := range companies {
+		result = append(result, CompanyAdminView{
+			Company:     c,
+			MemberCount: counts[c.ID],
+		})
+	}
+	return result, total, nil
+}

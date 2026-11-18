@@ -142,20 +142,33 @@ type SearchHouseResource struct {
 }
 
 type SearchOther struct {
-	Phone         string    `json:"phone"`          // 手机号
-	HasPic        string    `json:"hasPic"`         // 是否有图片
+	Phone          string    `json:"phone"`          // 手机号
+	HasPic         string    `json:"hasPic"`         // 是否有图片
 	UpdatedAtStart time.Time `json:"updatedAtStart"` // 开始时间
 	UpdatedAtLast  time.Time `json:"updatedAtLast"`  // 结束时间
-	RentType      string    `json:"rentType"`       // 出租类型
-	IsTeamHouse   string    `json:"isTeamHouse"`    // 是否团队房源
-	HouseType     string    `json:"houseType"`      // 房屋类型
-	HasCommission string    `json:"hasCommission"`  // 是否有返佣
-	Status        string    `json:"status"`         // 房源状态：待出租、已下架
+	RentType       string    `json:"rentType"`       // 出租类型
+	IsTeamHouse    string    `json:"isTeamHouse"`    // 是否团队房源
+	HouseType      string    `json:"houseType"`      // 房屋类型
+	HasCommission  string    `json:"hasCommission"`  // 是否有返佣
+	Status         string    `json:"status"`         // 房源状态：待出租、已下架
 }
 
+// HouseStateReq 房源上下架与批量审核的入参。
+// State 的口径在 /house/state、/house/approvalState、/center/house/state 三个接口上一致。
+// 上下架接口把 2 以外的所有值（含 0）都当上架处理，传错不会报错。
 type HouseStateReq struct {
 	Ids   []uint // 房源id
-	State int    // 1 上架（通过），2下架（不通过）
+	State int    // 1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）
+}
+
+// HouseRefreshReq 刷新房源，续一个完整的过期窗口（R-01）。
+type HouseRefreshReq struct {
+	ID uint `json:"id" binding:"required"` // 房源id
+}
+
+// HouseCallTokenReq 申请虚拟号呼叫 token（R-11）。
+type HouseCallTokenReq struct {
+	ID uint `json:"id" binding:"required"` // 房源id
 }
 
 type FavoriteSearch struct {
@@ -178,16 +191,16 @@ type ResourceSearch struct {
 type ResourceShareSearch struct {
 	Token string `json:"token"` // 分享token
 	ResourceSearch
-	Page     int `json:"page"`         // 页码
-	PageSize int `json:"pageSize"`     // 每页大小
+	Page     int `json:"page"`     // 页码
+	PageSize int `json:"pageSize"` // 每页大小
 }
 
 type ResourceShareListSearch struct {
 	Token    string `json:"token"`    // 分享token
 	XiaoquID uint   `json:"xiaoquId"` // 小区ID
 	ResourceSearch
-	Page     int `json:"page"`         // 页码
-	PageSize int `json:"pageSize"`     // 每页大小
+	Page     int `json:"page"`     // 页码
+	PageSize int `json:"pageSize"` // 每页大小
 }
 
 type RewardApplicationCreate struct {

@@ -2,12 +2,15 @@ package center
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	response2 "github.com/flipped-aurora/gin-vue-admin/server/model/house/response"
+	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/linxdeep/linxdeep-framework/pkg/searchx"
@@ -63,10 +66,22 @@ func (h *HouseResourceApi) View(c *gin.Context) {
 		Latitude:  xq.Latitude,
 		Longitude: xq.Longitude,
 	}
-	//if info.HouseType == "房东房源" {
-	//	// 房东房源详情页不展示门牌号，避免把地址暴露得过细。
-	//	r.DoorNo = ""
-	//}
+	// 门牌号跟联系方式一起解锁：没扣过次的经纪人，门牌号不进响应体。
+	// 在后端摘掉而不是靠前端隐藏——前端隐藏的话抓包就能拿到。
+	//
+	// 闸门和扣次用同一个 isLandlordResource：只有需要扣次的房源才锁门牌号，
+	// 普通找房超市房源不涉及扣次，门牌号照常返回。
+	if isLandlordResource(*info) {
+		unlocked, err := ContactQuotaService.HasUnlockedContact(utils.GetUserID(c), uint(req.ID))
+		if err != nil {
+			global.GVA_LOG.Error("门牌号解锁状态查询失败!", zap.Error(err))
+			// 查不出来按未解锁处理：宁可少给信息，也不要把地址漏出去。
+			unlocked = false
+		}
+		if !unlocked {
+			r.DoorNo = ""
+		}
+	}
 
 	flist, err := FavoriteService.GetByUserIdRIds(utils.GetUserID(c), []uint{uint(req.ID)})
 	if err != nil {
@@ -103,18 +118,98 @@ func (h *HouseResourceApi) States(c *gin.Context) {
 		return
 	}
 
-	status := "待出租"
-	if req.State == 1 {
-		status = "已下架"
+	status := house.ResourceStatusOnShelf
+	if req.State == 2 {
+		status = house.ResourceStatusOffShelf
 	}
-	err = ResourceService.SetState(req.Ids, status)
+	// 走 SetStateByOwner 而不是 SetState：req.Ids 是客户端给的，
+	// 必须确认每个 ID 都归当前用户，否则能替别人上下架。
+	err = ResourceService.SetStateByOwner(utils.GetUserID(c), req.Ids, status)
 	if err != nil {
-		global.GVA_LOG.Error("获取失败!", zap.Error(err))
+		global.GVA_LOG.Error("房源上下架失败!", zap.Error(err))
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
 	response.Ok(c)
 	return
+}
+
+// Refresh
+// @Tags      Center
+// @Summary   [新增] 刷新房源，续一个完整的展示窗口
+// @Description [新增接口] 刷新在架房源，到期时间按当前时间重新计算（默认 15 天）。不消耗任何额度。房东直租房源长期展示，不支持刷新。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      request.HouseRefreshReq  true  "参数"
+// @Success   200   {object}  response.Response{data=object}  "新的到期时间"
+// @Router    /center/house/refresh [post]
+func (h *HouseResourceApi) Refresh(c *gin.Context) {
+	var req request.HouseRefreshReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	// 归属校验在服务层做：那里已经取了房源，不用在这里多查一次。
+	expiresAt, err := ExpiryService.RefreshResource(utils.GetUserID(c), req.ID)
+	if err != nil {
+		global.GVA_LOG.Error("刷新房源失败!", zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(gin.H{"expiresAt": expiresAt}, "刷新成功", c)
+}
+
+// CallToken
+// @Tags      Center
+// @Summary   [新增] 申请虚拟号呼叫token
+// @Description [新增接口] 申请一个短期有效（5分钟）的呼叫凭证。需先解锁联系方式。虚拟号功能未对接供应商时返回「暂未开放」。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      request.HouseCallTokenReq  true  "参数"
+// @Success   200   {object}  response.Response{data=object}  "呼叫凭证"
+// @Router    /center/house/call/token [post]
+func (h *HouseResourceApi) CallToken(c *gin.Context) {
+	var req request.HouseCallTokenReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	userID := utils.GetUserID(c)
+
+	// 先确认已解锁：没扣过次的人不能拿到呼叫凭证，
+	// 否则虚拟号就成了绕过扣次拿联系方式的后门。
+	unlocked, err := ContactQuotaService.HasUnlockedContact(userID, req.ID)
+	if err != nil {
+		global.GVA_LOG.Error("解锁状态查询失败!", zap.Error(err))
+		response.FailWithMessage("获取失败", c)
+		return
+	}
+	if !unlocked {
+		response.FailWithMessage("请先获取联系方式", c)
+		return
+	}
+
+	// 关联扣次事件，便于对账。自己的房源没有事件，ID 为 0 是允许的。
+	var contactEventID uint
+	if event, err := ContactQuotaService.ActiveContactEvent(userID, req.ID); err == nil && event != nil {
+		contactEventID = event.ID
+	}
+
+	token, record, err := VirtualNumberService.IssueCallToken(userID, req.ID, contactEventID)
+	if err != nil {
+		// 功能未开放是预期状态，不记 error 日志刷屏。
+		if !errors.Is(err, houseService.ErrProviderNotConfigured) {
+			global.GVA_LOG.Error("呼叫token发放失败!", zap.Error(err))
+		}
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(gin.H{
+		"callToken": token,
+		"expiresAt": record.ExpiresAt,
+	}, "获取成功", c)
 }
 
 // View
@@ -211,7 +306,7 @@ func (h *HouseResourceApi) ListByXiaoquAgg(c *gin.Context) {
 
 	condition := searchx.Condition{
 		Terms: []searchx.Term{
-			{Field: "status", Value: "待出租"},
+			{Field: "status", Value: house.ResourceStatusOnShelf},
 		},
 		Ors: []searchx.Condition{
 			{
@@ -358,7 +453,7 @@ func (h *HouseResourceApi) ListByXiaoquAggList(c *gin.Context) {
 
 	condition := searchx.Condition{
 		Terms: []searchx.Term{
-			{Field: "status", Value: "待出租"},
+			{Field: "status", Value: house.ResourceStatusOnShelf},
 		},
 		Ors: []searchx.Condition{
 			{
@@ -444,7 +539,7 @@ func (h *HouseResourceApi) ListByXiaoquAggList(c *gin.Context) {
 
 	var resources []*house.Resource
 	if len(houseIds) > 0 {
-		resources, err = ResourceService.GetListByIdsSafe(houseIds, "待出租", userHasTeamPermission(utils.GetUserID(c)))
+		resources, err = ResourceService.GetListByIdsSafe(houseIds, house.ResourceStatusOnShelf, userHasTeamPermission(utils.GetUserID(c)))
 		if err != nil {
 			return
 		}
@@ -487,7 +582,7 @@ func (h *HouseResourceApi) ListByXiaoquId(c *gin.Context) {
 		// 走数据库分页的接口同样排除团队房源，保持与 ES 检索结果一致。
 		other.IsTeamHouse = "false"
 	}
-	list, total, err := ResourceService.GetPage(pageInfo.XiaoquId, 0, "", "待出租", pageInfo.PageInfo, "updated_last_at", true, other)
+	list, total, err := ResourceService.GetPage(pageInfo.XiaoquId, 0, "", house.ResourceStatusOnShelf, pageInfo.PageInfo, "updated_last_at", true, other)
 	if err != nil {
 		global.GVA_LOG.Error("获取失败!", zap.Error(err))
 		response.FailWithMessage("获取失败", c)
@@ -562,15 +657,22 @@ func (h *HouseResourceApi) ListByUserId(c *gin.Context) {
 		count, _ := ResourceService.CountOnShelfByUser(userId)
 		publishUsed = int(count)
 	}
+	// 上架总数取自权益批次，和 ensurePublishQuota 的判断同一个来源。
+	// 继续读 user.PublishQuotaTotal 的话，开通会员后这里显示的还是旧数字，
+	// 用户会看到"剩余 0"但实际能上架。
+	publishTotal, err := MembershipEntitlementService.TotalCapacity(userId, membershipModel.EntitlementPublishSlot)
+	if err != nil {
+		global.GVA_LOG.Error("读取上架额度失败", zap.Uint("userID", userId), zap.Error(err))
+	}
 	for _, item := range list.([]house.Resource) {
 		result = append(result, response2.MyResourceResponse{
 			Resource:           item,
 			WxNo:               user.WxNo,
 			WxNickName:         user.WxNickName,
 			HeaderImg:          user.HeaderImg,
-			PublishQuotaTotal:  user.PublishQuotaTotal,
+			PublishQuotaTotal:  publishTotal,
 			PublishQuotaUsed:   publishUsed,
-			PublishQuotaRemain: maxInt(user.PublishQuotaTotal-publishUsed, 0),
+			PublishQuotaRemain: maxInt(publishTotal-publishUsed, 0),
 		})
 	}
 	response.OkWithDetailed(response.PageResult{
@@ -618,7 +720,7 @@ func (h *HouseResourceApi) Create(c *gin.Context) {
 	req.DistrictIds = xiaoqu.DistrictIds
 	req.City = xiaoqu.City
 	req.Region = xiaoqu.Area
-	req.Status = "待出租"
+	req.Status = house.ResourceStatusOnShelf
 	err = ResourceService.CreateOrUpdate(&req)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
@@ -682,6 +784,13 @@ func (h *HouseResourceApi) Edit(c *gin.Context) {
 	origin, err := ResourceService.GetInfo(req.ID)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	// req.ID 是客户端给的，不校验归属就能改别人房源的价格、返佣和手机号。
+	// 和 house/state 用同一套判断（CanEditBy），标准保持一致。
+	if !origin.CanEditBy(utils.GetUserID(c)) {
+		global.GVA_LOG.Error("编辑房源越权", zap.Uint("resourceID", req.ID), zap.Uint("userID", utils.GetUserID(c)))
+		response.FailWithMessage("无权操作该房源", c)
 		return
 	}
 

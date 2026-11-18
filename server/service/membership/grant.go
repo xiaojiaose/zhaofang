@@ -1,0 +1,484 @@
+package membership
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	"gorm.io/gorm"
+)
+
+// 权益发放服务（R-19 / R-20 / R-21，规格「权益包发放」）。
+//
+// R-21 是这个文件的核心约束：收款和权益授予必须在一个事务中完成，支持幂等。
+// 拆成两步的后果很直接——收款记了但权益没开，用户付钱用不了；
+// 权益开了但收款没记，对账时查不到钱从哪来。
+
+type GrantService struct{}
+
+// GrantRequest 后台登记线下收款并开通权益。
+type GrantRequest struct {
+	UserID uint
+	// ProductType membership 或 package。
+	ProductType string
+	// ProductCode 商品编码。按编码而不是 ID：后台下拉选的是编码，
+	// ID 在不同环境（测试/生产）不一样，运营照着文档操作会填错。
+	ProductCode string
+	// Amount 收款金额，单位分。
+	Amount int
+	// PaymentDate 实际收款日期。
+	PaymentDate time.Time
+	// StartsAt 权益生效时间。零值表示从收款日期开始。
+	StartsAt time.Time
+	// DurationDays 覆盖商品默认天数。0 表示用商品配置的天数。
+	DurationDays int
+	OperatorID   uint
+	Remark       string
+	VoucherURL   string
+	// IdempotencyKey 幂等键，必填（R-21）。
+	IdempotencyKey string
+}
+
+// GrantResult 发放结果。
+type GrantResult struct {
+	Payment    *membership.OfflinePayment  `json:"payment"`
+	Membership *membership.UserMembership  `json:"membership"`
+	Lots       []membership.EntitlementLot `json:"lots"`
+	// Replayed 命中幂等键返回的是原结果，不是本次新发放的。
+	// 上层要据此决定提示文案——不区分的话，运营重复点一次会以为又开通了一份。
+	Replayed bool `json:"replayed"`
+}
+
+// Grant 登记收款并开通权益。
+//
+// 整个流程在一个事务里：校验商品 → 建收款单 → 建会员实例或权益批次
+// → 发放额度批次 → 写发放流水。任何一步失败全部回滚。
+func (service *GrantService) Grant(req GrantRequest) (*GrantResult, error) {
+	if req.UserID == 0 {
+		return nil, errors.New("请指定用户")
+	}
+	if req.OperatorID == 0 {
+		// 线下收款是纯人工动作，没有操作人就无法追责。
+		return nil, errors.New("缺少操作人")
+	}
+	if req.IdempotencyKey == "" {
+		return nil, errors.New("缺少幂等键")
+	}
+	if req.Amount < 0 {
+		return nil, errors.New("收款金额不能为负")
+	}
+	if req.PaymentDate.IsZero() {
+		return nil, errors.New("请填写收款日期")
+	}
+
+	result := &GrantResult{}
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		// ===== 幂等（R-21）=====
+		// 重复幂等键必须返回原发放结果，不能重复增加额度。
+		var existing membership.OfflinePayment
+		err := tx.Where("idempotency_key = ?", req.IdempotencyKey).First(&existing).Error
+		if err == nil {
+			result.Payment = &existing
+			result.Replayed = true
+			return service.loadGrantedByPayment(tx, existing.ID, result)
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+
+		// 用户必须存在。不校验的话，运营把用户 ID 填错一位，
+		// 额度会发给一个不存在的用户，而且不报错。
+		var user system.SysUser
+		if err := tx.Where("id = ?", req.UserID).First(&user).Error; err != nil {
+			return errors.New("用户不存在")
+		}
+
+		startsAt := req.StartsAt
+		if startsAt.IsZero() {
+			startsAt = req.PaymentDate
+		}
+
+		switch req.ProductType {
+		case membership.ProductTypeMembership:
+			return service.grantMembership(tx, req, user, startsAt, result)
+		case membership.ProductTypePackage:
+			return service.grantPackage(tx, req, user, startsAt, result)
+		default:
+			return errors.New("商品类型不合法")
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// grantMembership 开通会员套餐，并按套餐额度发放三种权益批次。
+func (service *GrantService) grantMembership(
+	tx *gorm.DB,
+	req GrantRequest,
+	user system.SysUser,
+	startsAt time.Time,
+	result *GrantResult,
+) error {
+	var plan membership.MembershipPlan
+	if err := tx.Where("code = ?", req.ProductCode).First(&plan).Error; err != nil {
+		return errors.New("套餐不存在：" + req.ProductCode)
+	}
+	if !plan.Enabled {
+		return errors.New("套餐已下架：" + plan.Name)
+	}
+
+	duration := req.DurationDays
+	if duration <= 0 {
+		duration = plan.DurationDays
+	}
+
+	// ===== R-20：到期日自动计算 =====
+	// 续费顺延：如果用户当前会员还没到期，新会员从原到期日接上，
+	// 而不是从今天开始——否则用户续费会损失剩余时间。
+	// 规格说这个行为"必须由后台配置，默认顺延"，这里实现默认值。
+	var current membership.UserMembership
+	err := tx.Where("user_id = ? AND status = ?", req.UserID, membership.MembershipActive).
+		Order("id desc").First(&current).Error
+	if err == nil && current.ExpiresAt != nil && current.ExpiresAt.After(startsAt) {
+		startsAt = *current.ExpiresAt
+	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	var expiresAt *time.Time
+	if duration > 0 {
+		t := startsAt.AddDate(0, 0, duration)
+		expiresAt = &t
+	}
+
+	payment, err := service.createPayment(tx, req, user, plan.ID, startsAt, duration)
+	if err != nil {
+		return err
+	}
+
+	snapshot, err := json.Marshal(plan)
+	if err != nil {
+		return err
+	}
+
+	// 老的 active 会员置为 expired：一个用户同一时间只能有一条生效会员。
+	// 不删旧记录——"这个用户上个月是什么等级"要能查出来。
+	if err := tx.Model(&membership.UserMembership{}).
+		Where("user_id = ? AND status = ?", req.UserID, membership.MembershipActive).
+		Update("status", membership.MembershipExpired).Error; err != nil {
+		return err
+	}
+
+	instance := membership.UserMembership{
+		UserID:       req.UserID,
+		PlanID:       plan.ID,
+		PlanCode:     plan.Code,
+		StartsAt:     startsAt,
+		ExpiresAt:    expiresAt,
+		Status:       membership.MembershipActive,
+		PlanSnapshot: string(snapshot),
+		PaymentID:    payment.ID,
+	}
+	if err := tx.Create(&instance).Error; err != nil {
+		return err
+	}
+
+	// 按套餐额度发放三种批次。额度为 0 的不建批次——
+	// 建一个 total=0 的批次会让汇总接口返回一堆没用的零行。
+	quotas := []struct {
+		entitlementType string
+		amount          int
+	}{
+		{membership.EntitlementPublishSlot, plan.PublishQuota},
+		{membership.EntitlementPromotionSlot, plan.PromotionQuota},
+		{membership.EntitlementLandlordContact, plan.RentContactQuota},
+	}
+	for _, quota := range quotas {
+		if quota.amount <= 0 {
+			continue
+		}
+		lot := membership.EntitlementLot{
+			UserID:             req.UserID,
+			EntitlementType:    quota.entitlementType,
+			SourceKind:         membership.SourceKindMembership,
+			SourceProductID:    plan.ID,
+			SourceProductCode:  plan.Code,
+			SourcePaymentID:    payment.ID,
+			SourceMembershipID: instance.ID,
+			TotalAmount:        quota.amount,
+			StartsAt:           startsAt,
+			ExpiresAt:          expiresAt,
+			Status:             membership.LotStatusActive,
+			ExpireAction:       membership.DefaultExpireAction(quota.entitlementType),
+			ProductSnapshot:    string(snapshot),
+		}
+		if err := tx.Create(&lot).Error; err != nil {
+			return err
+		}
+		if err := service.writeGrantLog(tx, req, lot, membership.SourceKindMembership, plan.ID); err != nil {
+			return err
+		}
+		result.Lots = append(result.Lots, lot)
+	}
+
+	result.Payment = payment
+	result.Membership = &instance
+	return nil
+}
+
+// grantPackage 发放独立权益包（录房包、直租查看包）。
+func (service *GrantService) grantPackage(
+	tx *gorm.DB,
+	req GrantRequest,
+	user system.SysUser,
+	startsAt time.Time,
+	result *GrantResult,
+) error {
+	var pkg membership.EntitlementPackage
+	if err := tx.Where("code = ?", req.ProductCode).First(&pkg).Error; err != nil {
+		return errors.New("权益包不存在：" + req.ProductCode)
+	}
+	if !pkg.Enabled {
+		return errors.New("权益包已下架：" + pkg.Name)
+	}
+	if pkg.Quantity <= 0 {
+		return errors.New("权益包数量配置为 0，无法发放")
+	}
+	if !membership.IsValidEntitlementType(pkg.EntitlementType) {
+		return errors.New("权益包的权益类型配置不合法：" + pkg.EntitlementType)
+	}
+
+	duration := req.DurationDays
+	if duration <= 0 {
+		duration = pkg.DurationDays
+	}
+
+	var expiresAt *time.Time
+	if duration > 0 {
+		t := startsAt.AddDate(0, 0, duration)
+		expiresAt = &t
+	} else {
+		// 天数为 0 表示跟随会员有效期。取当前会员的到期日。
+		// 没有生效会员时留空（不过期）——总比默认一个月后过期好：
+		// 猜错时间会让用户买的包凭空消失。
+		var current membership.UserMembership
+		err := tx.Where("user_id = ? AND status = ?", req.UserID, membership.MembershipActive).
+			Order("id desc").First(&current).Error
+		if err == nil {
+			expiresAt = current.ExpiresAt
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	}
+
+	payment, err := service.createPayment(tx, req, user, pkg.ID, startsAt, duration)
+	if err != nil {
+		return err
+	}
+
+	snapshot, err := json.Marshal(pkg)
+	if err != nil {
+		return err
+	}
+
+	expireAction := pkg.ExpireAction
+	if expireAction == "" {
+		expireAction = membership.DefaultExpireAction(pkg.EntitlementType)
+	}
+
+	// 每次购买生成一个独立批次，不累加到已有批次上
+	//（规格「多个录房包和直租查看包的叠加方案」）。
+	// 累加的话，两个包的到期时间不同就没法分别处理。
+	lot := membership.EntitlementLot{
+		UserID:            req.UserID,
+		EntitlementType:   pkg.EntitlementType,
+		SourceKind:        membership.SourceKindPackage,
+		SourceProductID:   pkg.ID,
+		SourceProductCode: pkg.Code,
+		SourcePaymentID:   payment.ID,
+		TotalAmount:       pkg.Quantity,
+		StartsAt:          startsAt,
+		ExpiresAt:         expiresAt,
+		Status:            membership.LotStatusActive,
+		ExpireAction:      expireAction,
+		ProductSnapshot:   string(snapshot),
+	}
+	if err := tx.Create(&lot).Error; err != nil {
+		return err
+	}
+	if err := service.writeGrantLog(tx, req, lot, membership.SourceKindPackage, pkg.ID); err != nil {
+		return err
+	}
+
+	result.Payment = payment
+	result.Lots = append(result.Lots, lot)
+	return nil
+}
+
+// createPayment 建收款单。
+func (service *GrantService) createPayment(
+	tx *gorm.DB,
+	req GrantRequest,
+	user system.SysUser,
+	productID uint,
+	startsAt time.Time,
+	duration int,
+) (*membership.OfflinePayment, error) {
+	payment := membership.OfflinePayment{
+		UserID: req.UserID,
+		// 冗余当时的手机号：用户以后改号不影响这条收款记录，
+		// 对账要的是"当时付钱的是谁"。
+		UserPhone:      user.Phone,
+		ProductType:    req.ProductType,
+		ProductID:      productID,
+		ProductCode:    req.ProductCode,
+		Amount:         req.Amount,
+		PaymentDate:    req.PaymentDate,
+		StartsAt:       startsAt,
+		DurationDays:   duration,
+		Status:         membership.PaymentActive,
+		OperatorID:     req.OperatorID,
+		Remark:         req.Remark,
+		VoucherURL:     req.VoucherURL,
+		IdempotencyKey: req.IdempotencyKey,
+	}
+	if err := tx.Create(&payment).Error; err != nil {
+		return nil, err
+	}
+	return &payment, nil
+}
+
+// writeGrantLog 写发放流水。
+//
+// 幂等键里带上权益类型：一次会员开通会产生三条发放流水
+// （录入、推广、直租各一条），它们共用收款单的幂等键，
+// 但流水表的幂等键是唯一索引，不加后缀会插入失败。
+func (service *GrantService) writeGrantLog(
+	tx *gorm.DB,
+	req GrantRequest,
+	lot membership.EntitlementLot,
+	sourceType string,
+	sourceID uint,
+) error {
+	log := membership.EntitlementGrantLog{
+		UserID:           req.UserID,
+		EntitlementType:  lot.EntitlementType,
+		SourceType:       sourceType,
+		SourceID:         sourceID,
+		EntitlementLotID: lot.ID,
+		ChangeAmount:     lot.TotalAmount,
+		BalanceAfter:     lot.TotalAmount,
+		OperatorID:       req.OperatorID,
+		IdempotencyKey:   req.IdempotencyKey + ":" + lot.EntitlementType,
+		Remark:           req.Remark,
+	}
+	return tx.Create(&log).Error
+}
+
+// loadGrantedByPayment 命中幂等键时，把原来发放的内容读出来。
+//
+// 不能只返回收款单：调用方要知道当初开通了什么，
+// 否则重复提交的响应和首次提交的响应结构不一致，前端得写两套解析。
+func (service *GrantService) loadGrantedByPayment(tx *gorm.DB, paymentID uint, result *GrantResult) error {
+	var instance membership.UserMembership
+	err := tx.Where("payment_id = ?", paymentID).First(&instance).Error
+	if err == nil {
+		result.Membership = &instance
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	var lots []membership.EntitlementLot
+	if err := tx.Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
+		return err
+	}
+	result.Lots = lots
+	return nil
+}
+
+// CancelPayment 作废收款（R-19）。
+//
+// 作废不删记录、不改 used_amount，而是把批次置为 cancelled 并写反向流水
+// （规格：「不能直接把 used_amount 改成负数」）。
+//
+// 已消费过的独立包不允许作废（产品已确认）：钱已经花出去了，
+// 作废会让额度变负或者需要人工追回，后台不提供这个入口。
+func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason string) error {
+	if paymentID == 0 {
+		return errors.New("请指定收款单")
+	}
+	if operatorID == 0 {
+		return errors.New("缺少操作人")
+	}
+	if reason == "" {
+		// 作废要有原因：这是会收回用户已付费权益的动作，
+		// 没有原因的话事后无法解释。
+		return errors.New("请填写作废原因")
+	}
+
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var payment membership.OfflinePayment
+		if err := tx.Where("id = ?", paymentID).First(&payment).Error; err != nil {
+			return err
+		}
+		if payment.Status == membership.PaymentCancelled {
+			return errors.New("该收款单已作废")
+		}
+
+		var lots []membership.EntitlementLot
+		if err := tx.Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
+			return err
+		}
+		for _, lot := range lots {
+			if lot.UsedAmount > 0 || lot.AllocatedAmount > 0 {
+				return errors.New("该收款对应的权益已被使用，不能作废，请转人工处理")
+			}
+		}
+
+		now := time.Now()
+		if err := tx.Model(&membership.OfflinePayment{}).
+			Where("id = ? AND status = ?", paymentID, membership.PaymentActive).
+			Updates(map[string]interface{}{
+				"status":             membership.PaymentCancelled,
+				"cancelled_at":       now,
+				"cancel_operator_id": operatorID,
+				"cancel_reason":      reason,
+			}).Error; err != nil {
+			return err
+		}
+
+		for _, lot := range lots {
+			if err := tx.Model(&membership.EntitlementLot{}).
+				Where("id = ?", lot.ID).
+				Update("status", membership.LotStatusCancelled).Error; err != nil {
+				return err
+			}
+			// 反向流水，不改原流水。
+			reverse := membership.EntitlementGrantLog{
+				UserID:           lot.UserID,
+				EntitlementType:  lot.EntitlementType,
+				SourceType:       "reverse",
+				SourceID:         paymentID,
+				EntitlementLotID: lot.ID,
+				ChangeAmount:     -lot.TotalAmount,
+				BalanceAfter:     0,
+				OperatorID:       operatorID,
+				IdempotencyKey:   payment.IdempotencyKey + ":reverse:" + lot.EntitlementType,
+				Remark:           reason,
+			}
+			if err := tx.Create(&reverse).Error; err != nil {
+				return err
+			}
+		}
+
+		// 会员实例跟着作废。
+		return tx.Model(&membership.UserMembership{}).
+			Where("payment_id = ?", paymentID).
+			Update("status", membership.MembershipCancelled).Error
+	})
+}
