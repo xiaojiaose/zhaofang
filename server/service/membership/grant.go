@@ -46,9 +46,9 @@ type GrantRequest struct {
 
 // GrantResult 发放结果。
 type GrantResult struct {
-	Payment    *membership.OfflinePayment      `json:"payment"`
-	Membership *membership.UserMembership      `json:"membership"`
-	Lots       []membership.UserMembershipInfo `json:"lots"`
+	Payment    *membership.OfflinePayment         `json:"payment"`
+	Membership *membership.MembershipUserPlan     `json:"membership"`
+	Lots       []membership.MembershipUserBenefit `json:"lots"`
 	// Replayed 命中幂等键返回的是原结果，不是本次新发放的。
 	// 上层要据此决定提示文案——不区分的话，运营重复点一次会以为又开通了一份。
 	Replayed bool `json:"replayed"`
@@ -143,7 +143,7 @@ func (service *GrantService) grantMembership(
 	// 续费顺延：如果用户当前会员还没到期，新会员从原到期日接上，
 	// 而不是从今天开始——否则用户续费会损失剩余时间。
 	// 规格说这个行为"必须由后台配置，默认顺延"，这里实现默认值。
-	var current membership.UserMembership
+	var current membership.MembershipUserPlan
 	err := tx.Where("user_id = ? AND status IN ?", req.UserID, []string{membership.MembershipActive, membership.MembershipPending}).
 		Where("expires_at IS NOT NULL AND expires_at > ?", time.Now()).
 		Order("expires_at desc, id desc").First(&current).Error
@@ -173,7 +173,7 @@ func (service *GrantService) grantMembership(
 	if startsAt.After(time.Now()) {
 		status = membership.MembershipPending
 	}
-	instance := membership.UserMembership{
+	instance := membership.MembershipUserPlan{
 		UserID:       req.UserID,
 		PlanID:       plan.ID,
 		PlanCode:     plan.Code,
@@ -201,7 +201,7 @@ func (service *GrantService) grantMembership(
 		if quota.amount <= 0 {
 			continue
 		}
-		lot := membership.UserMembershipInfo{
+		lot := membership.MembershipUserBenefit{
 			UserID:             req.UserID,
 			EntitlementType:    quota.entitlementType,
 			SourceKind:         membership.SourceKindMembership,
@@ -237,7 +237,7 @@ func (service *GrantService) grantPackage(
 	startsAt time.Time,
 	result *GrantResult,
 ) error {
-	var pkg membership.EntitlementPackage
+	var pkg membership.MembershipBenefitPackage
 	if err := tx.Where("code = ?", req.ProductCode).First(&pkg).Error; err != nil {
 		return errors.New("权益包不存在：" + req.ProductCode)
 	}
@@ -252,7 +252,7 @@ func (service *GrantService) grantPackage(
 	}
 	// Independent packages are available only to an effective paid member.
 	now := time.Now()
-	var current membership.UserMembership
+	var current membership.MembershipUserPlan
 	if err := tx.Where("user_id = ? AND status IN ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)",
 		req.UserID, []string{membership.MembershipActive, membership.MembershipPending}, now, now).
 		Order("starts_at desc, id desc").First(&current).Error; err != nil {
@@ -296,7 +296,7 @@ func (service *GrantService) grantPackage(
 	// 每次购买生成一个独立批次，不累加到已有批次上
 	//（规格「多个录房包和直租查看包的叠加方案」）。
 	// 累加的话，两个包的到期时间不同就没法分别处理。
-	lot := membership.UserMembershipInfo{
+	lot := membership.MembershipUserBenefit{
 		UserID:            req.UserID,
 		EntitlementType:   pkg.EntitlementType,
 		SourceKind:        membership.SourceKindPackage,
@@ -362,11 +362,11 @@ func (service *GrantService) createPayment(
 func (service *GrantService) writeGrantLog(
 	tx *gorm.DB,
 	req GrantRequest,
-	lot membership.UserMembershipInfo,
+	lot membership.MembershipUserBenefit,
 	sourceType string,
 	sourceID uint,
 ) error {
-	log := membership.MembershipBenefitRecords{
+	log := membership.MembershipUserBenefitRecord{
 		UserID:           req.UserID,
 		EntitlementType:  lot.EntitlementType,
 		SourceType:       sourceType,
@@ -387,7 +387,7 @@ func (service *GrantService) writeGrantLog(
 // 不能只返回收款单：调用方要知道当初开通了什么，
 // 否则重复提交的响应和首次提交的响应结构不一致，前端得写两套解析。
 func (service *GrantService) loadGrantedByPayment(tx *gorm.DB, paymentID uint, result *GrantResult) error {
-	var instance membership.UserMembership
+	var instance membership.MembershipUserPlan
 	err := tx.Where("payment_id = ?", paymentID).First(&instance).Error
 	if err == nil {
 		result.Membership = &instance
@@ -395,7 +395,7 @@ func (service *GrantService) loadGrantedByPayment(tx *gorm.DB, paymentID uint, r
 		return err
 	}
 
-	var lots []membership.UserMembershipInfo
+	var lots []membership.MembershipUserBenefit
 	if err := tx.Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
 		return err
 	}
@@ -439,12 +439,12 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 			return errors.New("该收款单已作废")
 		}
 
-		var lots []membership.UserMembershipInfo
+		var lots []membership.MembershipUserBenefit
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
 			return err
 		}
 		nowForUsage := time.Now()
-		var activeLots []membership.UserMembershipInfo
+		var activeLots []membership.MembershipUserBenefit
 		if err := tx.Where("user_id = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", payment.UserID, membership.LotStatusActive, nowForUsage, nowForUsage).Order(lotOrder).Find(&activeLots).Error; err != nil {
 			return err
 		}
@@ -462,7 +462,7 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 			if membership.IsSlotEntitlement(lot.EntitlementType) && lot.Status == membership.LotStatusActive && !lot.StartsAt.After(time.Now()) && (lot.ExpiresAt == nil || lot.ExpiresAt.After(time.Now())) {
 				var capacity, count int64
 				now := time.Now()
-				if err := tx.Model(&membership.UserMembershipInfo{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND source_payment_id <> ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", payment.UserID, lot.EntitlementType, membership.LotStatusActive, paymentID, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&capacity).Error; err != nil {
+				if err := tx.Model(&membership.MembershipUserBenefit{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND source_payment_id <> ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", payment.UserID, lot.EntitlementType, membership.LotStatusActive, paymentID, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&capacity).Error; err != nil {
 					return err
 				}
 				q := tx.Model(&house.Resource{}).Scopes(house.ScopeAgentResources).Where("owner = ? AND status = ?", payment.UserID, house.ResourceStatusOnShelf)
@@ -491,13 +491,13 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 		}
 
 		for _, lot := range lots {
-			if err := tx.Model(&membership.UserMembershipInfo{}).
+			if err := tx.Model(&membership.MembershipUserBenefit{}).
 				Where("id = ?", lot.ID).
 				Update("status", membership.LotStatusCancelled).Error; err != nil {
 				return err
 			}
 			// 反向流水，不改原流水。
-			reverse := membership.MembershipBenefitRecords{
+			reverse := membership.MembershipUserBenefitRecord{
 				UserID:           lot.UserID,
 				EntitlementType:  lot.EntitlementType,
 				SourceType:       "reverse",
@@ -516,7 +516,7 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 		}
 
 		// 会员实例跟着作废。
-		return tx.Model(&membership.UserMembership{}).
+		return tx.Model(&membership.MembershipUserPlan{}).
 			Where("payment_id = ?", paymentID).
 			Update("status", membership.MembershipCancelled).Error
 	})

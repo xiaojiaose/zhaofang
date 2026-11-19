@@ -40,7 +40,7 @@ func (service *ContactQuotaService) GrantByPhone(operatorID uint, req request.Co
 	entitlement := membershipService.EntitlementService{}
 	var remaining int
 	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
-		lot := membership.UserMembershipInfo{
+		lot := membership.MembershipUserBenefit{
 			UserID:          user.ID,
 			EntitlementType: membership.EntitlementLandlordContact,
 			// 算独立包而不是会员额度：它不随会员到期清零，
@@ -58,7 +58,7 @@ func (service *ContactQuotaService) GrantByPhone(operatorID uint, req request.Co
 		if err := tx.Create(&lot).Error; err != nil {
 			return err
 		}
-		if err := tx.Create(&membership.MembershipBenefitRecords{
+		if err := tx.Create(&membership.MembershipUserBenefitRecord{
 			UserID: user.ID, EntitlementType: membership.EntitlementLandlordContact,
 			EntitlementLotID: lot.ID, Action: "grant", ChangeAmount: req.Amount,
 			SourceType: "admin_adjust", OperatorID: operatorID, Remark: req.Remark,

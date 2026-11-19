@@ -115,13 +115,13 @@ func ensureLegacyLot(db *gorm.DB, userID uint, entitlementType string, amount in
 			return err
 		}
 		var count int64
-		if err := tx.Model(&membership.UserMembershipInfo{}).Where("user_id = ? AND entitlement_type = ? AND source_kind = ?", userID, entitlementType, membership.SourceKindLegacy).Count(&count).Error; err != nil {
+		if err := tx.Model(&membership.MembershipUserBenefit{}).Where("user_id = ? AND entitlement_type = ? AND source_kind = ?", userID, entitlementType, membership.SourceKindLegacy).Count(&count).Error; err != nil {
 			return err
 		}
 		if count > 0 {
 			return nil
 		}
-		lot := membership.UserMembershipInfo{
+		lot := membership.MembershipUserBenefit{
 			UserID:          userID,
 			EntitlementType: entitlementType,
 			SourceKind:      membership.SourceKindLegacy,

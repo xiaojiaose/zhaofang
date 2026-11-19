@@ -30,12 +30,12 @@ func (service *ProductService) ListPlans(onlyEnabled bool) ([]membership.Members
 }
 
 // ListPackages 独立权益包列表。
-func (service *ProductService) ListPackages(onlyEnabled bool) ([]membership.EntitlementPackage, error) {
-	db := global.GVA_DB.Model(&membership.EntitlementPackage{})
+func (service *ProductService) ListPackages(onlyEnabled bool) ([]membership.MembershipBenefitPackage, error) {
+	db := global.GVA_DB.Model(&membership.MembershipBenefitPackage{})
 	if onlyEnabled {
 		db = db.Where("enabled = ?", true)
 	}
-	var list []membership.EntitlementPackage
+	var list []membership.MembershipBenefitPackage
 	err := db.Order("sort asc, id asc").Find(&list).Error
 	return list, err
 }
@@ -71,7 +71,7 @@ func (service *ProductService) SavePlan(plan *membership.MembershipPlan) error {
 }
 
 // SavePackage 新增或更新独立权益包。
-func (service *ProductService) SavePackage(pkg *membership.EntitlementPackage) error {
+func (service *ProductService) SavePackage(pkg *membership.MembershipBenefitPackage) error {
 	if pkg.Code == "" {
 		return errors.New("商品编码不能为空")
 	}
@@ -89,7 +89,7 @@ func (service *ProductService) SavePackage(pkg *membership.EntitlementPackage) e
 		return errors.New("权益类型不合法")
 	}
 
-	var existing membership.EntitlementPackage
+	var existing membership.MembershipBenefitPackage
 	err := global.GVA_DB.Where("code = ?", pkg.Code).First(&existing).Error
 	if err == nil {
 		pkg.ID = existing.ID
@@ -116,7 +116,7 @@ func (service *ProductService) SetPackageEnabled(code string, enabled bool) erro
 	if code == "" {
 		return errors.New("请指定商品编码")
 	}
-	return global.GVA_DB.Model(&membership.EntitlementPackage{}).
+	return global.GVA_DB.Model(&membership.MembershipBenefitPackage{}).
 		Where("code = ?", code).
 		Update("enabled", enabled).Error
 }

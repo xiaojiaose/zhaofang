@@ -18,7 +18,7 @@ func TestRenewalDoesNotExpireCurrentMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipPlan{}, &model.UserMembership{}, &model.UserMembershipInfo{}, &model.OfflinePayment{}, &model.MembershipBenefitRecords{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipPlan{}, &model.MembershipUserPlan{}, &model.MembershipUserBenefit{}, &model.OfflinePayment{}, &model.MembershipUserBenefitRecord{}); err != nil {
 		t.Fatal(err)
 	}
 	old := global.GVA_DB
@@ -34,7 +34,7 @@ func TestRenewalDoesNotExpireCurrentMembership(t *testing.T) {
 	}
 	now := time.Now()
 	end := now.Add(7 * 24 * time.Hour)
-	current := model.UserMembership{UserID: user.ID, PlanID: plan.ID, PlanCode: plan.Code, StartsAt: now.Add(-time.Hour), ExpiresAt: &end, Status: model.MembershipActive}
+	current := model.MembershipUserPlan{UserID: user.ID, PlanID: plan.ID, PlanCode: plan.Code, StartsAt: now.Add(-time.Hour), ExpiresAt: &end, Status: model.MembershipActive}
 	if err := db.Create(&current).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestCancelUnusedContactPackageWritesUnifiedLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &model.UserMembershipInfo{}, &model.OfflinePayment{}, &model.MembershipBenefitRecords{}, &model.UserMembership{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipUserBenefit{}, &model.OfflinePayment{}, &model.MembershipUserBenefitRecord{}, &model.MembershipUserPlan{}); err != nil {
 		t.Fatal(err)
 	}
 	old := global.GVA_DB
@@ -69,14 +69,14 @@ func TestCancelUnusedContactPackageWritesUnifiedLedger(t *testing.T) {
 	if err := db.Create(&payment).Error; err != nil {
 		t.Fatal(err)
 	}
-	lot := model.UserMembershipInfo{UserID: user.ID, EntitlementType: model.EntitlementLandlordContact, SourceKind: model.SourceKindPackage, SourcePaymentID: payment.ID, TotalAmount: 5, StartsAt: time.Now().Add(-time.Hour), Status: model.LotStatusActive}
+	lot := model.MembershipUserBenefit{UserID: user.ID, EntitlementType: model.EntitlementLandlordContact, SourceKind: model.SourceKindPackage, SourcePaymentID: payment.ID, TotalAmount: 5, StartsAt: time.Now().Add(-time.Hour), Status: model.LotStatusActive}
 	if err := db.Create(&lot).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := (&GrantService{}).CancelPayment(payment.ID, 1, "测试作废"); err != nil {
 		t.Fatal(err)
 	}
-	var record model.MembershipBenefitRecords
+	var record model.MembershipUserBenefitRecord
 	if err := db.Where("action = ? AND entitlement_lot_id = ?", "reverse", lot.ID).First(&record).Error; err != nil || record.ChangeAmount != -5 || record.SourceID != payment.ID {
 		t.Fatalf("incorrect reversal: %+v %v", record, err)
 	}

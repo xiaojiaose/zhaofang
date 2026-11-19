@@ -36,10 +36,10 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("打开测试库失败: %v", err)
 	}
 	err = db.AutoMigrate(
-		&membership.UserMembershipInfo{},
+		&membership.MembershipUserBenefit{},
 
-		&membership.MembershipBenefitRecords{},
-		&membership.UserMembership{},
+		&membership.MembershipUserBenefitRecord{},
+		&membership.MembershipUserPlan{},
 	)
 	if err != nil {
 		t.Fatalf("建表失败: %v", err)
@@ -84,10 +84,10 @@ func TestExpiredLotClaimCanRecoverAndComplete(t *testing.T) {
 
 // makeLot 建一个可消费批次。expiresIn 为 0 表示永不过期。
 func makeLot(t *testing.T, db *gorm.DB, userID uint, entitlementType, sourceKind string,
-	total int, expiresIn time.Duration) membership.UserMembershipInfo {
+	total int, expiresIn time.Duration) membership.MembershipUserBenefit {
 	t.Helper()
 
-	lot := membership.UserMembershipInfo{
+	lot := membership.MembershipUserBenefit{
 		UserID:          userID,
 		EntitlementType: entitlementType,
 		SourceKind:      sourceKind,
@@ -219,7 +219,7 @@ func TestConsumeOnceIdempotent(t *testing.T) {
 		t.Errorf("重放应返回原流水 %d，实际新建了 %d", first.ID, second.ID)
 	}
 
-	var fresh membership.UserMembershipInfo
+	var fresh membership.MembershipUserBenefit
 	if err := db.Where("id = ?", lot.ID).First(&fresh).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestConsumeOnceIdempotent(t *testing.T) {
 	}
 
 	var logs int64
-	db.Model(&membership.MembershipBenefitRecords{}).Count(&logs)
+	db.Model(&membership.MembershipUserBenefitRecord{}).Count(&logs)
 	if logs != 1 {
 		t.Errorf("重放后流水应只有 1 条，实际 %d 条", logs)
 	}
@@ -270,7 +270,7 @@ func TestConsumeOnceDedupe(t *testing.T) {
 		t.Errorf("命中去重应返回原流水 %d，实际 %d", first.ID, second.ID)
 	}
 
-	var fresh membership.UserMembershipInfo
+	var fresh membership.MembershipUserBenefit
 	db.Where("id = ?", lot.ID).First(&fresh)
 	if fresh.UsedAmount != 1 {
 		t.Errorf("命中去重后 used_amount 应为 1，实际 %d", fresh.UsedAmount)
@@ -307,7 +307,7 @@ func TestConsumeSkipsExhaustedLot(t *testing.T) {
 	// 这个批次会员来源、排在最前，但已经用光了。
 	exhausted := makeLot(t, db, userID, membership.EntitlementLandlordContact,
 		membership.SourceKindMembership, 1, time.Hour)
-	db.Model(&membership.UserMembershipInfo{}).Where("id = ?", exhausted.ID).
+	db.Model(&membership.MembershipUserBenefit{}).Where("id = ?", exhausted.ID).
 		Update("used_amount", 1)
 
 	usable := makeLot(t, db, userID, membership.EntitlementLandlordContact,
@@ -337,7 +337,7 @@ func TestConsumeIgnoresExpiredAndFutureLots(t *testing.T) {
 		membership.SourceKindPackage, 5, -time.Hour)
 
 	// 尚未生效（starts_at 在未来）。
-	future := membership.UserMembershipInfo{
+	future := membership.MembershipUserBenefit{
 		UserID:          userID,
 		EntitlementType: membership.EntitlementLandlordContact,
 		SourceKind:      membership.SourceKindPackage,
@@ -352,7 +352,7 @@ func TestConsumeIgnoresExpiredAndFutureLots(t *testing.T) {
 	// 状态不是 active。
 	cancelled := makeLot(t, db, userID, membership.EntitlementLandlordContact,
 		membership.SourceKindPackage, 5, 0)
-	db.Model(&membership.UserMembershipInfo{}).Where("id = ?", cancelled.ID).
+	db.Model(&membership.MembershipUserBenefit{}).Where("id = ?", cancelled.ID).
 		Update("status", membership.LotStatusCancelled)
 
 	_, err := service.ConsumeOnce(ConsumeOnceRequest{
@@ -466,20 +466,20 @@ func TestExpireMemberships(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	future := time.Now().Add(30 * 24 * time.Hour)
 
-	overdue := membership.UserMembership{
+	overdue := membership.MembershipUserPlan{
 		UserID: 1, PlanCode: "basic", StartsAt: past.Add(-24 * time.Hour),
 		ExpiresAt: &past, Status: membership.MembershipActive,
 	}
-	living := membership.UserMembership{
+	living := membership.MembershipUserPlan{
 		UserID: 2, PlanCode: "basic", StartsAt: past,
 		ExpiresAt: &future, Status: membership.MembershipActive,
 	}
 	// 永久会员（注册会员）：expires_at 为空，永远不该被翻。
-	permanent := membership.UserMembership{
+	permanent := membership.MembershipUserPlan{
 		UserID: 3, PlanCode: "free", StartsAt: past,
 		Status: membership.MembershipActive,
 	}
-	for _, m := range []*membership.UserMembership{&overdue, &living, &permanent} {
+	for _, m := range []*membership.MembershipUserPlan{&overdue, &living, &permanent} {
 		if err := db.Create(m).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -494,7 +494,7 @@ func TestExpireMemberships(t *testing.T) {
 	}
 
 	assertStatus := func(id uint, want string, label string) {
-		var m membership.UserMembership
+		var m membership.MembershipUserPlan
 		if err := db.Where("id = ?", id).First(&m).Error; err != nil {
 			t.Fatal(err)
 		}

@@ -696,7 +696,7 @@ membership_usage_logs
 
 #### 统一权益流水
 
-发放、作废和直租查看扣次统一记入 `membership_benefit_records`，记录动作、权益批次、变动数量、操作人、房源和幂等键。录房和推广不分配到具体批次，也不需要房源占用表。
+发放、作废和直租查看扣次统一记入 `membership_user_benefit_records`，记录动作、权益批次、变动数量、操作人、房源和幂等键。录房和推广不分配到具体批次，也不需要房源占用表。
 
 #### 权益到期与房源容量核算
 
@@ -877,8 +877,8 @@ membership_usage_logs
 | R-19 | 后台线下收款登记 | 新增 offline_payments；金额用 decimal 或分 | 不接线上支付回调；作废采用状态和原因；统计只读有效记录 | 金额精度正确；作废不计入；重复登记有幂等键 |
 | R-20 | 收款开通和续费 | 套餐保存 duration_days；会员保存 starts_at、expires_at | 统一 Asia/Shanghai；明确顺延或从当天生效；判断 now >= expires_at | 跨月跨年正确；任务和接口到期判断一致 |
 | R-21 | 收款完成后开通权益 | 新增 MembershipService 和 membership_usage_logs | 一个事务写收款、会员、权益和授予流水；幂等键防重复；失败全部回滚 | 收款成功立即可用；重复不重复加额度；失败无半开通 |
-| R-21A | 后台登记会员包或独立权益包 | 使用商品配置、user_memberships、user_memberships_info、membership_benefit_records；按购买时保存商品快照 | 收款、发放、流水和汇总在一个事务；幂等键防重复；配置修改不影响历史实例 | 初级/高级会员、录房包、直租查看包额度分别准确到账；重复登记不重复发放 |
-| R-21B | 多个权益包叠加和消费 | 使用 user_memberships_info 和 membership_benefit_records；直租查看按批次扣减，录房和推广按总容量核算 | 会员包额度优先，用尽后再用独立包；同类型内部按最早到期优先；录房和推广按房源实际数量核算；直租查看单次扣 1；事务加锁防止超额 | 会员包和多个独立包聚合正确；消费来源可追溯；到期、退款和释放不影响其他批次 |
+| R-21A | 后台登记会员包或独立权益包 | 使用商品配置、membership_user_plans、membership_user_benefits、membership_user_benefit_records；按购买时保存商品快照 | 收款、发放、流水和汇总在一个事务；幂等键防重复；配置修改不影响历史实例 | 初级/高级会员、录房包、直租查看包额度分别准确到账；重复登记不重复发放 |
+| R-21B | 多个权益包叠加和消费 | 使用 membership_user_benefits 和 membership_user_benefit_records；直租查看按批次扣减，录房和推广按总容量核算 | 会员包额度优先，用尽后再用独立包；同类型内部按最早到期优先；录房和推广按房源实际数量核算；直租查看单次扣 1；事务加锁防止超额 | 会员包和多个独立包聚合正确；消费来源可追溯；到期、退款和释放不影响其他批次 |
 | R-21C | 权益到期联动房源 | 定时任务按用户核算有效总容量与实际在架、推广数 | 超额时优先下架最近上架房源、取消最近推广房源；不迁移批次占用 | 数量不超额则保持；超额处理并写审计、同步索引；直租查看包只禁用新消费；失败可重试 |
 
 | R-22 | 邀约、直租、推广、授权等功能入口 | 新增 feature_switches 和 FeatureSwitchService | 所有写入口统一检查；关闭只拒绝新动作，不删历史；缓存带失效机制 | 伪造前端请求仍被拒绝；后台修改有审计 |
@@ -1105,15 +1105,15 @@ membership_benefit_packages
   code, name, package_type, quantity
   duration_days, price, enabled, purchase_condition
 
-user_memberships
+membership_user_plans
   user_id, plan_id, starts_at, expires_at, status
   plan_snapshot_json, payment_id
 
-user_memberships_info
+membership_user_benefits
   user_id, entitlement_type, total_amount, used_amount
   starts_at, expires_at, status, product_snapshot
 
-membership_benefit_records
+membership_user_benefit_records
   user_id, entitlement_lot_id, entitlement_type, action
   change_amount, resource_id, source_type, source_id
   operator_id, idempotency_key, balance_after, created_at
@@ -1128,7 +1128,7 @@ offline_payments
   code, name, duration_days, rent_contact_quota
   publish_quota, promotion_quota, enabled
 
-user_memberships
+membership_user_plans
   user_id, plan_id, starts_at, expires_at, status
 
 user_quota_snapshots

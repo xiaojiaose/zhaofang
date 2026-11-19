@@ -72,7 +72,7 @@ func (service *ResourceService) SetPromotion(userID, resourceID uint, enabled bo
 		}
 		now := time.Now()
 		var capacity, count int64
-		if err := tx.Model(&membership.UserMembershipInfo{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", userID, membership.EntitlementPromotionSlot, membership.LotStatusActive, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&capacity).Error; err != nil {
+		if err := tx.Model(&membership.MembershipUserBenefit{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", userID, membership.EntitlementPromotionSlot, membership.LotStatusActive, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&capacity).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&house.Resource{}).Scopes(house.ScopeAgentResources).Where("owner = ? AND status = ? AND is_promoted = ?", userID, house.ResourceStatusOnShelf, true).Count(&count).Error; err != nil {

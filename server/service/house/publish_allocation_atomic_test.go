@@ -23,7 +23,7 @@ func TestCreateResourceRollsBackWhenSlotUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.UserMembershipInfo{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}, &human.IdentityVerification{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.MembershipUserBenefit{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}, &human.IdentityVerification{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
@@ -38,7 +38,7 @@ func TestCreateResourceRollsBackWhenSlotUnavailable(t *testing.T) {
 	if err := db.Create(&human.IdentityVerification{UserID: user.ID, IdentityType: human.IdentityTypeAgent, Result: human.IdentityVerified}).Error; err != nil {
 		t.Fatal(err)
 	}
-	lot := membership.UserMembershipInfo{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, SourceKind: membership.SourceKindMembership, TotalAmount: 0, Status: membership.LotStatusActive, StartsAt: time.Now().Add(-time.Hour)}
+	lot := membership.MembershipUserBenefit{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, SourceKind: membership.SourceKindMembership, TotalAmount: 0, Status: membership.LotStatusActive, StartsAt: time.Now().Add(-time.Hour)}
 	if err := db.Create(&lot).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestPromotionSlotCanBeReplacedWithoutExceedingQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.UserMembershipInfo{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.MembershipUserBenefit{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
@@ -134,7 +134,7 @@ func TestPromotionSlotCanBeReplacedWithoutExceedingQuota(t *testing.T) {
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	lot := membership.UserMembershipInfo{UserID: user.ID, EntitlementType: membership.EntitlementPromotionSlot, SourceKind: membership.SourceKindMembership, TotalAmount: 1, Status: membership.LotStatusActive, StartsAt: time.Now().Add(-time.Hour)}
+	lot := membership.MembershipUserBenefit{UserID: user.ID, EntitlementType: membership.EntitlementPromotionSlot, SourceKind: membership.SourceKindMembership, TotalAmount: 1, Status: membership.LotStatusActive, StartsAt: time.Now().Add(-time.Hour)}
 	if err := db.Create(&lot).Error; err != nil {
 		t.Fatal(err)
 	}

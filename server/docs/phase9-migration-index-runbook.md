@@ -18,8 +18,9 @@
 | 原表名 | 新表名 | 用途 |
 | --- | --- | --- |
 | `entitlement_packages` / `benefit_packages` | `membership_benefit_packages` | 权益包配置 |
-| `entitlement_lots` / `user_benefit_batches` / `membership_user_benefit_batches` | `user_memberships_info` | 用户权益批次 |
-| `entitlement_ledgers` / `benefit_records` | `membership_benefit_records` | 权益发放、作废和消费记录 |
+| `user_memberships` | `membership_user_plans` | 用户会员开通和续费记录 |
+| `entitlement_lots` / `user_benefit_batches` / `membership_user_benefit_batches` / `user_memberships_info` | `membership_user_benefits` | 用户权益批次 |
+| `entitlement_ledgers` / `benefit_records` / `membership_benefit_records` | `membership_user_benefit_records` | 权益发放、作废和消费记录 |
 
 如一组新旧表同时存在，启动会报错停止；应先核对两表数据并确定处理方式，不能直接覆盖或删除。中途改名失败后，可修复原因并重启继续；不要在新旧版本同时运行时执行切换。
 

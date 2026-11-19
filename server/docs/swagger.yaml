@@ -1329,7 +1329,7 @@ definitions:
         description: 所属小区ID
         type: integer
     type: object
-  membership.EntitlementPackage:
+  membership.MembershipBenefitPackage:
     properties:
       ID:
         description: 主键ID
@@ -8587,7 +8587,7 @@ paths:
         name: data
         required: true
         schema:
-          $ref: '#/definitions/membership.EntitlementPackage'
+          $ref: '#/definitions/membership.MembershipBenefitPackage'
       produces:
       - application/json
       responses:

@@ -7729,7 +7729,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/membership.EntitlementPackage"
+                            "$ref": "#/definitions/membership.MembershipBenefitPackage"
                         }
                     }
                 ],
@@ -14675,7 +14675,7 @@ const docTemplate = `{
                 }
             }
         },
-        "membership.EntitlementPackage": {
+        "membership.MembershipBenefitPackage": {
             "type": "object",
             "properties": {
                 "ID": {

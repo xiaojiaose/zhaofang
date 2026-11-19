@@ -17,8 +17,9 @@ func renameBenefitTables(db *gorm.DB) error {
 		current  string
 	}{
 		{[]string{"entitlement_packages", "benefit_packages"}, "membership_benefit_packages"},
-		{[]string{"entitlement_lots", "user_benefit_batches", "membership_user_benefit_batches"}, "user_memberships_info"},
-		{[]string{"entitlement_ledgers", "benefit_records"}, "membership_benefit_records"},
+		{[]string{"entitlement_lots", "user_benefit_batches", "membership_user_benefit_batches", "user_memberships_info"}, "membership_user_benefits"},
+		{[]string{"entitlement_ledgers", "benefit_records", "membership_benefit_records"}, "membership_user_benefit_records"},
+		{[]string{"user_memberships"}, "membership_user_plans"},
 	}
 	migrator := db.Migrator()
 	// Check all conflicts before changing anything. Never choose between two

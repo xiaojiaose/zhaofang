@@ -31,7 +31,7 @@ func TestExpiryReconcilesTotalCapacityNewestFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &membership.UserMembership{}, &membership.UserMembershipInfo{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &audit.AuditEvent{}, &searchModel.ResourceIndexSync{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserPlan{}, &membership.MembershipUserBenefit{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &audit.AuditEvent{}, &searchModel.ResourceIndexSync{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
@@ -54,7 +54,7 @@ func TestExpiryReconcilesTotalCapacityNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lots := []membership.UserMembershipInfo{
+	lots := []membership.MembershipUserBenefit{
 		{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, TotalAmount: 1, AllocatedAmount: 1, StartsAt: old, ExpiresAt: &past, Status: membership.LotStatusActive},
 		{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, TotalAmount: 2, AllocatedAmount: 2, StartsAt: old, ExpiresAt: &future, Status: membership.LotStatusActive},
 		{UserID: user.ID, EntitlementType: membership.EntitlementPromotionSlot, TotalAmount: 2, AllocatedAmount: 2, StartsAt: old, ExpiresAt: &past, Status: membership.LotStatusActive},
@@ -108,7 +108,7 @@ func TestExpiryRetriesAfterTransactionFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &membership.UserMembership{}, &membership.UserMembershipInfo{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &searchModel.ResourceIndexSync{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserPlan{}, &membership.MembershipUserBenefit{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &searchModel.ResourceIndexSync{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
@@ -123,7 +123,7 @@ func TestExpiryRetriesAfterTransactionFailure(t *testing.T) {
 	if err := db.Create(&resource).Error; err != nil {
 		t.Fatal(err)
 	}
-	lot := membership.UserMembershipInfo{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, TotalAmount: 1, StartsAt: past.Add(-time.Hour), ExpiresAt: &past, Status: membership.LotStatusActive}
+	lot := membership.MembershipUserBenefit{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, TotalAmount: 1, StartsAt: past.Add(-time.Hour), ExpiresAt: &past, Status: membership.LotStatusActive}
 	if err := db.Create(&lot).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestCancelPaymentCannotRemoveCapacityBackingExpiredAllocation(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &membership.UserMembershipInfo{}, &membership.OfflinePayment{}, &house.Resource{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserBenefit{}, &membership.OfflinePayment{}, &house.Resource{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB := global.GVA_DB
@@ -165,7 +165,7 @@ func TestCancelPaymentCannotRemoveCapacityBackingExpiredAllocation(t *testing.T)
 		t.Fatal(err)
 	}
 	past := time.Now().Add(-time.Hour)
-	lot := membership.UserMembershipInfo{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, SourcePaymentID: payment.ID, TotalAmount: 1, StartsAt: past, Status: membership.LotStatusActive}
+	lot := membership.MembershipUserBenefit{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, SourcePaymentID: payment.ID, TotalAmount: 1, StartsAt: past, Status: membership.LotStatusActive}
 	if err := db.Create(&lot).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -33,7 +33,7 @@ func currentModelsForMySQLAudit() []interface{} {
 		&account.IdentityLock{}, &audit.AuditEvent{}, &feature.FeatureSwitch{},
 		&house.Resource{}, &house.ContactEvent{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &house.LandlordInvite{}, &house.InviteImage{},
 		&human.WxUser{}, &human.Human{}, &human.LandlordProfile{}, &human.IdentityVerification{},
-		&membership.MembershipPlan{}, &membership.EntitlementPackage{}, &membership.UserMembership{}, &membership.UserMembershipInfo{}, &membership.MembershipBenefitRecords{}, &membership.OfflinePayment{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{},
+		&membership.MembershipPlan{}, &membership.MembershipBenefitPackage{}, &membership.MembershipUserPlan{}, &membership.MembershipUserBenefit{}, &membership.MembershipUserBenefitRecord{}, &membership.OfflinePayment{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{},
 		&popup.PopupAd{}, &popup.PopupAdDelivery{}, &appSearch.ResourceIndexSync{}, &appSearch.StatisData{}, &house.Favorite{}, &house.RewardApplication{}, &house.ContactQuotaLog{}, &house.LandlordContactView{}, &house.ShareToken{}, &house.BatchUploadRecord{}, &house.DictHouse{}, &house.DictBuilding{}, &house.DictUnit{}, &appSearch.VisitRecord{}, &appSearch.VisitDaily{},
 	}
 }

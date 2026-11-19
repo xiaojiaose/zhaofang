@@ -52,13 +52,13 @@ func (p MembershipPlan) IsPermanent() bool {
 	return p.DurationDays <= 0
 }
 
-// EntitlementPackage 独立权益包配置（录房包、直租查看包）。
+// MembershipBenefitPackage 独立权益包配置（录房包、直租查看包）。
 //
 // 和会员套餐分成两张表而不是用一个 type 字段区分：
 // 会员套餐一次给三种额度，权益包只给一种。合成一张表的话，
 // 权益包那三个额度字段里有两个永远是 0，而且"这个商品到底给哪种额度"
 // 要靠约定而不是结构来表达。
-type EntitlementPackage struct {
+type MembershipBenefitPackage struct {
 	global.GVA_MODEL
 
 	Code string `json:"code" gorm:"size:64;uniqueIndex;comment:商品编码"`
@@ -80,6 +80,6 @@ type EntitlementPackage struct {
 	Sort              int    `json:"sort" gorm:"default:0;comment:展示顺序"`
 }
 
-func (EntitlementPackage) TableName() string {
+func (MembershipBenefitPackage) TableName() string {
 	return "membership_benefit_packages"
 }

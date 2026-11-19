@@ -72,7 +72,7 @@ func SeedMembershipProducts() {
 		seedPlan(db, &plans[i])
 	}
 
-	packages := []membership.EntitlementPackage{
+	packages := []membership.MembershipBenefitPackage{
 		{
 			Code:            "publish_pack_10",
 			Name:            "录房包·10套",
@@ -130,8 +130,8 @@ func seedPlan(db *gorm.DB, plan *membership.MembershipPlan) {
 }
 
 // seedPackage 权益包不存在时插入，存在则跳过。
-func seedPackage(db *gorm.DB, pkg *membership.EntitlementPackage) {
-	var existing membership.EntitlementPackage
+func seedPackage(db *gorm.DB, pkg *membership.MembershipBenefitPackage) {
+	var existing membership.MembershipBenefitPackage
 	err := db.Where("code = ?", pkg.Code).First(&existing).Error
 	if err == nil {
 		return

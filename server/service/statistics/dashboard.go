@@ -283,7 +283,7 @@ func (service *DashboardService) invitesExpired(r DashboardRange) (int64, error)
 func (service *DashboardService) activeMemberships() (int64, error) {
 	now := time.Now()
 	var count int64
-	err := global.GVA_DB.Model(&membership.UserMembership{}).
+	err := global.GVA_DB.Model(&membership.MembershipUserPlan{}).
 		Where("status = ?", membership.MembershipActive).
 		Where("expires_at IS NULL OR expires_at > ?", now).
 		Count(&count).Error

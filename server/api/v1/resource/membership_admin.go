@@ -234,11 +234,11 @@ func (a *MembershipAdminApi) PlanSave(c *gin.Context) {
 // @Description 按编码新增或更新。录房包和直租查看包都走这个接口，由 entitlementType 区分。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      membership.EntitlementPackage  true  "权益包配置"
+// @Param     data  body      membership.MembershipBenefitPackage  true  "权益包配置"
 // @Success   200
 // @Router    /house/membership/package/save [post]
 func (a *MembershipAdminApi) PackageSave(c *gin.Context) {
-	var pkg membershipModel.EntitlementPackage
+	var pkg membershipModel.MembershipBenefitPackage
 	if err := c.ShouldBindJSON(&pkg); err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return

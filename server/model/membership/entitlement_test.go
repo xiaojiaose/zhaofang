@@ -10,43 +10,43 @@ import (
 func TestEntitlementLotRemaining(t *testing.T) {
 	cases := []struct {
 		name string
-		lot  UserMembershipInfo
+		lot  MembershipUserBenefit
 		want int
 	}{
 		{
 			name: "全新批次",
-			lot:  UserMembershipInfo{TotalAmount: 10},
+			lot:  MembershipUserBenefit{TotalAmount: 10},
 			want: 10,
 		},
 		{
 			// 消耗型（直租查看）：用掉就没了。
 			name: "消耗型已用3次",
-			lot:  UserMembershipInfo{TotalAmount: 10, UsedAmount: 3},
+			lot:  MembershipUserBenefit{TotalAmount: 10, UsedAmount: 3},
 			want: 7,
 		},
 		{
 			// 槽位型（录入/推广）：占用中，释放后会还回来。
 			name: "槽位型占用4个",
-			lot:  UserMembershipInfo{TotalAmount: 10, AllocatedAmount: 4},
+			lot:  MembershipUserBenefit{TotalAmount: 10, AllocatedAmount: 4},
 			want: 6,
 		},
 		{
 			// 两个减项同时有值。理论上不会出现（一种权益只用一个），
 			// 但公式必须都减掉——漏掉一项会让额度凭空多出来。
 			name: "两种都有",
-			lot:  UserMembershipInfo{TotalAmount: 10, UsedAmount: 3, AllocatedAmount: 4},
+			lot:  MembershipUserBenefit{TotalAmount: 10, UsedAmount: 3, AllocatedAmount: 4},
 			want: 3,
 		},
 		{
 			name: "刚好用完",
-			lot:  UserMembershipInfo{TotalAmount: 5, UsedAmount: 5},
+			lot:  MembershipUserBenefit{TotalAmount: 5, UsedAmount: 5},
 			want: 0,
 		},
 		{
 			// 负数必须夹到 0。返回负数会让上层求和时悄悄出错：
 			// 一个 -2 的批次会把另一个批次的 5 抹掉 2。
 			name: "数据异常为负",
-			lot:  UserMembershipInfo{TotalAmount: 5, UsedAmount: 8},
+			lot:  MembershipUserBenefit{TotalAmount: 5, UsedAmount: 8},
 			want: 0,
 		},
 	}
@@ -67,55 +67,55 @@ func TestEntitlementLotIsUsable(t *testing.T) {
 
 	cases := []struct {
 		name string
-		lot  UserMembershipInfo
+		lot  MembershipUserBenefit
 		want bool
 	}{
 		{
 			name: "生效中有额度",
-			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &future},
+			lot:  MembershipUserBenefit{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &future},
 			want: true,
 		},
 		{
 			name: "永不过期",
-			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past},
+			lot:  MembershipUserBenefit{Status: LotStatusActive, TotalAmount: 5, StartsAt: past},
 			want: true,
 		},
 		{
 			name: "已到期",
-			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &past},
+			lot:  MembershipUserBenefit{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &past},
 			want: false,
 		},
 		{
 			// 到期时间正好等于当前时刻：算到期。
 			// 左闭右开，和项目里其他时间窗口口径一致。
 			name: "到期时间等于当前",
-			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &now},
+			lot:  MembershipUserBenefit{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &now},
 			want: false,
 		},
 		{
 			name: "尚未生效",
-			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: future},
+			lot:  MembershipUserBenefit{Status: LotStatusActive, TotalAmount: 5, StartsAt: future},
 			want: false,
 		},
 		{
 			name: "额度已用尽",
-			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, UsedAmount: 5, StartsAt: past},
+			lot:  MembershipUserBenefit{Status: LotStatusActive, TotalAmount: 5, UsedAmount: 5, StartsAt: past},
 			want: false,
 		},
 		{
 			name: "已过期状态",
-			lot:  UserMembershipInfo{Status: LotStatusExpired, TotalAmount: 5, StartsAt: past},
+			lot:  MembershipUserBenefit{Status: LotStatusExpired, TotalAmount: 5, StartsAt: past},
 			want: false,
 		},
 		{
 			name: "已作废",
-			lot:  UserMembershipInfo{Status: LotStatusCancelled, TotalAmount: 5, StartsAt: past},
+			lot:  MembershipUserBenefit{Status: LotStatusCancelled, TotalAmount: 5, StartsAt: past},
 			want: false,
 		},
 		{
 			// 退款处理中不能消费：还允许消费的话退款金额算不清。
 			name: "退款处理中",
-			lot:  UserMembershipInfo{Status: LotStatusRefunding, TotalAmount: 5, StartsAt: past},
+			lot:  MembershipUserBenefit{Status: LotStatusRefunding, TotalAmount: 5, StartsAt: past},
 			want: false,
 		},
 	}
@@ -197,14 +197,14 @@ func TestUserMembershipIsActive(t *testing.T) {
 
 	cases := []struct {
 		name string
-		m    UserMembership
+		m    MembershipUserPlan
 		want bool
 	}{
-		{"生效中", UserMembership{Status: MembershipActive, ExpiresAt: &future}, true},
-		{"永久会员", UserMembership{Status: MembershipActive}, true},
-		{"时间已过但状态未更新", UserMembership{Status: MembershipActive, ExpiresAt: &past}, false},
-		{"已作废但时间未到", UserMembership{Status: MembershipCancelled, ExpiresAt: &future}, false},
-		{"已过期", UserMembership{Status: MembershipExpired, ExpiresAt: &past}, false},
+		{"生效中", MembershipUserPlan{Status: MembershipActive, ExpiresAt: &future}, true},
+		{"永久会员", MembershipUserPlan{Status: MembershipActive}, true},
+		{"时间已过但状态未更新", MembershipUserPlan{Status: MembershipActive, ExpiresAt: &past}, false},
+		{"已作废但时间未到", MembershipUserPlan{Status: MembershipCancelled, ExpiresAt: &future}, false},
+		{"已过期", MembershipUserPlan{Status: MembershipExpired, ExpiresAt: &past}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

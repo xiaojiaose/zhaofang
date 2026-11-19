@@ -116,7 +116,7 @@ func IsLotConsumable(status string) bool {
 	return status == LotStatusActive
 }
 
-// 会员状态（user_memberships.status）。
+// 会员状态（membership_user_plans.status）。
 const (
 	MembershipPending   = "pending"
 	MembershipActive    = "active"

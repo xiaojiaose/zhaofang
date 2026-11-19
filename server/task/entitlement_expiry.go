@@ -51,14 +51,14 @@ func EntitlementExpiry(db *gorm.DB) error {
 	return firstErr
 }
 
-func reconcileExpiredLot(db *gorm.DB, lot membershipModel.UserMembershipInfo) ([]uint, error) {
+func reconcileExpiredLot(db *gorm.DB, lot membershipModel.MembershipUserBenefit) ([]uint, error) {
 	var changed []uint
 	err := db.Transaction(func(tx *gorm.DB) error {
 		var user system.SysUser
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, lot.UserID).Error; err != nil {
 			return err
 		}
-		var current membershipModel.UserMembershipInfo
+		var current membershipModel.MembershipUserBenefit
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND expiry_claim_token = ? AND expiry_reconciled = ?", lot.ID, lot.ExpiryClaimToken, false).First(&current).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil
@@ -69,7 +69,7 @@ func reconcileExpiredLot(db *gorm.DB, lot membershipModel.UserMembershipInfo) ([
 			now := time.Now()
 			capacity := func(typ string) (int64, error) {
 				var n int64
-				err := tx.Model(&membershipModel.UserMembershipInfo{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", lot.UserID, typ, membershipModel.LotStatusActive, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&n).Error
+				err := tx.Model(&membershipModel.MembershipUserBenefit{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", lot.UserID, typ, membershipModel.LotStatusActive, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&n).Error
 				return n, err
 			}
 			// Always process publication before promotion, including simultaneous expiries.
@@ -120,7 +120,7 @@ func reconcileExpiredLot(db *gorm.DB, lot membershipModel.UserMembershipInfo) ([
 				return err
 			}
 		}
-		return tx.Model(&membershipModel.UserMembershipInfo{}).Where("id = ? AND expiry_claim_token = ?", lot.ID, lot.ExpiryClaimToken).Update("expiry_reconciled", true).Error
+		return tx.Model(&membershipModel.MembershipUserBenefit{}).Where("id = ? AND expiry_claim_token = ?", lot.ID, lot.ExpiryClaimToken).Update("expiry_reconciled", true).Error
 	})
 	if err != nil {
 		return nil, err

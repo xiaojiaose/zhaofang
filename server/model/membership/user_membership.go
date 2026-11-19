@@ -12,12 +12,12 @@ import (
 // 房东不买会员（房东发房源不占任何额度，见原型 04e 第 9 条）。
 // 所以这里的 UserID 一律指向 sys_users.id，不会出现 wx_users 的 ID。
 
-// UserMembership 用户的会员实例。
+// MembershipUserPlan 用户的会员实例。
 //
 // 一个用户同一时间只有一条 active 记录，但历史记录全部保留——
 // 续费、升级都是新增记录，不是改旧记录。改旧记录的话，
 // "这个用户上个月是什么等级"就查不出来了。
-type UserMembership struct {
+type MembershipUserPlan struct {
 	global.GVA_MODEL
 
 	UserID uint `json:"userId" gorm:"index:idx_membership_user_status,priority:1;comment:用户ID(sys_users.id)"`
@@ -40,15 +40,15 @@ type UserMembership struct {
 	PaymentID uint `json:"paymentId" gorm:"index;comment:来源收款ID"`
 }
 
-func (UserMembership) TableName() string {
-	return "user_memberships"
+func (MembershipUserPlan) TableName() string {
+	return "membership_user_plans"
 }
 
 // IsActive 会员是否在有效期内。
 //
 // 同时判状态和时间：只判状态会把"到期任务还没跑到"的会员算成有效，
 // 只判时间会把已作废（cancelled）的会员算成有效。
-func (m UserMembership) IsActive(now time.Time) bool {
+func (m MembershipUserPlan) IsActive(now time.Time) bool {
 	if m.Status != MembershipActive && m.Status != MembershipPending {
 		return false
 	}
@@ -61,14 +61,14 @@ func (m UserMembership) IsActive(now time.Time) bool {
 	return now.Before(*m.ExpiresAt)
 }
 
-// UserMembershipInfo 权益批次。
+// MembershipUserBenefit 权益批次。
 //
 // 这是消费的唯一扣减对象。会员套餐和独立包都发放成批次，
 // 走同一套消费逻辑——分成两套的话，「会员额度优先、用完再用独立包」
 // 这个顺序要在两段代码里各实现一次，迟早不一致。
 //
 // 每个批次独立记录有效期和数量。
-type UserMembershipInfo struct {
+type MembershipUserBenefit struct {
 	global.GVA_MODEL
 
 	UserID uint `json:"userId" gorm:"index:idx_lot_consume,priority:1;comment:用户ID(sys_users.id)"`
@@ -101,16 +101,16 @@ type UserMembershipInfo struct {
 	ExpiryClaimToken string     `json:"-" gorm:"size:64;comment:到期处理租约"`
 	ExpiryClaimUntil *time.Time `json:"-" gorm:"index;comment:到期处理租约截止时间"`
 	ExpiryReconciled bool       `json:"-" gorm:"default:false;comment:到期容量核算完成"`
-	// ProductSnapshot 购买时的商品快照（JSON），同 UserMembership.PlanSnapshot。
+	// ProductSnapshot 购买时的商品快照（JSON），同 MembershipUserPlan.PlanSnapshot。
 	ProductSnapshot string `json:"productSnapshot" gorm:"type:text;comment:商品快照"`
 }
 
-func (UserMembershipInfo) TableName() string {
-	return "user_memberships_info"
+func (MembershipUserBenefit) TableName() string {
+	return "membership_user_benefits"
 }
 
-// MembershipBenefitRecords records grants, cancellations and consumption.
-type MembershipBenefitRecords struct {
+// MembershipUserBenefitRecord records grants, cancellations and consumption.
+type MembershipUserBenefitRecord struct {
 	global.GVA_MODEL
 	UserID           uint   `json:"userId" gorm:"index;comment:用户ID"`
 	EntitlementType  string `json:"entitlementType" gorm:"size:32;index;comment:权益类型"`
@@ -127,14 +127,14 @@ type MembershipBenefitRecords struct {
 	Remark           string `json:"remark" gorm:"size:255;comment:备注"`
 }
 
-func (MembershipBenefitRecords) TableName() string { return "membership_benefit_records" }
+func (MembershipUserBenefitRecord) TableName() string { return "membership_user_benefit_records" }
 
 // Remaining 本批次剩余可用额度。
 //
 // 槽位型和消耗型都用这一个公式：总额度减掉已永久消费、减掉当前占用。
 // 两种类型各自只会用到其中一个减项（另一个恒为 0），
 // 但写成一个公式比按类型分支安全——分支写错会让额度凭空多出来。
-func (l UserMembershipInfo) Remaining() int {
+func (l MembershipUserBenefit) Remaining() int {
 	remaining := l.TotalAmount - l.UsedAmount - l.AllocatedAmount
 	if remaining < 0 {
 		// 理论上不会为负（扣减都带条件更新）。真出现了就当没有额度，
@@ -146,7 +146,7 @@ func (l UserMembershipInfo) Remaining() int {
 }
 
 // IsUsable 批次当前能否用于新的消费。
-func (l UserMembershipInfo) IsUsable(now time.Time) bool {
+func (l MembershipUserBenefit) IsUsable(now time.Time) bool {
 	if !IsLotConsumable(l.Status) {
 		return false
 	}
@@ -160,6 +160,6 @@ func (l UserMembershipInfo) IsUsable(now time.Time) bool {
 }
 
 // ConsumePriority 本批次的消费优先级，数字小的先消费。
-func (l UserMembershipInfo) ConsumePriority() int {
+func (l MembershipUserBenefit) ConsumePriority() int {
 	return consumePriority(l.SourceKind)
 }

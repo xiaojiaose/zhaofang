@@ -213,7 +213,7 @@ func ensurePublishQuotaTx(tx *gorm.DB, userID, excludeID uint) error {
 	}
 	now := time.Now()
 	var capacity int64
-	if err := tx.Model(&membership.UserMembershipInfo{}).
+	if err := tx.Model(&membership.MembershipUserBenefit{}).
 		Where("user_id = ? AND entitlement_type = ? AND status = ?", userID, membership.EntitlementPublishSlot, membership.LotStatusActive).
 		Where("starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", now, now).
 		Select("COALESCE(SUM(total_amount), 0)").Scan(&capacity).Error; err != nil {

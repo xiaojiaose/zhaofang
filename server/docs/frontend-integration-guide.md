@@ -424,7 +424,7 @@
 
 ### 4.1 入口和展示
 
-后台数据表使用 `membership_benefit_packages`（权益包配置）、`user_memberships_info`（用户权益批次）和 `membership_benefit_records`（权益变动记录）。这是数据库表名调整，下面的接口路径和 JSON 字段不因此改变。
+后台数据表使用 `membership_plans`（会员套餐配置）、`membership_benefit_packages`（权益包配置）、`membership_user_plans`（用户会员记录）、`membership_user_benefits`（用户权益批次）和 `membership_user_benefit_records`（权益变动记录）。这是数据库表名调整，下面的接口路径和 JSON 字段不因此改变。
 
 经纪人 token：
 

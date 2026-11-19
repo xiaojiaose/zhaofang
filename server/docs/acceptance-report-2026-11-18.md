@@ -30,8 +30,8 @@
 
 ## 本轮权益到期回验补充
 
-- 权益表已改名为 `membership_benefit_packages`、`user_memberships_info`、`membership_benefit_records`。隔离 MySQL 8 已验证旧表改名、数据和 ID 保留、重复执行及改名后自动迁移；新旧表同时存在时在执行任何改名前报错停止。业务库尚未执行该改名。
-- 按用户确认，录房和推广按有效总容量与实际房源数核算；发放、作废和消费共用 `membership_benefit_records`。隔离 MySQL 8 已覆盖并发上架与推广限额及下架后额度复用；业务库数据、作废并发和多实例部署仍需验证。旧表不自动删除，禁止新旧版本同时写入。
+- 权益表已改名为 `membership_benefit_packages`、`membership_user_benefits`、`membership_user_benefit_records`。隔离 MySQL 8 已验证旧表改名、数据和 ID 保留、重复执行及改名后自动迁移；新旧表同时存在时在执行任何改名前报错停止。业务库尚未执行该改名。
+- 按用户确认，录房和推广按有效总容量与实际房源数核算；发放、作废和消费共用 `membership_user_benefit_records`。隔离 MySQL 8 已覆盖并发上架与推广限额及下架后额度复用；业务库数据、作废并发和多实例部署仍需验证。旧表不自动删除，禁止新旧版本同时写入。
 
 - 2026-11-19 在独立 MySQL 8.0.46 空库，对 `RegisterTables` 注册的 66 个模型执行两次 `AutoMigrate`，均成功；未执行业务启动、种子及存量回填，也未连接业务库。新加自动化检查覆盖建表 SQL 的重复列及索引字段。模拟旧 `wx_users` 存在重复空手机号时，添加唯一索引会因重复数据失败；业务库现有数据尚未检查。
 - 弹窗投放模型的去重唯一索引未包含 `identity_type`，且展示次数查询也未区分身份；隔离 MySQL 已复现经纪人和房东 ID、版本、会话相同时插入冲突。该问题涉及已有索引和历史展示数据，尚未调整，需单独设计迁移并回验。

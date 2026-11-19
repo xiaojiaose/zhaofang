@@ -47,7 +47,7 @@ func TestQuotaConcurrencyMySQLIntegration(t *testing.T) {
 	}
 	now := time.Now()
 	for _, typ := range []string{membership.EntitlementPublishSlot, membership.EntitlementPromotionSlot} {
-		if err := db.Create(&membership.UserMembershipInfo{UserID: user.ID, EntitlementType: typ, TotalAmount: 2, StartsAt: now.Add(-time.Hour), Status: membership.LotStatusActive}).Error; err != nil {
+		if err := db.Create(&membership.MembershipUserBenefit{UserID: user.ID, EntitlementType: typ, TotalAmount: 2, StartsAt: now.Add(-time.Hour), Status: membership.LotStatusActive}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
