@@ -67,7 +67,8 @@ type LandlordInvite struct {
 	ResourceID uint `json:"resourceId" gorm:"index;comment:房源ID"`
 
 	// InviterUserID 发起邀约的经纪人，指向 sys_users.id。
-	InviterUserID uint `json:"inviterUserId" gorm:"index;comment:邀约人(sys_users.id)"`
+	InviterUserID  uint       `json:"inviterUserId" gorm:"index;comment:邀约人(sys_users.id)"`
+	AgentPromiseAt *time.Time `json:"agentPromiseAt" gorm:"comment:经纪人真房源承诺时间"`
 	// LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。
 	// 授权前为 0——那时还不知道是谁，甚至账号可能还不存在。
 	LandlordUserID uint `json:"landlordUserId" gorm:"index;comment:房东(wx_users.id)"`
@@ -96,7 +97,8 @@ type LandlordInvite struct {
 	//
 	// 存快照而不是只存一个布尔：承诺文案以后会改版，
 	// 要能证明房东当时勾的是哪个版本的文案。
-	PromiseSnapshot string `json:"promiseSnapshot" gorm:"type:text;comment:承诺快照"`
+	PromiseSnapshot               string `json:"promiseSnapshot" gorm:"type:text;comment:承诺快照"`
+	AuthorizationResourceSnapshot string `json:"-" gorm:"type:text;comment:授权时房源快照"`
 
 	// ShareTokenHash 分享 token 的哈希。
 	//

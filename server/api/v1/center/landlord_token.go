@@ -1,6 +1,8 @@
 package center
 
 import (
+	"fmt"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
@@ -31,7 +33,15 @@ func issueLandlordToken(wxUserID uint, openid, mobile, nickname string) (string,
 		Openid:   openid,
 		Mobile:   mobile,
 		NickName: nickname,
+		Username: fmt.Sprintf("landlord:%d", wxUserID),
 		// AuthorityId 为 0：无后台角色。
 	})
-	return j.CreateToken(claims)
+	token, err := j.CreateToken(claims)
+	if err != nil {
+		return "", err
+	}
+	if err := utils.RegisterWxSession(utils.WxSessionKey(utils.ClaimTypeLandlord, wxUserID, uuid.Nil), token); err != nil {
+		return "", err
+	}
+	return token, nil
 }

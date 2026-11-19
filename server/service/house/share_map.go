@@ -75,7 +75,7 @@ func (service *ResourceService) SharedMapList(userID, xiaoquID uint, info reques
 		Size:   info.PageSize,
 		Page:   info.Page - 1,
 		Asc:    false,
-		By:     "last_update",
+		By:     "promotion_sort",
 	})
 	if err != nil {
 		return nil, 0, err
@@ -91,7 +91,7 @@ func (service *ResourceService) SharedMapList(userID, xiaoquID uint, info reques
 	if len(ids) == 0 {
 		return []*house.Resource{}, int64(totalCount), nil
 	}
-	resources, err = service.GetListByIds(ids)
+	resources, err = service.GetListByIdsSafe(ids, house.ResourceStatusOnShelf, true)
 	return resources, int64(totalCount), err
 }
 

@@ -28,8 +28,8 @@ func audienceOf(c *gin.Context) string {
 
 // Active
 // @Tags      Popup
-// @Summary   [新增] 获取当前可展示的弹窗
-// @Description [新增接口] 按受众和每人展示次数筛选。返回 null 表示不弹。同一会话重复调用不重复计数。
+// @Summary   [本期新增] 获取当前可展示的弹窗
+// @Description 按受众和每人展示次数筛选。返回 null 表示不弹。同一会话重复调用不重复计数。
 // @Produce   application/json
 // @Param     sessionId  query  string  false  "本次打开的会话标识，不传则服务端生成"
 // @Success   200  {object}  response.Response{data=object}  "弹窗内容，null 表示不弹"
@@ -59,8 +59,8 @@ type popupCloseRequest struct {
 
 // Close
 // @Tags      Popup
-// @Summary   [新增] 记录用户关闭弹窗
-// @Description [新增接口] 用会话标识定位展示记录。幂等，重复调用不报错。
+// @Summary   [本期新增] 记录用户关闭弹窗
+// @Description 用会话标识定位展示记录。幂等，重复调用不报错。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "version, sessionId"

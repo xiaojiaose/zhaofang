@@ -36,9 +36,9 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("打开测试库失败: %v", err)
 	}
 	err = db.AutoMigrate(
-		&membership.EntitlementLot{},
-		&membership.EntitlementAllocation{},
-		&membership.EntitlementUsageLog{},
+		&membership.UserMembershipInfo{},
+
+		&membership.MembershipBenefitRecords{},
 		&membership.UserMembership{},
 	)
 	if err != nil {
@@ -52,19 +52,48 @@ func newTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestExpiredLotClaimCanRecoverAndComplete(t *testing.T) {
+	db := newTestDB(t)
+	service := &EntitlementService{}
+	expired := makeLot(t, db, 77, membership.EntitlementPublishSlot, membership.SourceKindMembership, 1, -time.Hour)
+	makeLot(t, db, 77, membership.EntitlementPublishSlot, membership.SourceKindPackage, 1, 24*time.Hour)
+	claimed, err := service.ClaimExpiredLots(10)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	if again, err := service.ClaimExpiredLots(10); err != nil || len(again) != 0 {
+		t.Fatalf("lease not exclusive: %v %v", again, err)
+	}
+	if err := service.ReleaseExpiryClaim(claimed[0].ID, claimed[0].ExpiryClaimToken); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := service.ClaimExpiredLots(10)
+	if err != nil || len(recovered) != 1 {
+		t.Fatalf("unfinished lot was not recovered: %v %v", recovered, err)
+	}
+	if err := db.Model(&expired).Update("expiry_reconciled", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ReleaseExpiryClaim(recovered[0].ID, recovered[0].ExpiryClaimToken); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := service.ClaimExpiredLots(10); err != nil || len(again) != 0 {
+		t.Fatalf("completed lot reclaimed: %v %v", again, err)
+	}
+}
+
 // makeLot 建一个可消费批次。expiresIn 为 0 表示永不过期。
 func makeLot(t *testing.T, db *gorm.DB, userID uint, entitlementType, sourceKind string,
-	total int, expiresIn time.Duration) membership.EntitlementLot {
+	total int, expiresIn time.Duration) membership.UserMembershipInfo {
 	t.Helper()
 
-	lot := membership.EntitlementLot{
+	lot := membership.UserMembershipInfo{
 		UserID:          userID,
 		EntitlementType: entitlementType,
 		SourceKind:      sourceKind,
 		TotalAmount:     total,
 		StartsAt:        time.Now().Add(-time.Hour),
 		Status:          membership.LotStatusActive,
-		ExpireAction:    membership.DefaultExpireAction(entitlementType),
 	}
 	if expiresIn != 0 {
 		expiresAt := time.Now().Add(expiresIn)
@@ -190,7 +219,7 @@ func TestConsumeOnceIdempotent(t *testing.T) {
 		t.Errorf("重放应返回原流水 %d，实际新建了 %d", first.ID, second.ID)
 	}
 
-	var fresh membership.EntitlementLot
+	var fresh membership.UserMembershipInfo
 	if err := db.Where("id = ?", lot.ID).First(&fresh).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +228,7 @@ func TestConsumeOnceIdempotent(t *testing.T) {
 	}
 
 	var logs int64
-	db.Model(&membership.EntitlementUsageLog{}).Count(&logs)
+	db.Model(&membership.MembershipBenefitRecords{}).Count(&logs)
 	if logs != 1 {
 		t.Errorf("重放后流水应只有 1 条，实际 %d 条", logs)
 	}
@@ -241,7 +270,7 @@ func TestConsumeOnceDedupe(t *testing.T) {
 		t.Errorf("命中去重应返回原流水 %d，实际 %d", first.ID, second.ID)
 	}
 
-	var fresh membership.EntitlementLot
+	var fresh membership.UserMembershipInfo
 	db.Where("id = ?", lot.ID).First(&fresh)
 	if fresh.UsedAmount != 1 {
 		t.Errorf("命中去重后 used_amount 应为 1，实际 %d", fresh.UsedAmount)
@@ -278,7 +307,7 @@ func TestConsumeSkipsExhaustedLot(t *testing.T) {
 	// 这个批次会员来源、排在最前，但已经用光了。
 	exhausted := makeLot(t, db, userID, membership.EntitlementLandlordContact,
 		membership.SourceKindMembership, 1, time.Hour)
-	db.Model(&membership.EntitlementLot{}).Where("id = ?", exhausted.ID).
+	db.Model(&membership.UserMembershipInfo{}).Where("id = ?", exhausted.ID).
 		Update("used_amount", 1)
 
 	usable := makeLot(t, db, userID, membership.EntitlementLandlordContact,
@@ -308,7 +337,7 @@ func TestConsumeIgnoresExpiredAndFutureLots(t *testing.T) {
 		membership.SourceKindPackage, 5, -time.Hour)
 
 	// 尚未生效（starts_at 在未来）。
-	future := membership.EntitlementLot{
+	future := membership.UserMembershipInfo{
 		UserID:          userID,
 		EntitlementType: membership.EntitlementLandlordContact,
 		SourceKind:      membership.SourceKindPackage,
@@ -323,7 +352,7 @@ func TestConsumeIgnoresExpiredAndFutureLots(t *testing.T) {
 	// 状态不是 active。
 	cancelled := makeLot(t, db, userID, membership.EntitlementLandlordContact,
 		membership.SourceKindPackage, 5, 0)
-	db.Model(&membership.EntitlementLot{}).Where("id = ?", cancelled.ID).
+	db.Model(&membership.UserMembershipInfo{}).Where("id = ?", cancelled.ID).
 		Update("status", membership.LotStatusCancelled)
 
 	_, err := service.ConsumeOnce(ConsumeOnceRequest{
@@ -336,114 +365,11 @@ func TestConsumeIgnoresExpiredAndFutureLots(t *testing.T) {
 	}
 }
 
-// 槽位占用与释放：占用加 allocated_amount，释放减回去。
-//
-// 槽位型和消耗型的区别就在这里——消耗型的 used_amount 永不归还。
-// 弄反的后果是用户下架房源后查看次数凭空变多，或者槽位永远还不回来。
-func TestAllocateAndReleaseSlot(t *testing.T) {
-	db := newTestDB(t)
-	service := &EntitlementService{}
-	const userID = uint(7)
-	const resourceID = uint(555)
-
-	lot := makeLot(t, db, userID, membership.EntitlementPublishSlot,
-		membership.SourceKindMembership, 2, 30*24*time.Hour)
-
-	allocation, err := service.AllocateSlot(AllocateSlotRequest{
-		UserID:          userID,
-		EntitlementType: membership.EntitlementPublishSlot,
-		ResourceID:      resourceID,
-		IdempotencyKey:  "alloc-1",
-	})
-	if err != nil {
-		t.Fatalf("占槽失败: %v", err)
-	}
-
-	var fresh membership.EntitlementLot
-	db.Where("id = ?", lot.ID).First(&fresh)
-	if fresh.AllocatedAmount != 1 {
-		t.Fatalf("占槽后 allocated_amount 应为 1，实际 %d", fresh.AllocatedAmount)
-	}
-	if fresh.UsedAmount != 0 {
-		t.Errorf("占槽不该动 used_amount，实际 %d", fresh.UsedAmount)
-	}
-
-	// 幂等：同一个键重复占槽返回原记录，不重复占。
-	again, err := service.AllocateSlot(AllocateSlotRequest{
-		UserID:          userID,
-		EntitlementType: membership.EntitlementPublishSlot,
-		ResourceID:      resourceID,
-		IdempotencyKey:  "alloc-1",
-	})
-	if err != nil {
-		t.Fatalf("重放占槽失败: %v", err)
-	}
-	if again.ID != allocation.ID {
-		t.Errorf("重放应返回原分配 %d，实际 %d", allocation.ID, again.ID)
-	}
-	db.Where("id = ?", lot.ID).First(&fresh)
-	if fresh.AllocatedAmount != 1 {
-		t.Errorf("重放后 allocated_amount 仍应为 1，实际 %d", fresh.AllocatedAmount)
-	}
-
-	// 同一套房源换一个幂等键也不能重复占——一个房源只能有一条生效分配。
-	_, err = service.AllocateSlot(AllocateSlotRequest{
-		UserID:          userID,
-		EntitlementType: membership.EntitlementPublishSlot,
-		ResourceID:      resourceID,
-		IdempotencyKey:  "alloc-2",
-	})
-	if err == nil {
-		t.Error("同一房源重复占槽应报错")
-	}
-
-	// 释放：槽位归还。
-	err = service.ReleaseSlot(nil, userID, membership.EntitlementPublishSlot,
-		resourceID, membership.ReleaseReasonOffShelf)
-	if err != nil {
-		t.Fatalf("释放失败: %v", err)
-	}
-	db.Where("id = ?", lot.ID).First(&fresh)
-	if fresh.AllocatedAmount != 0 {
-		t.Errorf("释放后 allocated_amount 应为 0，实际 %d", fresh.AllocatedAmount)
-	}
-
-	// 重复释放必须是幂等成功：下架、驳回、到期任务都会触发释放。
-	err = service.ReleaseSlot(nil, userID, membership.EntitlementPublishSlot,
-		resourceID, membership.ReleaseReasonOffShelf)
-	if err != nil {
-		t.Fatalf("重复释放应该成功，实际: %v", err)
-	}
-	db.Where("id = ?", lot.ID).First(&fresh)
-	if fresh.AllocatedAmount != 0 {
-		t.Errorf("重复释放不该把 allocated_amount 减成负数，实际 %d", fresh.AllocatedAmount)
-	}
-}
-
-// 消耗型权益不能走占槽接口，槽位型不能走扣次接口。
-//
-// 这两个方向弄反都会静默产生错账，所以在入口就拦住。
 func TestEntitlementTypeGuards(t *testing.T) {
 	newTestDB(t)
-	service := &EntitlementService{}
-
-	_, err := service.AllocateSlot(AllocateSlotRequest{
-		UserID:          1,
-		EntitlementType: membership.EntitlementLandlordContact,
-		ResourceID:      1,
-		IdempotencyKey:  "guard-1",
-	})
+	_, err := (&EntitlementService{}).ConsumeOnce(ConsumeOnceRequest{UserID: 1, EntitlementType: membership.EntitlementPublishSlot, IdempotencyKey: "guard"})
 	if err == nil {
-		t.Error("消耗型权益走 AllocateSlot 应报错")
-	}
-
-	_, err = service.ConsumeOnce(ConsumeOnceRequest{
-		UserID:          1,
-		EntitlementType: membership.EntitlementPublishSlot,
-		IdempotencyKey:  "guard-2",
-	})
-	if err == nil {
-		t.Error("槽位型权益走 ConsumeOnce 应报错")
+		t.Fatal("槽位型权益不能按次数扣减")
 	}
 }
 
@@ -587,49 +513,5 @@ func TestExpireMemberships(t *testing.T) {
 	}
 	if flipped != 0 {
 		t.Errorf("第二轮应翻转 0 条，实际 %d", flipped)
-	}
-}
-
-// 到期批次要被标成 expired，没到期的和永不过期的不能动。
-func TestExpireLots(t *testing.T) {
-	db := newTestDB(t)
-	service := &EntitlementService{}
-	const userID = uint(10)
-
-	overdue := makeLot(t, db, userID, membership.EntitlementPublishSlot,
-		membership.SourceKindPackage, 10, -time.Hour)
-	living := makeLot(t, db, userID, membership.EntitlementPublishSlot,
-		membership.SourceKindPackage, 10, time.Hour)
-	never := makeLot(t, db, userID, membership.EntitlementPublishSlot,
-		membership.SourceKindLegacy, 10, 0)
-
-	expired, err := service.ExpireLots(100)
-	if err != nil {
-		t.Fatalf("标记到期失败: %v", err)
-	}
-	if len(expired) != 1 || expired[0].ID != overdue.ID {
-		t.Fatalf("应只标记批次 %d，实际 %+v", overdue.ID, expired)
-	}
-
-	assertLotStatus := func(id uint, want string, label string) {
-		var lot membership.EntitlementLot
-		if err := db.Where("id = ?", id).First(&lot).Error; err != nil {
-			t.Fatal(err)
-		}
-		if lot.Status != want {
-			t.Errorf("%s 状态应为 %s，实际 %s", label, want, lot.Status)
-		}
-	}
-	assertLotStatus(overdue.ID, membership.LotStatusExpired, "已到期批次")
-	assertLotStatus(living.ID, membership.LotStatusActive, "未到期批次")
-	assertLotStatus(never.ID, membership.LotStatusActive, "永不过期批次")
-
-	// 重复执行幂等。
-	expired, err = service.ExpireLots(100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(expired) != 0 {
-		t.Errorf("第二轮应标记 0 个批次，实际 %d 个", len(expired))
 	}
 }

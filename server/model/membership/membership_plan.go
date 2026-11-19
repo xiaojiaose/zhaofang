@@ -40,11 +40,7 @@ type MembershipPlan struct {
 	Price int `json:"price" gorm:"default:0;comment:价格，单位分"`
 
 	Enabled bool `json:"enabled" gorm:"default:true;index;comment:是否上架"`
-	// PurchaseCondition 购买条件说明，纯文本给运营看。
-	// 不做成结构化规则：本期条件只有"满足条件的会员才能买独立包"这一条，
-	// 由人工在后台判断，做成规则引擎是过度设计。
-	PurchaseCondition string `json:"purchaseCondition" gorm:"size:255;comment:购买条件"`
-	Sort              int    `json:"sort" gorm:"default:0;comment:展示顺序"`
+	Sort    int  `json:"sort" gorm:"default:0;comment:展示顺序"`
 }
 
 func (MembershipPlan) TableName() string {
@@ -79,14 +75,11 @@ type EntitlementPackage struct {
 	DurationDays int `json:"durationDays" gorm:"comment:有效天数"`
 	Price        int `json:"price" gorm:"default:0;comment:价格，单位分"`
 
-	Enabled bool `json:"enabled" gorm:"default:true;index;comment:是否上架"`
-	// ExpireAction 到期动作，取值见 ExpireAction*。
-	// 留空时发放服务按 DefaultExpireAction 补。
-	ExpireAction      string `json:"expireAction" gorm:"size:32;comment:到期动作"`
+	Enabled           bool   `json:"enabled" gorm:"default:true;index;comment:是否上架"`
 	PurchaseCondition string `json:"purchaseCondition" gorm:"size:255;comment:购买条件"`
 	Sort              int    `json:"sort" gorm:"default:0;comment:展示顺序"`
 }
 
 func (EntitlementPackage) TableName() string {
-	return "entitlement_packages"
+	return "membership_benefit_packages"
 }

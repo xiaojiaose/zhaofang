@@ -11,6 +11,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // 房东端房源管理（原型 17 / 17c / 17d）。
@@ -199,8 +200,7 @@ type LandlordEditRequest struct {
 
 // EditResource 房东编辑自己的房源。
 //
-// 改价格或图片会把房源打回待审核（R-06：所有进入公开状态的动作都要过审核）。
-// 只改佣金不打回——佣金不影响房源的公开展示内容。
+// 编辑不改变上下架或审核状态。
 func (service *LandlordResourceService) EditResource(landlordUserID uint, req LandlordEditRequest) error {
 	if landlordUserID == 0 {
 		return errors.New("请以业主身份登录")
@@ -218,33 +218,26 @@ func (service *LandlordResourceService) EditResource(landlordUserID uint, req La
 		return errors.New("佣金金额不能为负")
 	}
 
-	var resource house.Resource
-	if err := global.GVA_DB.Where("id = ?", req.ID).First(&resource).Error; err != nil {
-		return err
-	}
-	// 归属校验走 BelongsToLandlord：它同时检查 source_type 和 landlord_user_id。
-	if !resource.BelongsToLandlord(landlordUserID) {
-		return errors.New("无权操作该房源")
-	}
-
 	now := time.Now()
-	changesPublicInfo := req.Price > 0 || req.Attachments != nil
-
-	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var resource house.Resource
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&resource, req.ID).Error; err != nil {
+			return err
+		}
+		if !resource.BelongsToLandlord(landlordUserID) {
+			return errors.New("无权操作该房源")
+		}
 		updates := map[string]interface{}{"updated_last_at": now}
 		if req.Price > 0 {
 			updates["price"] = req.Price
-			updates["long_price"] = req.Price
 		}
 		if req.Attachments != nil {
 			updates["attachments"] = req.Attachments
-		}
-		if changesPublicInfo {
-			// 打回待审核：下架 + 清空审核结论。
-			// 不直接保持上架——改完的内容没人看过就公开，违反 R-06。
-			updates["status"] = house.ResourceStatusOffShelf
-			updates["approval_status"] = house.ResourceApprovalNone
-			updates["off_shelf_reason"] = ""
+			count := 0
+			for _, images := range req.Attachments {
+				count += len(images)
+			}
+			updates["has_pic"] = count > 0
 		}
 		if err := tx.Model(&house.Resource{}).
 			Where("id = ?", req.ID).
@@ -252,8 +245,32 @@ func (service *LandlordResourceService) EditResource(landlordUserID uint, req La
 			return err
 		}
 
+		var beforeCommission house.LandlordInvite
+		if err := tx.Where("resource_id = ? AND landlord_user_id = ? AND status = ?", req.ID, landlordUserID, house.InviteStatusAuthorized).First(&beforeCommission).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
 		// 佣金更新到生效中的那条邀约上。
 		if req.CommissionEnabled != nil || req.CommissionAmount != nil {
+			if beforeCommission.ID == 0 {
+				return errors.New("未找到有效的授权佣金记录")
+			}
+			enabled, amount := beforeCommission.CommissionEnabled, beforeCommission.CommissionAmount
+			if req.CommissionEnabled != nil {
+				enabled = *req.CommissionEnabled
+			}
+			if req.CommissionAmount != nil {
+				amount = *req.CommissionAmount
+			}
+			if enabled && amount <= 0 {
+				return errors.New("有佣金时请填写佣金金额")
+			}
+			price := 0
+			if enabled {
+				price = amount
+			}
+			if err := tx.Model(&house.Resource{}).Where("id = ?", req.ID).Update("commission_price", price).Error; err != nil {
+				return err
+			}
 			commissionUpdates := map[string]interface{}{}
 			if req.CommissionEnabled != nil {
 				commissionUpdates["commission_enabled"] = *req.CommissionEnabled
@@ -268,8 +285,20 @@ func (service *LandlordResourceService) EditResource(landlordUserID uint, req La
 				return err
 			}
 		}
-		return nil
+		return (&auditService.RecorderService{}).Record(tx, auditService.Event{
+			EventType: auditModel.EventResourceEdited, ObjectType: auditModel.ObjectResource, ObjectID: req.ID,
+			OperatorID: landlordUserID, OperatorType: auditModel.OperatorLandlord, Source: auditModel.SourceAPI,
+			BeforeState: resource.Status, AfterState: resource.Status,
+			Detail: map[string]interface{}{"before": map[string]interface{}{"price": resource.Price, "attachments": resource.Attachments, "commissionEnabled": beforeCommission.CommissionEnabled, "commissionAmount": beforeCommission.CommissionAmount}, "updates": updates, "commissionEnabled": req.CommissionEnabled, "commissionAmount": req.CommissionAmount},
+		})
 	})
+	if err != nil {
+		return err
+	}
+	if err := (&ResourceService{}).SyncIndexByIDs([]uint{req.ID}); err != nil {
+		global.GVA_LOG.Error("房东编辑后同步搜索索引失败")
+	}
+	return nil
 }
 
 // LandlordOffShelfRequest 房东下架房源（原型 17d）。

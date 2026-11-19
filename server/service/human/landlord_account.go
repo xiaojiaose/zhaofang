@@ -6,7 +6,9 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/accountidentity"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // 房东账号的创建和查找。
@@ -44,6 +46,9 @@ func (s *LandlordAccountService) EnsureLandlord(openid, mobile, nickname, headim
 
 	var result human.WxUser
 	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		if err := accountidentity.Lock(tx, mobile, openid); err != nil {
+			return err
+		}
 		// 第一步：跨表检查。这一步必须在任何写操作之前。
 		if err := s.assertNotAgent(tx, openid, mobile); err != nil {
 			return err
@@ -118,14 +123,14 @@ func (s *LandlordAccountService) EnsureLandlord(openid, mobile, nickname, headim
 // 软删的经纪人账号不算冲突：已注销的经纪人，他的手机号可以作为房东重新注册。
 // 所以这里依赖 GORM 的软删过滤（默认行为），不显式带 deleted_at 条件。
 func (s *LandlordAccountService) assertNotAgent(tx *gorm.DB, openid, mobile string) error {
-	var count int64
-	err := tx.Model(&system.SysUser{}).
+	var users []system.SysUser
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
 		Where("phone = ? OR (openid = ? AND openid <> '')", mobile, openid).
-		Count(&count).Error
+		Limit(1).Find(&users).Error
 	if err != nil {
 		return err
 	}
-	if count > 0 {
+	if len(users) > 0 {
 		return ErrRoleConflictAgent
 	}
 	return nil

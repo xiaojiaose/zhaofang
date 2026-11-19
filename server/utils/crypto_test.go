@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -110,5 +111,24 @@ func TestEncryptPhoneRejectsBadKeyLength(t *testing.T) {
 		if _, err := EncryptPhone(key, "13812348000"); err == nil {
 			t.Errorf("密钥长度 %d 应当报错", len(key))
 		}
+	}
+}
+
+func TestDecryptWXDataRejectsInvalidLengths(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef"))
+	validIV := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef"))
+	cases := []struct{ data, iv string }{
+		{base64.StdEncoding.EncodeToString([]byte("0123456789abcdef")), ""},
+		{base64.StdEncoding.EncodeToString([]byte("short")), validIV},
+		{"", validIV},
+	}
+	for _, tc := range cases {
+		var dest map[string]interface{}
+		if err := DecryptWXData(key, tc.data, tc.iv, &dest); err == nil {
+			t.Fatal("invalid encrypted input accepted")
+		}
+	}
+	if _, err := PKCS7UnPadding([]byte{1, 2, 2, 3}); err == nil {
+		t.Fatal("invalid padding accepted")
 	}
 }

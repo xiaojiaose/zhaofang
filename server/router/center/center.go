@@ -19,8 +19,8 @@ func (s *CenterRouter) InitCenterRouter(Router *gin.RouterGroup) {
 }
 
 func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRouter *gin.RouterGroup) {
-	houseRouterRecord := Router.Group("center").Use(middleware.OperationRecord())
-	houseRouter := Router.Group("center")
+	houseRouterRecord := Router.Group("center").Use(middleware.AgentOrSystemAuth(), middleware.OperationRecord())
+	houseRouter := Router.Group("center").Use(middleware.AgentOrSystemAuth())
 	public := publicRouter.Group("center")
 	centerApi := v1.ApiGroupApp.ApiCenterGroup.WxUserApi
 	resourceApi := v1.ApiGroupApp.ApiCenterGroup.HouseResourceApi
@@ -56,6 +56,9 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		public.GET("/house/view", resourceApi.View)
 		public.GET("/house/shared", resourceApi.Shared)
 		houseRouterRecord.GET("house/mobile", resourceApi.GetMobile)
+		// 私有号码不能经过记录请求和响应正文的 OperationRecord。
+		houseRouter.POST("house/private-phone", resourceApi.SetPrivateLandlordPhone)
+		houseRouter.GET("house/private-phone", resourceApi.GetPrivateLandlordPhone)
 		public.POST("/house/share/map", resourceApi.SharedMap)
 		public.POST("/house/share/list", resourceApi.SharedMapList)
 		houseRouterRecord.POST("house/share", resourceApi.CreateShare)
@@ -70,7 +73,9 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		houseRouterRecord.POST("favorite/list", resourceApi.FavoriteList)
 		houseRouterRecord.POST("house/state", resourceApi.States)
 		houseRouterRecord.POST("house/refresh", resourceApi.Refresh)
+		houseRouterRecord.POST("house/promote", resourceApi.Promote)
 		houseRouterRecord.POST("house/call/token", resourceApi.CallToken)
+		houseRouterRecord.POST("house/call", resourceApi.PlaceCall)
 
 		// R-10/R-12：邀约。创建和取消是经纪人侧，挂鉴权组。
 		houseRouterRecord.POST("invite/create", inviteApi.Create)
@@ -79,16 +84,18 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		// 不能要求先登录。身份校验靠分享 token 本身。
 		public.GET("invite/public", inviteApi.Public)
 		public.POST("invite/authorize", inviteApi.Authorize)
+		public.POST("invite/image", inviteApi.UploadImage)
 
 		// 原型 17 / 17c / 17d：房东端房源管理。
 		landlordRouter.POST("house/my", landlordApi.MyList)
 		landlordRouter.POST("house/edit", landlordApi.Edit)
 		landlordRouter.POST("house/offShelf", landlordApi.OffShelf)
 		landlordRouter.GET("profile", landlordApi.Profile)
+		landlordRouter.POST("logout", landlordApi.Logout)
 
 		// 原型 10a / 10b / 17b：实名认证。
 		// 两组走不同路由组，身份类型由 handler 按组写死，不从请求体读。
-		houseRouterRecord.POST("identity/verify", identityApi.Verify)
+		houseRouter.POST("identity/verify", identityApi.Verify)
 		houseRouterRecord.GET("identity/profile", identityApi.Profile)
 		landlordRouter.POST("identity/verify", identityApi.LandlordVerify)
 		landlordRouter.GET("identity/profile", identityApi.LandlordProfile)
@@ -96,6 +103,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		// 原型 13：会员中心。只有读接口——开通权益走后台线下收款登记（R-19）。
 		houseRouter.GET("membership/center", membershipApi.Center)
 		houseRouter.GET("membership/usage", membershipApi.Usage)
+		houseRouter.GET("membership/feature", membershipApi.FeatureStatus)
 
 		// 原型 01b：首页弹窗。经纪人和房东各自一组——
 		// 受众隔离靠服务端从 token 判身份，不让前端传。
@@ -106,15 +114,12 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		landlordRouter.GET("popup/active", popupApi.Active)
 		landlordRouter.POST("popup/close", popupApi.Close)
 
-		// 原型 11 / 12：公司与成员。审批和加人也在经纪人侧——
-		// 公司管理员是经纪人，他在小程序里完成审批，不进管理后台。
+		// 公司查询及成员管理；加入公司由运营后台处理。
 		houseRouter.GET("company/list", companyApi.SelectableList)
 		houseRouter.GET("company/my", companyApi.My)
 		houseRouter.GET("company/members", companyApi.Members)
-		houseRouterRecord.POST("company/apply", companyApi.Apply)
 		houseRouterRecord.POST("company/joinRequests", companyApi.JoinRequests)
 		houseRouterRecord.POST("company/review", companyApi.Review)
-		houseRouterRecord.POST("company/addMember", companyApi.AddMember)
 		houseRouterRecord.POST("company/removeMember", companyApi.RemoveMember)
 		houseRouterRecord.GET("reward/recent", resourceApi.RewardRecent)
 		houseRouterRecord.POST("reward/apply", resourceApi.RewardApply)

@@ -55,8 +55,8 @@ func uintQuery(c *gin.Context, key string) uint {
 
 // List
 // @Tags      Audit
-// @Summary   [新增] 操作记录列表
-// @Description [新增接口] 按对象、事件类型、操作人、来源和时间区间翻审计记录。objectId 需配合 objectType 使用，单传 ID 会被忽略（各表 ID 不通用）。时间区间为半开 [start, end)，日期格式 2006-01-02。
+// @Summary   [本期新增] 操作记录列表
+// @Description 按对象、事件类型、操作人、来源和时间区间翻审计记录。objectId 需配合 objectType 使用，单传 ID 会被忽略（各表 ID 不通用）。时间区间为半开 [start, end)，日期格式 2006-01-02。
 // @Produce   application/json
 // @Param     objectType  query  string  false  "对象类型"
 // @Param     objectId    query  int     false  "对象 ID，需配合 objectType"
@@ -109,8 +109,8 @@ func (a *AuditApi) List(c *gin.Context) {
 
 // Timeline
 // @Tags      Audit
-// @Summary   [新增] 对象操作时间线
-// @Description [新增接口] 取单个对象的完整事件时间线，按发生时间正序返回，不分页。排查"这套房源经历了什么"用这个接口。
+// @Summary   [本期新增] 对象操作时间线
+// @Description 取单个对象的完整事件时间线，按发生时间正序返回，不分页。排查"这套房源经历了什么"用这个接口。
 // @Produce   application/json
 // @Param     objectType  query  string  true   "对象类型"
 // @Param     objectId    query  int     true   "对象 ID"
@@ -140,8 +140,8 @@ func (a *AuditApi) Timeline(c *gin.Context) {
 
 // IndexSyncStatus
 // @Tags      Audit
-// @Summary   [新增] 房源索引同步状态
-// @Description [新增接口] 查单套房源的索引同步状态。规格 §10.1 要求同步状态可查：事务提交后索引由补偿任务异步重试，运营需要能回答"这套房源为什么搜不到"。没有记录表示没有待补偿的同步。
+// @Summary   [本期新增] 房源索引同步状态
+// @Description 查单套房源的索引同步状态。规格 §10.1 要求同步状态可查：事务提交后索引由补偿任务异步重试，运营需要能回答"这套房源为什么搜不到"。没有记录表示没有待补偿的同步。
 // @Produce   application/json
 // @Param     resourceId  query  int  true  "房源 ID"
 // @Success   200  {object}  response.Response{data=object}  "同步状态"

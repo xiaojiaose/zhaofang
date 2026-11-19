@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/core"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
@@ -26,8 +28,8 @@ func main() {
 	houseService := service.ResourceService{}
 	total, err := houseService.RebuildAllResourceIndex(1000)
 	if err != nil {
-		global.GVA_LOG.Error("重建房源索引失败", zap.Error(err))
-		return
+		global.GVA_LOG.Error("重建房源索引未完全成功，失败记录已进入补偿队列", zap.Int("count", total), zap.Error(err))
+		os.Exit(1)
 	}
 	global.GVA_LOG.Info("重建房源索引完成", zap.Int("count", total))
 }

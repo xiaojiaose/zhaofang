@@ -32,8 +32,8 @@ type dashboardRequest struct {
 
 // Dashboard
 // @Tags      Statistics
-// @Summary   [新增] 数据中心统计
-// @Description [新增接口] 按日期区间返回新增/活跃经纪人、新增房源、浏览、联系方式点击、邀约发出/授权/过期、有效会员和收款汇总。邀约过期只算 expired，角色冲突的 failed 不计入（R-25）。收款只汇总有效的后台登记记录（R-26）。
+// @Summary   [本期新增] 数据中心统计
+// @Description 按日期区间返回新增/活跃经纪人、新增房源、浏览、联系方式点击、邀约发出/授权/过期、有效会员和收款汇总。邀约过期只算 expired，角色冲突的 failed 不计入（R-25）。收款只汇总有效的后台登记记录（R-26）。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "start, end，格式 2006-01-02"

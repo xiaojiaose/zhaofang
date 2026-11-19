@@ -30,8 +30,8 @@ type identitySubmitRequest struct {
 
 // Verify
 // @Tags      Identity
-// @Summary   [新增] 提交实名核验（经纪人）
-// @Description [新增接口] 先校验身份证格式和校验位，不通过不调用第三方。核验失败不会变成已实名。不保存身份证原文。
+// @Summary   [本期新增] 提交实名核验（经纪人）
+// @Description 经纪人提交真实姓名及身份证号，先校验格式，再调用实名服务；核验成功才标记实名。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "realName, idNumber"
@@ -43,8 +43,8 @@ func (a *IdentityApi) Verify(c *gin.Context) {
 
 // Profile
 // @Tags      Identity
-// @Summary   [新增] 查看实名档案（经纪人）
-// @Description [新增接口] 返回脱敏姓名、脱敏证件号、核验方式和核验时间。档案不可编辑。
+// @Summary   [本期新增] 查看实名档案（经纪人）
+// @Description 返回脱敏姓名、脱敏证件号、核验方式和核验时间。档案不可编辑。
 // @Produce   application/json
 // @Success   200   {object}  response.Response{data=object}  "实名档案"
 // @Router    /center/identity/profile [get]
@@ -54,8 +54,8 @@ func (a *IdentityApi) Profile(c *gin.Context) {
 
 // LandlordVerify
 // @Tags      Landlord
-// @Summary   [新增] 提交实名核验（房东）
-// @Description [新增接口] 房东端实名弹层（原型 17b）。校验规则同经纪人端，身份类型为 landlord。
+// @Summary   [本期新增] 提交实名核验（房东）
+// @Description 房东提交真实姓名及身份证号进行实名核验；房东授权发布不强制实名。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "realName, idNumber"
@@ -67,8 +67,8 @@ func (a *IdentityApi) LandlordVerify(c *gin.Context) {
 
 // LandlordProfile
 // @Tags      Landlord
-// @Summary   [新增] 查看实名档案（房东）
-// @Description [新增接口] 返回脱敏姓名、脱敏证件号、核验方式和核验时间。
+// @Summary   [本期新增] 查看实名档案（房东）
+// @Description 返回脱敏姓名、脱敏证件号、核验方式和核验时间。
 // @Produce   application/json
 // @Success   200   {object}  response.Response{data=object}  "实名档案"
 // @Router    /landlord/identity/profile [get]

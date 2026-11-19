@@ -166,9 +166,19 @@ type HouseRefreshReq struct {
 	ID uint `json:"id" binding:"required"` // 房源id
 }
 
+type HousePromotionReq struct {
+	ID        uint  `json:"id" binding:"required"`
+	Enabled   *bool `json:"enabled" binding:"required"`
+	ReplaceID uint  `json:"replaceId"`
+}
+
 // HouseCallTokenReq 申请虚拟号呼叫 token（R-11）。
 type HouseCallTokenReq struct {
 	ID uint `json:"id" binding:"required"` // 房源id
+}
+
+type HouseCallReq struct {
+	CallToken string `json:"callToken" binding:"required"`
 }
 
 type FavoriteSearch struct {

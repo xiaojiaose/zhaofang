@@ -116,66 +116,15 @@ func IsLotConsumable(status string) bool {
 	return status == LotStatusActive
 }
 
-// 分配状态（entitlement_allocations.allocation_status）。
-const (
-	// AllocationReserved 预占。本期不使用（产品确认不做预占），
-	// 保留取值是为了以后要堵"一次提交多套待审房源"时不用改表。
-	AllocationReserved = "reserved"
-	// AllocationAllocated 已分配，正在占用槽位。
-	AllocationAllocated = "allocated"
-	// AllocationReleased 已释放，槽位归还给批次。
-	AllocationReleased = "released"
-)
-
-// 槽位释放原因。写进 entitlement_allocations.release_reason，
-// 运营排查"这个房源的槽位怎么没了"时要靠它。
-const (
-	ReleaseReasonOffShelf           = "off_shelf"           // 房源下架
-	ReleaseReasonRejected           = "rejected"            // 审核驳回
-	ReleaseReasonDeleted            = "deleted"             // 房源删除
-	ReleaseReasonExpired            = "resource_expired"    // 房源 15 天到期
-	ReleaseReasonEntitlementExpired = "entitlement_expired" // 权益批次到期
-	ReleaseReasonMigrated           = "migrated"            // 迁移到其他批次
-)
-
-// 批次到期动作（entitlement_lots.expire_action）。
-//
-// 不同权益不能共用一种处理（规格里有一张明确的对照表）：
-// publish_slot 到期要下架房源，landlord_contact 到期只是不能再看，
-// 用同一个动作会把本来不该下架的房源下掉。
-const (
-	// ExpireActionOffShelf 关联房源同步下架，原因 entitlement_expired。
-	ExpireActionOffShelf = "off_shelf"
-	// ExpireActionReleasePromotion 取消推广、释放推广位，房源保持在架。
-	ExpireActionReleasePromotion = "release_promotion"
-	// ExpireActionDisableConsume 只禁止新消费，不动任何房源。
-	ExpireActionDisableConsume = "disable_consume"
-)
-
-// DefaultExpireAction 按权益类型给出默认到期动作。
-//
-// 建批次时如果没显式指定就用这个。有默认值是为了避免漏填导致
-// 到期任务拿到空动作——那时候要么什么都不做（额度白白过期但房源还在架，
-// 超出会员上限），要么得在任务里猜，两种都比在这里定好差。
-func DefaultExpireAction(entitlementType string) string {
-	switch entitlementType {
-	case EntitlementPublishSlot:
-		return ExpireActionOffShelf
-	case EntitlementPromotionSlot:
-		return ExpireActionReleasePromotion
-	default:
-		return ExpireActionDisableConsume
-	}
-}
-
 // 会员状态（user_memberships.status）。
 const (
+	MembershipPending   = "pending"
 	MembershipActive    = "active"
 	MembershipExpired   = "expired"
 	MembershipCancelled = "cancelled"
 )
 
-// 商品类型（membership_plans.plan_type / entitlement_packages.package_type）。
+// 商品类型（membership_plans.plan_type / membership_benefit_packages.package_type）。
 const (
 	PlanTypeFree   = "free"    // 注册会员，永久，无任何额度
 	PlanTypePaid   = "paid"    // 付费会员套餐

@@ -296,3 +296,7 @@ virtual-call:
     phone-encrypt-key: 6t8R1OX3wWK9YbKt2aCqYPtm4lBcOnjS
     app-key: ""
     app-secret: ""
+
+# 阿里云市场身份证二要素；留空时可使用环境变量 ALIYUN_IDENTITY_APPCODE
+identity:
+    app-code: ""

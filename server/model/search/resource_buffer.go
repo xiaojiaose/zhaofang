@@ -1,6 +1,7 @@
 package search
 
 import (
+	"fmt"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"strconv"
 	"time"
@@ -28,14 +29,12 @@ type ResourceBuffer struct {
 
 	SourceType     string `json:"source_type"`     // 房源来源 agent/landlord_direct
 	ApprovalStatus string `json:"approval_status"` // 审批状态，公开查询要按它过滤
-	// 长短租价格。Price/CommissionPrice 保留兼容旧索引，新查询用这四个字段。
-	LongPrice       int `json:"long_price"`
-	LongCommission  int `json:"long_commission"`
+	// 长租使用 Price/CommissionPrice，短租使用独立字段。
 	ShortPrice      int `json:"short_price"`
 	ShortCommission int `json:"short_commission"`
 	// 是否推广。地图和列表排序依赖它（R-04），用 "1"/"0" 与 IsTeamHouse 保持一致。
 	IsPromoted    string `json:"is_promoted"`
-	LastRefreshAt string `json:"last_refresh_at"` // 最近刷新时间，推广房源同小区内按它降序
+	PromotionSort string `json:"promotion_sort"` // 单字段排序：推广、更新时间、ID
 }
 
 func FromDeviceDB(entity *house.Resource) *ResourceBuffer {
@@ -59,21 +58,20 @@ func FromDeviceDB(entity *house.Resource) *ResourceBuffer {
 
 		SourceType:      entity.SourceType,
 		ApprovalStatus:  entity.ApprovalStatus,
-		LongPrice:       entity.LongPrice,
-		LongCommission:  entity.LongCommission,
 		ShortPrice:      entity.ShortPrice,
 		ShortCommission: entity.ShortCommission,
 		IsPromoted:      boolToSearchValue(entity.IsPromoted),
-		LastRefreshAt:   formatSearchTime(entity.LastRefreshAt),
+		PromotionSort:   promotionSortKey(entity),
 	}
 }
 
-// formatSearchTime 把可空时间格式化成索引里的字符串，空值返回空串。
-func formatSearchTime(t *time.Time) string {
-	if t == nil {
-		return ""
+func promotionSortKey(entity *house.Resource) string {
+	refresh := entity.UpdatedLastAt
+	var stamp int64
+	if !refresh.IsZero() && refresh.UnixNano() > 0 {
+		stamp = refresh.UnixNano()
 	}
-	return t.Format(time.RFC3339)
+	return fmt.Sprintf("%s%020d%020d", boolToSearchValue(entity.IsPromoted), stamp, entity.ID)
 }
 
 func FromDeviceES(data map[string]interface{}) *ResourceBuffer {
@@ -121,12 +119,8 @@ func FromDeviceES(data map[string]interface{}) *ResourceBuffer {
 			result.ApprovalStatus = toSearchString(value)
 		case "is_promoted":
 			result.IsPromoted = toSearchString(value)
-		case "last_refresh_at":
-			result.LastRefreshAt = toSearchString(value)
-		case "long_price":
-			result.LongPrice = toSearchInt(value)
-		case "long_commission":
-			result.LongCommission = toSearchInt(value)
+		case "promotion_sort":
+			result.PromotionSort = toSearchString(value)
 		case "short_price":
 			result.ShortPrice = toSearchInt(value)
 		case "short_commission":
@@ -168,12 +162,10 @@ func (d *ResourceBuffer) ToData() map[string]interface{} {
 
 		"source_type":      d.SourceType,
 		"approval_status":  d.ApprovalStatus,
-		"long_price":       d.LongPrice,
-		"long_commission":  d.LongCommission,
 		"short_price":      d.ShortPrice,
 		"short_commission": d.ShortCommission,
 		"is_promoted":      d.IsPromoted,
-		"last_refresh_at":  d.LastRefreshAt,
+		"promotion_sort":   d.PromotionSort,
 	}
 }
 

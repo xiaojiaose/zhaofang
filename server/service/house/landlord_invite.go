@@ -7,11 +7,19 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/feature"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	featureService "github.com/flipped-aurora/gin-vue-admin/server/service/feature"
+	humanService "github.com/flipped-aurora/gin-vue-admin/server/service/human"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // R-10 / R-12：邀约的创建和过期。
@@ -20,6 +28,30 @@ import (
 // 因为它要动 wx_users 和房东档案，关注点不同。
 
 type LandlordInviteService struct{}
+
+func (service *LandlordInviteService) checkEligibility(userID uint) error {
+	if userID == 0 {
+		return errors.New("未登录")
+	}
+	if err := (&featureService.SwitchService{}).EnsureEnabled(feature.KeyInviteEnabled); err != nil {
+		return err
+	}
+	var user system.SysUser
+	if err := global.GVA_DB.First(&user, userID).Error; err != nil {
+		return err
+	}
+	if !user.CanInviteLandlord {
+		return errors.New("未开通邀约资格")
+	}
+	verified, err := (&humanService.IdentityService{}).IsVerified(userID, human.IdentityTypeAgent)
+	if err != nil {
+		return err
+	}
+	if !verified {
+		return errors.New("请先完成实名认证")
+	}
+	return nil
+}
 
 // CreateInvite 经纪人为一套房源草稿创建邀约，返回邀约和分享 token 明文。
 //
@@ -30,9 +62,12 @@ type LandlordInviteService struct{}
 // 所以这里不做「已有未过期邀约」的拦截。但旧邀约会被置为 cancelled——
 // 否则同一套房源会有两个有效 token，房东从哪个进都能授权，
 // 而佣金归属要认哪一条就说不清了。
-func (service *LandlordInviteService) CreateInvite(inviterUserID, resourceID uint) (*house.LandlordInvite, string, error) {
-	if inviterUserID == 0 {
-		return nil, "", errors.New("未登录")
+func (service *LandlordInviteService) CreateInvite(inviterUserID, resourceID uint, promiseAccepted bool) (*house.LandlordInvite, string, error) {
+	if err := service.checkEligibility(inviterUserID); err != nil {
+		return nil, "", err
+	}
+	if !promiseAccepted {
+		return nil, "", errors.New("请先确认真房源承诺")
 	}
 
 	var resource house.Resource
@@ -43,37 +78,97 @@ func (service *LandlordInviteService) CreateInvite(inviterUserID, resourceID uin
 	if !resource.BelongsToAgent(inviterUserID) {
 		return nil, "", errors.New("无权操作该房源")
 	}
-
-	token, tokenHash, err := newShareToken()
-	if err != nil {
-		return nil, "", err
+	if resource.Status != house.ResourceStatusOffShelf {
+		return nil, "", errors.New("只能邀约未上架的房源草稿")
 	}
 
-	now := time.Now()
-	invite := house.LandlordInvite{
-		InviteNo:       newInviteNo(now),
-		ResourceID:     resourceID,
-		InviterUserID:  inviterUserID,
-		Status:         house.InviteStatusPendingAuth,
-		ExpiresAt:      house.CalcInviteExpiry(now),
-		ShareTokenHash: tokenHash,
-	}
-
-	err = global.GVA_DB.Transaction(func(tx *gorm.DB) error {
-		// 把这套房源上其他还在等授权的邀约置为取消，保证同时只有一个有效 token。
-		if err := tx.Model(&house.LandlordInvite{}).
-			Where("resource_id = ? AND status = ?", resourceID, house.InviteStatusPendingAuth).
-			Updates(map[string]interface{}{
-				"status": house.InviteStatusCancelled,
-			}).Error; err != nil {
+	var invite *house.LandlordInvite
+	var token string
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var current house.Resource
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, resourceID).Error; err != nil {
 			return err
 		}
-		return tx.Create(&invite).Error
+		if !current.BelongsToAgent(inviterUserID) || current.Status != house.ResourceStatusOffShelf {
+			return errors.New("只能邀约本人未上架的房源草稿")
+		}
+		if err := tx.Model(&current).Update("source_type", house.ResourceSourceInviteDraft).Error; err != nil {
+			return err
+		}
+		var err error
+		invite, token, err = createInviteTx(tx, inviterUserID, resourceID)
+		return err
 	})
 	if err != nil {
 		return nil, "", err
 	}
-	return &invite, token, nil
+	return invite, token, nil
+}
+
+type InviteDraftRequest struct {
+	XiaoquID        uint                 `json:"xiaoquId"`
+	DoorNo          string               `json:"doorNo"`
+	HouseType       string               `json:"houseType"`
+	RentType        string               `json:"rentType"`
+	Price           int                  `json:"price"`
+	Attachments     common.AttachmentMap `json:"attachments"`
+	PromiseAccepted bool                 `json:"promiseAccepted"`
+}
+
+// CreateDraftInvite creates a private draft and its invite in one transaction.
+func (service *LandlordInviteService) CreateDraftInvite(userID uint, req InviteDraftRequest) (*house.LandlordInvite, string, error) {
+	if err := service.checkEligibility(userID); err != nil {
+		return nil, "", err
+	}
+	if !req.PromiseAccepted {
+		return nil, "", errors.New("请先确认真房源承诺")
+	}
+	if req.XiaoquID == 0 || strings.TrimSpace(req.DoorNo) == "" || strings.TrimSpace(req.HouseType) == "" || req.Price <= 0 {
+		return nil, "", errors.New("请填写完整房源信息")
+	}
+	count := 0
+	for _, images := range req.Attachments {
+		count += len(images)
+	}
+	if count > 9 {
+		return nil, "", errors.New("邀约房源最多上传9张图片")
+	}
+	var invite *house.LandlordInvite
+	var token string
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var xiaoqu system.XiaoQu
+		if err := tx.First(&xiaoqu, req.XiaoquID).Error; err != nil {
+			return err
+		}
+		rentType := strings.TrimSpace(req.RentType)
+		if rentType == "" {
+			rentType = "整租"
+		}
+		draft := house.Resource{Owner: userID, SourceType: house.ResourceSourceInviteDraft, Status: house.ResourceStatusOffShelf, XiaoquId: xiaoqu.ID, Xiaoqu: xiaoqu.Name, City: xiaoqu.City, Region: xiaoqu.Area, Districts: xiaoqu.Districts, DistrictIds: xiaoqu.DistrictIds, DoorNo: strings.TrimSpace(req.DoorNo), HouseType: strings.TrimSpace(req.HouseType), RentType: rentType, Price: req.Price, Attachments: req.Attachments, HasPic: count > 0}
+		if err := tx.Create(&draft).Error; err != nil {
+			return err
+		}
+		var err error
+		invite, token, err = createInviteTx(tx, userID, draft.ID)
+		return err
+	})
+	return invite, token, err
+}
+
+func createInviteTx(tx *gorm.DB, userID, resourceID uint) (*house.LandlordInvite, string, error) {
+	token, hash, err := newShareToken()
+	if err != nil {
+		return nil, "", err
+	}
+	now := time.Now()
+	invite := &house.LandlordInvite{InviteNo: newInviteNo(now), ResourceID: resourceID, InviterUserID: userID, AgentPromiseAt: &now, Status: house.InviteStatusPendingAuth, ExpiresAt: house.CalcInviteExpiry(now), ShareTokenHash: hash}
+	if err := tx.Model(&house.LandlordInvite{}).Where("resource_id = ? AND status = ?", resourceID, house.InviteStatusPendingAuth).Update("status", house.InviteStatusCancelled).Error; err != nil {
+		return nil, "", err
+	}
+	if err := tx.Create(invite).Error; err != nil {
+		return nil, "", err
+	}
+	return invite, token, nil
 }
 
 // FindByShareToken 按分享 token 查邀约，用于授权页回显。

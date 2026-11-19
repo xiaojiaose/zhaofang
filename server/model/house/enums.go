@@ -29,6 +29,8 @@ const (
 const (
 	// ResourceSourceAgent 经纪人自己录入的普通房源。参与 15 天过期，占用经纪人额度。
 	ResourceSourceAgent = "agent"
+	// ResourceSourceInviteDraft is private until the landlord authorizes it.
+	ResourceSourceInviteDraft = "invite_draft"
 	// ResourceSourceLandlordDirect 房东直租房源。不过期、不占经纪人任何额度。
 	//
 	// 经纪人邀约、房东授权产生的房源也用这个值，不单独区分。原因是两者在房源表上

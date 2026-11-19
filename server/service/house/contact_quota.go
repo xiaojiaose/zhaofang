@@ -3,6 +3,9 @@ package house
 import (
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/request"
@@ -14,8 +17,6 @@ import (
 	membershipService "github.com/flipped-aurora/gin-vue-admin/server/service/membership"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"strings"
-	"time"
 )
 
 type ContactQuotaService struct{}
@@ -39,7 +40,7 @@ func (service *ContactQuotaService) GrantByPhone(operatorID uint, req request.Co
 	entitlement := membershipService.EntitlementService{}
 	var remaining int
 	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
-		lot := membership.EntitlementLot{
+		lot := membership.UserMembershipInfo{
 			UserID:          user.ID,
 			EntitlementType: membership.EntitlementLandlordContact,
 			// 算独立包而不是会员额度：它不随会员到期清零，
@@ -52,10 +53,17 @@ func (service *ContactQuotaService) GrantByPhone(operatorID uint, req request.Co
 			// 不设到期时间：切轨前这个额度是永久的，
 			// 凭空给后台充值加一个有效期会让已充的次数某天突然消失，
 			// 而运营并没有做过这个承诺。要做有效期得先改后台表单。
-			Status:       membership.LotStatusActive,
-			ExpireAction: membership.ExpireActionDisableConsume,
+			Status: membership.LotStatusActive,
 		}
 		if err := tx.Create(&lot).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&membership.MembershipBenefitRecords{
+			UserID: user.ID, EntitlementType: membership.EntitlementLandlordContact,
+			EntitlementLotID: lot.ID, Action: "grant", ChangeAmount: req.Amount,
+			SourceType: "admin_adjust", OperatorID: operatorID, Remark: req.Remark,
+			BalanceAfter: req.Amount, IdempotencyKey: fmt.Sprintf("grant:admin_adjust:%d", lot.ID),
+		}).Error; err != nil {
 			return err
 		}
 
@@ -291,7 +299,7 @@ func (service *ContactQuotaService) HasUnlockedContact(userID, resourceID uint) 
 		return false, err
 	}
 	// 自己的房源：本来就没扣过次，也不该被挡。
-	if resource.CanEditBy(userID) {
+	if resource.BelongsToAgent(userID) {
 		return true, nil
 	}
 
@@ -390,6 +398,11 @@ func (service *ContactQuotaService) createLandlordContactViewRecord(tx *gorm.DB,
 	}
 	if !isLandlordResourceForQuota(resource) {
 		// 只有房东房源联系方式查看才会进入该记录表。
+		return nil
+	}
+	if resource.IsLandlordResource() && resource.Owner == 0 {
+		// New landlord-origin listings have no sys_users publisher. Their
+		// contact event already records the landlord separately.
 		return nil
 	}
 	var publisher system.SysUser

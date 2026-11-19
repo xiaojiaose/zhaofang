@@ -44,3 +44,16 @@ func AgentAuth() gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// AgentOrSystemAuth preserves existing system-user access while preventing
+// landlord IDs from being interpreted as IDs from sys_users.
+func AgentOrSystemAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if utils.GetClaimType(c) == utils.ClaimTypeLandlord {
+			response.NoAuth("请以经纪人身份登录", c)
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}

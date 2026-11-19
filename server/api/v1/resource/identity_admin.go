@@ -16,8 +16,8 @@ type IdentityAdminApi struct{}
 
 // IdentityList
 // @Tags      IdentityAdmin
-// @Summary   [新增] 实名记录列表（后台）
-// @Description [新增接口] 按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，姓名密文带 json:"-" 不会外泄，证件号明文从未入库。keyword 按脱敏姓名前缀匹配（姓名是加密存的，匹配不了全名）。
+// @Summary   [本期新增] 实名记录列表（后台）
+// @Description 按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，姓名密文带 json:"-" 不会外泄，证件号明文从未入库。keyword 按脱敏姓名前缀匹配（姓名是加密存的，匹配不了全名）。
 // @Produce   application/json
 // @Param     userId        query  string  false  "用户 ID"
 // @Param     identityType  query  string  false  "身份类型：agent/landlord"
@@ -64,8 +64,8 @@ func (a *IdentityAdminApi) IdentityList(c *gin.Context) {
 
 // IdentityDelete
 // @Tags      IdentityAdmin
-// @Summary   [新增] 删除实名记录（后台）
-// @Description [新增接口] 删除一条实名记录，供运营处理认证错误。操作人取自登录态，不读请求体——请求体里的操作人可以被伪造，审计里就会记成别人干的。
+// @Summary   [本期新增] 删除实名记录（后台）
+// @Description 删除一条实名记录，供运营处理认证错误。操作人取自登录态，不读请求体——请求体里的操作人可以被伪造，审计里就会记成别人干的。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.GetById  true  "实名记录 ID"

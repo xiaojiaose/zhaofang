@@ -1,6 +1,9 @@
 package initialize
 
 import (
+	"os"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/model/account"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/feature"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
@@ -8,7 +11,6 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/popup"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/search"
-	"os"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/example"
@@ -43,6 +45,10 @@ func Gorm() *gorm.DB {
 
 func RegisterTables() {
 	db := global.GVA_DB
+	if err := renameBenefitTables(db); err != nil {
+		global.GVA_LOG.Error("权益表改名失败", zap.Error(err))
+		os.Exit(1)
+	}
 	err := db.AutoMigrate(
 
 		system.SysApi{},
@@ -79,6 +85,7 @@ func RegisterTables() {
 		feature.FeatureSwitch{},
 		popup.PopupAd{},
 		popup.PopupAdDelivery{},
+		account.IdentityLock{},
 		human.WxUser{},
 		human.Human{},
 		human.LandlordProfile{},
@@ -86,10 +93,8 @@ func RegisterTables() {
 		membership.MembershipPlan{},
 		membership.EntitlementPackage{},
 		membership.UserMembership{},
-		membership.EntitlementLot{},
-		membership.EntitlementAllocation{},
-		membership.EntitlementUsageLog{},
-		membership.EntitlementGrantLog{},
+		membership.UserMembershipInfo{},
+		membership.MembershipBenefitRecords{},
 		membership.OfflinePayment{},
 		membership.Company{},
 		membership.CompanyMember{},
@@ -102,6 +107,7 @@ func RegisterTables() {
 		house.ContactEvent{},
 		house.VirtualNumberBinding{},
 		house.LandlordInvite{},
+		house.InviteImage{},
 		house.CallRecord{},
 		house.LandlordContactView{},
 		house.ShareToken{},

@@ -55,6 +55,9 @@ type ResourceIndexSync struct {
 
 	// AttemptCount 已尝试次数。用于退避和放弃判断。
 	AttemptCount int `json:"attemptCount" gorm:"default:0;comment:已尝试次数"`
+	// Generation changes whenever a newer sync request is queued. A worker
+	// must not complete an older request over a newer pending change.
+	Generation int64 `json:"generation" gorm:"not null;default:0;comment:同步请求版本"`
 	// LastError 最后一次失败原因。排查时要看它——
 	// 不存的话只知道"同步失败了"，不知道是 Zinc 挂了还是字段格式不对。
 	LastError string `json:"lastError" gorm:"size:512;comment:最后错误"`

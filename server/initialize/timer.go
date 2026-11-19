@@ -80,7 +80,7 @@ func Timer() {
 			fmt.Println("add VirtualNumberExpiry error:", err)
 		}
 
-		// 权益批次到期：标记批次、尝试迁移占用的房源、迁不动的下架或取消推广。
+		// 权益批次到期：按有效总容量核算，超额时下架或取消推广。
 		// 每 5 分钟一次。和房源到期同一个量级的频率——批次到期是按天算的，
 		// 几分钟延迟对业务无影响，但这个任务要逐套房源处理，跑太频繁会叠加。
 		_, err = global.GVA_Timer.AddTaskByFunc("EntitlementExpiry", "0 */5 * * * *", func() {

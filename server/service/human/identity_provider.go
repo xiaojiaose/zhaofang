@@ -2,13 +2,13 @@ package human
 
 import (
 	"errors"
+	"os"
+	"strings"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
 )
 
 // IdentityProvider 实名核验供应商的抽象（R-17）。
-//
-// 和 house.VirtualCallProvider 同样的处境：本期没有确定对接方，
-// 所以只定接口和空实现。供应商到位后新建一个实现类型，
-// 在 currentIdentityProvider() 里按配置返回它，调用方和落库都不用改。
 //
 // 接口只有一个方法。各家实名接口的差异（二要素/三要素、是否带人脸）
 // 不往抽象里塞——真需要时再加，而不是现在猜一个大接口。
@@ -51,16 +51,18 @@ func (noopIdentityProvider) Verify(string, string) (string, bool, string, error)
 }
 
 // currentIdentityProvider 返回当前生效的供应商。
-//
-// 供应商到位后在这里按配置分发，例如：
-//
-//	switch global.GVA_CONFIG.Identity.Provider {
-//	case "aliyun":
-//	    return aliyunIdentityProvider{}
-//	}
-//
-// 现在只有空实现，所以线上唯一能产生"已实名"的路径是后台人工核验
-// （VerifyManually，provider=manual）。
 func currentIdentityProvider() IdentityProvider {
+	// Read directly from Viper so the AppCode is absent from config.Server,
+	// which is returned by the system configuration API.
+	var appCode string
+	if global.GVA_VP != nil {
+		appCode = strings.TrimSpace(global.GVA_VP.GetString("identity.app-code"))
+	}
+	if appCode == "" {
+		appCode = strings.TrimSpace(os.Getenv("ALIYUN_IDENTITY_APPCODE"))
+	}
+	if appCode != "" {
+		return newAliyunIdentityProvider(appCode)
+	}
 	return noopIdentityProvider{}
 }

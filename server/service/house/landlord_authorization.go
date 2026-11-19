@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	humanService "github.com/flipped-aurora/gin-vue-admin/server/service/human"
@@ -36,14 +37,18 @@ func CanAuthorizeInvite(invite *house.LandlordInvite) bool {
 // AuthorizeRequest 房东在授权页提交的内容。
 type AuthorizeRequest struct {
 	ShareToken string // 分享 token 明文
-	// 微信授权拿到的身份信息
-	Openid     string
-	Mobile     string
+	OpenidCode string `json:"openidCode"` // wx.login 返回的登录凭证
+	MobileCode string `json:"mobileCode"` // 微信手机号授权凭证
+	// 由服务端换取，禁止客户端直接指定身份。
+	Openid     string `json:"-"`
+	Mobile     string `json:"-"`
 	Nickname   string
 	Headimgurl string
 	Sex        int
 	// 房东可改的房源字段
 	Price int // 月租金，0 表示不改
+	// nil keeps the invited images; an empty map clears them.
+	Attachments common.AttachmentMap `json:"attachments"`
 	// PublicPhone 对外联系电话。可以和授权手机号不同——
 	// 房东可能用自己微信授权，但留家人电话接看房咨询。
 	PublicPhone string
@@ -76,6 +81,21 @@ func (service *LandlordAuthorizationService) Authorize(req AuthorizeRequest) (*A
 		// 承诺是必勾项（原型 16c）。不在这里放过，
 		// 否则后面没法证明房东确认过权利人身份。
 		return nil, errors.New("请先勾选权利人和房源真实性承诺")
+	}
+	if req.Price < 0 || req.CommissionAmount < 0 || (req.CommissionEnabled && req.CommissionAmount == 0) {
+		return nil, errors.New("租金或佣金不合法")
+	}
+	if req.Attachments != nil {
+		count := 0
+		for _, images := range req.Attachments {
+			count += len(images)
+		}
+		if count > 9 {
+			return nil, errors.New("最多上传 9 张图片")
+		}
+	}
+	if req.PublicPhone == "" {
+		req.PublicPhone = req.Mobile
 	}
 
 	inviteService := LandlordInviteService{}
@@ -160,9 +180,35 @@ func (service *LandlordAuthorizationService) commit(
 	}
 
 	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		if req.Attachments != nil {
+			var existing house.Resource
+			if err := tx.First(&existing, invite.ResourceID).Error; err != nil {
+				return err
+			}
+			allowed := make(map[string]bool)
+			for _, images := range existing.Attachments {
+				for _, image := range images {
+					allowed[image.Url] = true
+				}
+			}
+			var uploads []house.InviteImage
+			if err := tx.Where("invite_id = ?", invite.ID).Find(&uploads).Error; err != nil {
+				return err
+			}
+			for _, image := range uploads {
+				allowed[image.URL] = true
+			}
+			for _, images := range req.Attachments {
+				for _, image := range images {
+					if image.Url == "" || !allowed[image.Url] {
+						return errors.New("图片不属于该邀约")
+					}
+				}
+			}
+		}
 		// 邀约转 authorized。带 status 条件，挡住并发重复提交。
 		inviteUpdate := tx.Model(&house.LandlordInvite{}).
-			Where("id = ? AND status = ?", invite.ID, house.InviteStatusPendingAuth).
+			Where("id = ? AND status = ? AND expires_at > ?", invite.ID, house.InviteStatusPendingAuth, time.Now()).
 			Updates(map[string]interface{}{
 				"status":                  house.InviteStatusAuthorized,
 				"landlord_user_id":        landlord.ID,
@@ -192,19 +238,40 @@ func (service *LandlordAuthorizationService) commit(
 			"owner": 0,
 			// 转入待审核：approval_status 空串 + 已下架。
 			// 不能直接上架——所有进入公开状态的动作都要过审核（R-06）。
-			"approval_status": house.ResourceApprovalNone,
-			"status":          house.ResourceStatusOffShelf,
-			"expires_at":      nil,
-			"updated_last_at": now,
+			"approval_status":  house.ResourceApprovalNone,
+			"status":           house.ResourceStatusOffShelf,
+			"expires_at":       nil,
+			"updated_last_at":  now,
+			"commission_price": 0,
+		}
+		if req.CommissionEnabled {
+			resourceUpdates["commission_price"] = req.CommissionAmount
 		}
 		if req.Price > 0 {
 			resourceUpdates["price"] = req.Price
-			// long_price 跟着改：本期新增的长租价字段和 price 同源。
-			resourceUpdates["long_price"] = req.Price
+		}
+		if req.Attachments != nil {
+			count := 0
+			for _, images := range req.Attachments {
+				count += len(images)
+			}
+			resourceUpdates["attachments"] = req.Attachments
+			resourceUpdates["has_pic"] = count > 0
 		}
 		if err := tx.Model(&house.Resource{}).
 			Where("id = ?", invite.ResourceID).
 			Updates(resourceUpdates).Error; err != nil {
+			return err
+		}
+		var snapshotResource house.Resource
+		if err := tx.First(&snapshotResource, invite.ResourceID).Error; err != nil {
+			return err
+		}
+		snapshot, err := json.Marshal(map[string]interface{}{"price": snapshotResource.Price, "attachments": snapshotResource.Attachments, "commissionEnabled": req.CommissionEnabled, "commissionAmount": req.CommissionAmount})
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&house.LandlordInvite{}).Where("id = ?", invite.ID).Update("authorization_resource_snapshot", string(snapshot)).Error; err != nil {
 			return err
 		}
 

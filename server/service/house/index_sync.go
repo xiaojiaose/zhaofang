@@ -23,6 +23,23 @@ import (
 
 type IndexSyncService struct{}
 
+// EnqueueTx persists an index update together with the originating change.
+func (service *IndexSyncService) EnqueueTx(tx *gorm.DB, resourceID uint) error {
+	if tx == nil || resourceID == 0 {
+		return errors.New("缺少索引同步事务或房源")
+	}
+	now := time.Now()
+	record := search.ResourceIndexSync{ResourceID: resourceID, Action: search.IndexActionUpsert, Status: search.IndexSyncPending, Generation: 1, NextAttemptAt: now}
+	return tx.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "resource_id"}},
+		DoUpdates: clause.Assignments(map[string]interface{}{
+			"action": search.IndexActionUpsert, "status": search.IndexSyncPending,
+			"last_error": "", "last_attempt_at": nil, "next_attempt_at": now,
+			"attempt_count": 0, "generation": gorm.Expr("generation + 1"),
+		}),
+	}).Create(&record).Error
+}
+
 // indexSyncMaxAttempts 最大重试次数。
 //
 // 超过就标记 abandoned 不再重试。有上限是必须的：
@@ -60,6 +77,7 @@ func (service *IndexSyncService) Enqueue(resourceID uint, action string, cause e
 		Action:        action,
 		Status:        search.IndexSyncPending,
 		AttemptCount:  0,
+		Generation:    1,
 		LastError:     reason,
 		LastAttemptAt: &now,
 		NextAttemptAt: nextIndexAttemptAt(now, 0),
@@ -69,12 +87,15 @@ func (service *IndexSyncService) Enqueue(resourceID uint, action string, cause e
 	// 然后都插入，唯一索引会让其中一个报错，而那个错误没有意义——
 	// 两次失败说的是同一件事。
 	//
-	// 不更新 attempt_count：这里是业务路径入队，不是重试。
-	// 把它清零会让一条反复失败的记录永远到不了 abandoned。
+	// A newer change gets a new generation and its own retry budget. Workers
+	// completing an older generation must not overwrite this pending request.
 	err := global.GVA_DB.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "resource_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"action", "status", "last_error", "last_attempt_at", "next_attempt_at",
+		DoUpdates: clause.Assignments(map[string]interface{}{
+			"action": action, "status": search.IndexSyncPending,
+			"last_error": reason, "last_attempt_at": now,
+			"next_attempt_at": nextIndexAttemptAt(now, 0),
+			"attempt_count":   0, "generation": gorm.Expr("generation + 1"),
 		}),
 	}).Create(&record).Error
 	if err != nil {
@@ -114,11 +135,12 @@ func (service *IndexSyncService) RetryPending(limit int) (succeeded int, failed 
 		// 带 status 和 attempt_count 条件，抢输的那个 RowsAffected 为 0 就跳过，
 		// 不会对同一套房源重复同步。
 		claim := global.GVA_DB.Model(&search.ResourceIndexSync{}).
-			Where("id = ? AND status = ? AND attempt_count = ?",
-				item.ID, search.IndexSyncPending, item.AttemptCount).
+			Where("id = ? AND status = ? AND attempt_count = ? AND generation = ? AND next_attempt_at <= ?",
+				item.ID, search.IndexSyncPending, item.AttemptCount, item.Generation, now).
 			Updates(map[string]interface{}{
 				"attempt_count":   item.AttemptCount + 1,
 				"last_attempt_at": now,
+				"next_attempt_at": nextIndexAttemptAt(now, item.AttemptCount+1),
 			})
 		if claim.Error != nil {
 			return succeeded, failed, claim.Error
@@ -132,13 +154,18 @@ func (service *IndexSyncService) RetryPending(limit int) (succeeded int, failed 
 
 		if syncErr == nil {
 			// 成功后保留记录（规格要求能查询同步状态），只改状态。
-			global.GVA_DB.Model(&search.ResourceIndexSync{}).
-				Where("id = ?", item.ID).
+			result := global.GVA_DB.Model(&search.ResourceIndexSync{}).
+				Where("id = ? AND status = ? AND generation = ? AND attempt_count = ?", item.ID, search.IndexSyncPending, item.Generation, attempts).
 				Updates(map[string]interface{}{
 					"status":     search.IndexSyncSucceeded,
 					"last_error": "",
 				})
-			succeeded++
+			if result.Error != nil {
+				return succeeded, failed, result.Error
+			}
+			if result.RowsAffected > 0 {
+				succeeded++
+			}
 			continue
 		}
 
@@ -155,24 +182,24 @@ func (service *IndexSyncService) RetryPending(limit int) (succeeded int, failed 
 		if len(reason) > 512 {
 			reason = reason[:512]
 		}
-		global.GVA_DB.Model(&search.ResourceIndexSync{}).
-			Where("id = ?", item.ID).
+		result := global.GVA_DB.Model(&search.ResourceIndexSync{}).
+			Where("id = ? AND status = ? AND generation = ? AND attempt_count = ?", item.ID, search.IndexSyncPending, item.Generation, attempts).
 			Updates(map[string]interface{}{
 				"status":          status,
 				"last_error":      reason,
 				"next_attempt_at": nextIndexAttemptAt(now, attempts),
 			})
+		if result.Error != nil {
+			return succeeded, failed, result.Error
+		}
 	}
 	return succeeded, failed, nil
 }
 
 // syncOne 执行一条待办。
 func (service *IndexSyncService) syncOne(resourceService ResourceService, item search.ResourceIndexSync) error {
-	if item.Action == search.IndexActionDelete {
-		return global.Gva_ResourceSearch.Del(context.Background(),
-			strconv.Itoa(int(item.ResourceID)))
-	}
-
+	// Always derive the operation from the latest database state. A queued
+	// delete can become stale if the resource was restored before retry.
 	var resource house.Resource
 	err := global.GVA_DB.Where("id = ?", item.ResourceID).First(&resource).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

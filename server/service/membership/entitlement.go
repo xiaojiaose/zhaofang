@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -52,163 +53,6 @@ const lotOrder = `CASE source_kind WHEN 'membership' THEN 0 WHEN 'legacy' THEN 2
 	CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC,
 	expires_at ASC, created_at ASC, id ASC`
 
-// AllocateSlotRequest 占用一个槽位（录入/推广）。
-type AllocateSlotRequest struct {
-	UserID          uint
-	EntitlementType string
-	ResourceID      uint
-	// IdempotencyKey 幂等键。同一个 key 重复提交返回原结果，不重复占槽。
-	IdempotencyKey string
-}
-
-// AllocateSlot 为房源占用一个槽位（原型 04e）。
-//
-// 槽位型权益的语义是"并发占用"：下架后归还，不是永久消费。
-// 所以这里加的是 allocated_amount，释放时会减回去。
-func (service *EntitlementService) AllocateSlot(req AllocateSlotRequest) (*membership.EntitlementAllocation, error) {
-	if req.UserID == 0 {
-		return nil, errors.New("请先登录")
-	}
-	if !membership.IsSlotEntitlement(req.EntitlementType) {
-		return nil, fmt.Errorf("权益类型 %s 不是槽位型，不能占槽", req.EntitlementType)
-	}
-	if req.ResourceID == 0 {
-		return nil, errors.New("请指定房源")
-	}
-	if req.IdempotencyKey == "" {
-		return nil, errors.New("缺少幂等键")
-	}
-
-	var result *membership.EntitlementAllocation
-	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
-		// 幂等：同一个 key 已经占过，直接返回原记录。
-		var existing membership.EntitlementAllocation
-		err := tx.Where("idempotency_key = ?", req.IdempotencyKey).First(&existing).Error
-		if err == nil {
-			result = &existing
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-
-		// 一个房源只能有一条生效的分配（规格明确要求）。
-		// 这个约束没法用唯一索引表达——released 的历史记录会和新的
-		// allocated 记录落在同一个 (resource_id, entitlement_type) 上。
-		var active int64
-		if err := tx.Model(&membership.EntitlementAllocation{}).
-			Where("resource_id = ? AND entitlement_type = ? AND allocation_status = ?",
-				req.ResourceID, req.EntitlementType, membership.AllocationAllocated).
-			Count(&active).Error; err != nil {
-			return err
-		}
-		if active > 0 {
-			return fmt.Errorf("该房源已占用%s额度", req.EntitlementType)
-		}
-
-		lot, err := service.lockUsableLot(tx, req.UserID, req.EntitlementType, func(lotID uint) (bool, error) {
-			// 条件更新：remaining > 0 写进 WHERE，
-			// 抢输的请求会拿到 RowsAffected == 0 而不是把额度扣成负数。
-			res := tx.Model(&membership.EntitlementLot{}).
-				Where("id = ? AND total_amount - used_amount - allocated_amount > 0", lotID).
-				UpdateColumn("allocated_amount", gorm.Expr("allocated_amount + 1"))
-			if res.Error != nil {
-				return false, res.Error
-			}
-			return res.RowsAffected > 0, nil
-		})
-		if err != nil {
-			return err
-		}
-
-		now := time.Now()
-		allocation := membership.EntitlementAllocation{
-			EntitlementLotID: lot.ID,
-			UserID:           req.UserID,
-			EntitlementType:  req.EntitlementType,
-			ResourceID:       req.ResourceID,
-			Amount:           1,
-			AllocationStatus: membership.AllocationAllocated,
-			AllocatedAt:      &now,
-			IdempotencyKey:   req.IdempotencyKey,
-		}
-		if err := tx.Create(&allocation).Error; err != nil {
-			return err
-		}
-		result = &allocation
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-// ReleaseSlot 释放房源占用的槽位。
-//
-// tx 允许传 nil（自己开事务）。传入已有事务是常见用法：
-// 下架、驳回、删除都要在同一个事务里释放槽位——
-// 分开两个事务会出现"房源下架了但槽位没还"的中间态，
-// 用户会以为额度被吞了。
-func (service *EntitlementService) ReleaseSlot(tx *gorm.DB, userID uint, entitlementType string, resourceID uint, reason string) error {
-	if resourceID == 0 {
-		return errors.New("请指定房源")
-	}
-	run := func(db *gorm.DB) error {
-		var allocations []membership.EntitlementAllocation
-		// 按房源查而不是按幂等键：释放的触发点（下架、驳回）
-		// 不知道当初占槽时用的幂等键。
-		q := db.Where("resource_id = ? AND allocation_status = ?",
-			resourceID, membership.AllocationAllocated)
-		if entitlementType != "" {
-			q = q.Where("entitlement_type = ?", entitlementType)
-		}
-		if userID != 0 {
-			q = q.Where("user_id = ?", userID)
-		}
-		if err := q.Find(&allocations).Error; err != nil {
-			return err
-		}
-
-		now := time.Now()
-		for _, allocation := range allocations {
-			// 带状态条件：并发的两次释放里只有一次会生效，
-			// 否则批次的 allocated_amount 会被减两次。
-			res := db.Model(&membership.EntitlementAllocation{}).
-				Where("id = ? AND allocation_status = ?",
-					allocation.ID, membership.AllocationAllocated).
-				Updates(map[string]interface{}{
-					"allocation_status": membership.AllocationReleased,
-					"released_at":       now,
-					"release_reason":    reason,
-				})
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected == 0 {
-				// 别人已经释放过了，跳过。不报错——释放会被下架、
-				// 驳回、定时任务多处触发，重复调用必须是幂等成功。
-				continue
-			}
-
-			// 归还额度。带 allocated_amount >= amount 条件，
-			// 避免任何情况下把它减成负数。
-			if err := db.Model(&membership.EntitlementLot{}).
-				Where("id = ? AND allocated_amount >= ?", allocation.EntitlementLotID, allocation.Amount).
-				UpdateColumn("allocated_amount", gorm.Expr("allocated_amount - ?", allocation.Amount)).
-				Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	if tx != nil {
-		return run(tx)
-	}
-	return global.GVA_DB.Transaction(run)
-}
-
 // ConsumeOnceRequest 消耗一次额度（直租查看次数）。
 type ConsumeOnceRequest struct {
 	UserID          uint
@@ -222,14 +66,14 @@ type ConsumeOnceRequest struct {
 
 // ConsumeOnce 永久消耗一次额度。
 //
-// 和 AllocateSlot 的本质区别：这里加的是 used_amount，永远不减回去。
+// 直租查看是消耗型权益，used_amount 永不因房源下架返还。
 // 房源下架不返还已使用的查看次数（规格「直租查看包叠加」）。
-func (service *EntitlementService) ConsumeOnce(req ConsumeOnceRequest) (*membership.EntitlementUsageLog, error) {
+func (service *EntitlementService) ConsumeOnce(req ConsumeOnceRequest) (*membership.MembershipBenefitRecords, error) {
 	if req.UserID == 0 {
 		return nil, errors.New("请先登录")
 	}
 	if membership.IsSlotEntitlement(req.EntitlementType) {
-		return nil, fmt.Errorf("权益类型 %s 是槽位型，应该用 AllocateSlot", req.EntitlementType)
+		return nil, fmt.Errorf("权益类型 %s 不是消耗型权益", req.EntitlementType)
 	}
 	if !membership.IsValidEntitlementType(req.EntitlementType) {
 		return nil, errors.New("权益类型不合法")
@@ -238,7 +82,7 @@ func (service *EntitlementService) ConsumeOnce(req ConsumeOnceRequest) (*members
 		return nil, errors.New("缺少幂等键")
 	}
 
-	var result *membership.EntitlementUsageLog
+	var result *membership.MembershipBenefitRecords
 	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
 		var err error
 		result, err = service.ConsumeOnceTx(tx, req)
@@ -259,10 +103,10 @@ func (service *EntitlementService) ConsumeOnce(req ConsumeOnceRequest) (*members
 //
 // 参数校验由 ConsumeOnce 负责。直接调这个版本的调用方自己保证
 // UserID 和 IdempotencyKey 非空。
-func (service *EntitlementService) ConsumeOnceTx(tx *gorm.DB, req ConsumeOnceRequest) (*membership.EntitlementUsageLog, error) {
+func (service *EntitlementService) ConsumeOnceTx(tx *gorm.DB, req ConsumeOnceRequest) (*membership.MembershipBenefitRecords, error) {
 	// 幂等：请求重放，返回原流水。
-	var existing membership.EntitlementUsageLog
-	err := tx.Where("idempotency_key = ?", req.IdempotencyKey).First(&existing).Error
+	var existing membership.MembershipBenefitRecords
+	err := tx.Where("idempotency_key = ?", "consume:"+req.IdempotencyKey).First(&existing).Error
 	if err == nil {
 		return &existing, nil
 	}
@@ -275,8 +119,8 @@ func (service *EntitlementService) ConsumeOnceTx(tx *gorm.DB, req ConsumeOnceReq
 	// 这和上面的幂等键是两件事：同一个用户第二天再看同一房源，
 	// 业务上该扣次（DedupeKey 不同），但同一次请求重放不该扣。
 	if req.DedupeKey != "" {
-		var dup membership.EntitlementUsageLog
-		err := tx.Where("dedupe_key = ?", req.DedupeKey).
+		var dup membership.MembershipBenefitRecords
+		err := tx.Where("action = ? AND dedupe_key = ?", "consume", req.DedupeKey).
 			Order("id desc").First(&dup).Error
 		if err == nil {
 			return &dup, nil
@@ -287,8 +131,8 @@ func (service *EntitlementService) ConsumeOnceTx(tx *gorm.DB, req ConsumeOnceReq
 	}
 
 	lot, err := service.lockUsableLot(tx, req.UserID, req.EntitlementType, func(lotID uint) (bool, error) {
-		res := tx.Model(&membership.EntitlementLot{}).
-			Where("id = ? AND total_amount - used_amount - allocated_amount > 0", lotID).
+		res := tx.Model(&membership.UserMembershipInfo{}).
+			Where("id = ? AND total_amount - used_amount > 0", lotID).
 			UpdateColumn("used_amount", gorm.Expr("used_amount + 1"))
 		if res.Error != nil {
 			return false, res.Error
@@ -301,19 +145,20 @@ func (service *EntitlementService) ConsumeOnceTx(tx *gorm.DB, req ConsumeOnceReq
 
 	// 重新读一次算余额：不能用加锁时读到的 lot 去算，
 	// 那份数据是扣减前的，写进流水会让 balance_after 多 1。
-	var fresh membership.EntitlementLot
+	var fresh membership.UserMembershipInfo
 	if err := tx.Where("id = ?", lot.ID).First(&fresh).Error; err != nil {
 		return nil, err
 	}
 
-	usage := membership.EntitlementUsageLog{
+	usage := membership.MembershipBenefitRecords{
 		EntitlementLotID: lot.ID,
 		UserID:           req.UserID,
 		EntitlementType:  req.EntitlementType,
-		Amount:           1,
+		Action:           "consume",
+		ChangeAmount:     -1,
 		ResourceID:       req.ResourceID,
 		DedupeKey:        req.DedupeKey,
-		IdempotencyKey:   req.IdempotencyKey,
+		IdempotencyKey:   "consume:" + req.IdempotencyKey,
 		BalanceAfter:     fresh.Remaining(),
 	}
 	if err := tx.Create(&usage).Error; err != nil {
@@ -340,12 +185,12 @@ func (service *EntitlementService) RemainingTx(tx *gorm.DB, userID uint, entitle
 	now := time.Now()
 
 	var remaining *int
-	err := db.Model(&membership.EntitlementLot{}).
+	err := db.Model(&membership.UserMembershipInfo{}).
 		Where("user_id = ? AND entitlement_type = ? AND status = ?",
 			userID, entitlementType, membership.LotStatusActive).
 		Where("starts_at <= ?", now).
 		Where("expires_at IS NULL OR expires_at > ?", now).
-		Select("COALESCE(SUM(total_amount - used_amount - allocated_amount), 0)").
+		Select("COALESCE(SUM(total_amount - used_amount), 0)").
 		Scan(&remaining).Error
 	if err != nil {
 		return 0, err
@@ -372,16 +217,16 @@ func (service *EntitlementService) lockUsableLot(
 	userID uint,
 	entitlementType string,
 	deduct func(lotID uint) (bool, error),
-) (*membership.EntitlementLot, error) {
+) (*membership.UserMembershipInfo, error) {
 	now := time.Now()
 	tried := map[uint]bool{}
 
 	for i := 0; i < maxLotCandidates; i++ {
-		var lot membership.EntitlementLot
+		var lot membership.UserMembershipInfo
 		q := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("user_id = ? AND entitlement_type = ? AND status = ?",
 				userID, entitlementType, membership.LotStatusActive).
-			Where("total_amount - used_amount - allocated_amount > 0").
+			Where("total_amount - used_amount > 0").
 			Where("starts_at <= ?", now).
 			Where("expires_at IS NULL OR expires_at > ?", now)
 		if len(tried) > 0 {
@@ -442,14 +287,18 @@ func (service *EntitlementService) Summary(userID uint) (map[string]*Entitlement
 	}
 	now := time.Now()
 
-	var lots []membership.EntitlementLot
+	var lots []membership.UserMembershipInfo
 	// 只统计未到期的 active 批次：已到期的批次额度不能用，
 	// 算进总量会让用户以为还有额度，点下去才报不足。
 	err := global.GVA_DB.
 		Where("user_id = ? AND status = ?", userID, membership.LotStatusActive).
+		Where("starts_at <= ?", now).
 		Where("expires_at IS NULL OR expires_at > ?", now).
-		Find(&lots).Error
+		Order(lotOrder).Find(&lots).Error
 	if err != nil {
+		return nil, err
+	}
+	if err := projectSlotUsage(global.GVA_DB, userID, lots); err != nil {
 		return nil, err
 	}
 
@@ -479,23 +328,62 @@ func (service *EntitlementService) Summary(userID uint) (map[string]*Entitlement
 	return result, nil
 }
 
-// TotalCapacity 某种权益当前的总上限（所有可用批次的 total_amount 之和）。
-//
-// 给"按在架数量判断"的额度校验用（录入/上架）。
-//
-// 为什么录入额度不直接用 Remaining() 判断，而要单独有这个函数：
-// publish_slot 限制的是"同时在架房源数"，而房源状态变更的入口很多
-// （保存、批量上下架、审核驳回、15 天到期、删除、权益到期任务）。
-// 任何一条路径漏了释放占用，allocated_amount 就会虚高，
-// 用户明明只有 5 套在架却被告知额度已满，而且自己没法恢复。
-//
-// 所以判断仍然按"在架房源数 vs 总上限"算——这个数字每次都从
-// resources 表实时数出来，不依赖占用记录的完整性。
-// 占用记录只用于"这套房占的是哪个批次"的归属，
-// 漏了最多影响权益到期时该下架哪套房，不会错误拦住或放行上架。
-//
-// 只算未到期的 active 批次：到期批次的额度不能再用，
-// 算进上限会让用户以为还能上架，提交时才被拦住。
+// Slot batch values are a presentation of aggregate usage, not a resource-to-lot assignment.
+func projectSlotUsage(db *gorm.DB, userID uint, lots []membership.UserMembershipInfo) error {
+	usage := map[string]int{}
+	for _, typ := range []string{membership.EntitlementPublishSlot, membership.EntitlementPromotionSlot} {
+		present := false
+		for _, lot := range lots {
+			if lot.EntitlementType == typ {
+				present = true
+				break
+			}
+		}
+		if !present {
+			continue
+		}
+		q := db.Model(&house.Resource{}).Scopes(house.ScopeAgentResources).Where("owner = ? AND status = ?", userID, house.ResourceStatusOnShelf)
+		if typ == membership.EntitlementPromotionSlot {
+			q = q.Where("is_promoted = ?", true)
+		}
+		var count int64
+		if err := q.Count(&count).Error; err != nil {
+			return err
+		}
+		usage[typ] = int(count)
+	}
+	for i := range lots {
+		lot := &lots[i]
+		if !membership.IsSlotEntitlement(lot.EntitlementType) {
+			continue
+		}
+		allocated := usage[lot.EntitlementType]
+		if allocated > lot.TotalAmount {
+			allocated = lot.TotalAmount
+		}
+		if allocated < 0 {
+			allocated = 0
+		}
+		lot.AllocatedAmount = allocated
+		usage[lot.EntitlementType] -= allocated
+	}
+	// A task may not have reconciled an expired lot yet. Report the real
+	// over-capacity count instead of hiding it from the aggregate summary.
+	for typ, excess := range usage {
+		if excess <= 0 {
+			continue
+		}
+		for i := len(lots) - 1; i >= 0; i-- {
+			if lots[i].EntitlementType == typ {
+				lots[i].AllocatedAmount += excess
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// TotalCapacity 返回当前有效批次的总容量。录房、推广占用按房源实际状态计算。
 func (service *EntitlementService) TotalCapacity(userID uint, entitlementType string) (int, error) {
 	if userID == 0 {
 		return 0, nil
@@ -504,7 +392,7 @@ func (service *EntitlementService) TotalCapacity(userID uint, entitlementType st
 
 	// COALESCE 兜底：没有任何批次时 SUM 返回 NULL，直接扫进 int 会报错。
 	var total *int
-	err := global.GVA_DB.Model(&membership.EntitlementLot{}).
+	err := global.GVA_DB.Model(&membership.UserMembershipInfo{}).
 		Where("user_id = ? AND entitlement_type = ? AND status = ?",
 			userID, entitlementType, membership.LotStatusActive).
 		Where("starts_at <= ?", now).
@@ -529,7 +417,7 @@ func (service *EntitlementService) HasQualification(userID uint, entitlementType
 	}
 	now := time.Now()
 	var count int64
-	err := global.GVA_DB.Model(&membership.EntitlementLot{}).
+	err := global.GVA_DB.Model(&membership.UserMembershipInfo{}).
 		Where("user_id = ? AND entitlement_type = ? AND status = ?",
 			userID, entitlementType, membership.LotStatusActive).
 		Where("starts_at <= ?", now).
@@ -539,27 +427,4 @@ func (service *EntitlementService) HasQualification(userID uint, entitlementType
 		return false, err
 	}
 	return count > 0, nil
-}
-
-// ResourceAllocation 房源当前占用的槽位来源。
-//
-// 规格要求接口返回「当前房源占用的录入配额来源」和「推广位来源」——
-// 用户要能看出这套房占的是会员额度还是哪个包的额度，
-// 否则会员到期时房源被下架，用户不知道为什么。
-func (service *EntitlementService) ResourceAllocation(resourceID uint, entitlementType string) (*membership.EntitlementAllocation, error) {
-	if resourceID == 0 {
-		return nil, nil
-	}
-	var allocation membership.EntitlementAllocation
-	err := global.GVA_DB.
-		Where("resource_id = ? AND entitlement_type = ? AND allocation_status = ?",
-			resourceID, entitlementType, membership.AllocationAllocated).
-		First(&allocation).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &allocation, nil
 }

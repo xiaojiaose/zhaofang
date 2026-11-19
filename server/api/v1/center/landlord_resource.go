@@ -1,6 +1,7 @@
 package center
 
 import (
+	systemAPI "github.com/flipped-aurora/gin-vue-admin/server/api/v1/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
@@ -19,10 +20,21 @@ import (
 
 type LandlordResourceApi struct{}
 
+// Logout
+// @Tags Landlord
+// @Summary [本期新增] 房东退出登录
+// @Description 作废当前房东 token。
+// @Produce application/json
+// @Success 200 {object} response.Response
+// @Router /landlord/logout [post]
+func (a *LandlordResourceApi) Logout(c *gin.Context) {
+	(&systemAPI.JwtApi{}).JsonInBlacklist(c)
+}
+
 // MyList
 // @Tags      Landlord
-// @Summary   [新增] 房东查看自己的房源列表
-// @Description [新增接口] 只返回该房东名下的直租房源，带派生状态标签（待审核/已上架/已下架/未通过）和佣金信息。
+// @Summary   [本期新增] 房东查看自己的房源列表
+// @Description 只返回该房东名下的直租房源，带派生状态标签（待审核/已上架/已下架/未通过）和佣金信息。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.PageInfo  true  "分页参数"
@@ -52,8 +64,8 @@ func (a *LandlordResourceApi) MyList(c *gin.Context) {
 
 // Edit
 // @Tags      Landlord
-// @Summary   [新增] 房东编辑自己的房源
-// @Description [新增接口] 可改租金、图片（最多6张）和佣金。改租金或图片会把房源打回待审核；只改佣金不打回。
+// @Summary   [本期新增] 房东编辑自己的房源
+// @Description 房东可修改本人房源租金、图片（最多 6 张）及佣金；保存不改变房源上下架及审核状态。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      houseService.LandlordEditRequest  true  "参数"
@@ -72,13 +84,13 @@ func (a *LandlordResourceApi) Edit(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithMessage("保存成功，房源将重新审核", c)
+	response.OkWithMessage("保存成功", c)
 }
 
 // OffShelf
 // @Tags      Landlord
-// @Summary   [新增] 房东下架自己的房源
-// @Description [新增接口] 签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
+// @Summary   [本期新增] 房东下架自己的房源
+// @Description 签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      houseService.LandlordOffShelfRequest  true  "参数"
@@ -102,8 +114,8 @@ func (a *LandlordResourceApi) OffShelf(c *gin.Context) {
 
 // Profile
 // @Tags      Landlord
-// @Summary   [新增] 房东查看自己的档案
-// @Description [新增接口] 返回实名状态和脱敏后的对外电话。不返回任何明文号码或密文。
+// @Summary   [本期新增] 房东查看自己的档案
+// @Description 返回实名状态和脱敏后的对外电话。不返回任何明文号码或密文。
 // @Produce   application/json
 // @Success   200   {object}  response.Response{data=object}  "房东档案"
 // @Router    /landlord/profile [get]

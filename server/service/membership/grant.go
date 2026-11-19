@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // 权益发放服务（R-19 / R-20 / R-21，规格「权益包发放」）。
@@ -44,9 +46,9 @@ type GrantRequest struct {
 
 // GrantResult 发放结果。
 type GrantResult struct {
-	Payment    *membership.OfflinePayment  `json:"payment"`
-	Membership *membership.UserMembership  `json:"membership"`
-	Lots       []membership.EntitlementLot `json:"lots"`
+	Payment    *membership.OfflinePayment      `json:"payment"`
+	Membership *membership.UserMembership      `json:"membership"`
+	Lots       []membership.UserMembershipInfo `json:"lots"`
 	// Replayed 命中幂等键返回的是原结果，不是本次新发放的。
 	// 上层要据此决定提示文案——不区分的话，运营重复点一次会以为又开通了一份。
 	Replayed bool `json:"replayed"`
@@ -92,7 +94,7 @@ func (service *GrantService) Grant(req GrantRequest) (*GrantResult, error) {
 		// 用户必须存在。不校验的话，运营把用户 ID 填错一位，
 		// 额度会发给一个不存在的用户，而且不报错。
 		var user system.SysUser
-		if err := tx.Where("id = ?", req.UserID).First(&user).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", req.UserID).First(&user).Error; err != nil {
 			return errors.New("用户不存在")
 		}
 
@@ -142,8 +144,9 @@ func (service *GrantService) grantMembership(
 	// 而不是从今天开始——否则用户续费会损失剩余时间。
 	// 规格说这个行为"必须由后台配置，默认顺延"，这里实现默认值。
 	var current membership.UserMembership
-	err := tx.Where("user_id = ? AND status = ?", req.UserID, membership.MembershipActive).
-		Order("id desc").First(&current).Error
+	err := tx.Where("user_id = ? AND status IN ?", req.UserID, []string{membership.MembershipActive, membership.MembershipPending}).
+		Where("expires_at IS NOT NULL AND expires_at > ?", time.Now()).
+		Order("expires_at desc, id desc").First(&current).Error
 	if err == nil && current.ExpiresAt != nil && current.ExpiresAt.After(startsAt) {
 		startsAt = *current.ExpiresAt
 	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -166,21 +169,17 @@ func (service *GrantService) grantMembership(
 		return err
 	}
 
-	// 老的 active 会员置为 expired：一个用户同一时间只能有一条生效会员。
-	// 不删旧记录——"这个用户上个月是什么等级"要能查出来。
-	if err := tx.Model(&membership.UserMembership{}).
-		Where("user_id = ? AND status = ?", req.UserID, membership.MembershipActive).
-		Update("status", membership.MembershipExpired).Error; err != nil {
-		return err
+	status := membership.MembershipActive
+	if startsAt.After(time.Now()) {
+		status = membership.MembershipPending
 	}
-
 	instance := membership.UserMembership{
 		UserID:       req.UserID,
 		PlanID:       plan.ID,
 		PlanCode:     plan.Code,
 		StartsAt:     startsAt,
 		ExpiresAt:    expiresAt,
-		Status:       membership.MembershipActive,
+		Status:       status,
 		PlanSnapshot: string(snapshot),
 		PaymentID:    payment.ID,
 	}
@@ -202,7 +201,7 @@ func (service *GrantService) grantMembership(
 		if quota.amount <= 0 {
 			continue
 		}
-		lot := membership.EntitlementLot{
+		lot := membership.UserMembershipInfo{
 			UserID:             req.UserID,
 			EntitlementType:    quota.entitlementType,
 			SourceKind:         membership.SourceKindMembership,
@@ -214,7 +213,6 @@ func (service *GrantService) grantMembership(
 			StartsAt:           startsAt,
 			ExpiresAt:          expiresAt,
 			Status:             membership.LotStatusActive,
-			ExpireAction:       membership.DefaultExpireAction(quota.entitlementType),
 			ProductSnapshot:    string(snapshot),
 		}
 		if err := tx.Create(&lot).Error; err != nil {
@@ -252,6 +250,24 @@ func (service *GrantService) grantPackage(
 	if !membership.IsValidEntitlementType(pkg.EntitlementType) {
 		return errors.New("权益包的权益类型配置不合法：" + pkg.EntitlementType)
 	}
+	// Independent packages are available only to an effective paid member.
+	now := time.Now()
+	var current membership.UserMembership
+	if err := tx.Where("user_id = ? AND status IN ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)",
+		req.UserID, []string{membership.MembershipActive, membership.MembershipPending}, now, now).
+		Order("starts_at desc, id desc").First(&current).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("请先开通有效会员")
+		}
+		return err
+	}
+	var memberPlan membership.MembershipPlan
+	if err := tx.First(&memberPlan, current.PlanID).Error; err != nil {
+		return err
+	}
+	if memberPlan.PlanType != membership.PlanTypePaid {
+		return errors.New("仅初级或高级会员可购买权益包")
+	}
 
 	duration := req.DurationDays
 	if duration <= 0 {
@@ -263,17 +279,8 @@ func (service *GrantService) grantPackage(
 		t := startsAt.AddDate(0, 0, duration)
 		expiresAt = &t
 	} else {
-		// 天数为 0 表示跟随会员有效期。取当前会员的到期日。
-		// 没有生效会员时留空（不过期）——总比默认一个月后过期好：
-		// 猜错时间会让用户买的包凭空消失。
-		var current membership.UserMembership
-		err := tx.Where("user_id = ? AND status = ?", req.UserID, membership.MembershipActive).
-			Order("id desc").First(&current).Error
-		if err == nil {
-			expiresAt = current.ExpiresAt
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
+		// A zero package duration follows the effective membership.
+		expiresAt = current.ExpiresAt
 	}
 
 	payment, err := service.createPayment(tx, req, user, pkg.ID, startsAt, duration)
@@ -286,15 +293,10 @@ func (service *GrantService) grantPackage(
 		return err
 	}
 
-	expireAction := pkg.ExpireAction
-	if expireAction == "" {
-		expireAction = membership.DefaultExpireAction(pkg.EntitlementType)
-	}
-
 	// 每次购买生成一个独立批次，不累加到已有批次上
 	//（规格「多个录房包和直租查看包的叠加方案」）。
 	// 累加的话，两个包的到期时间不同就没法分别处理。
-	lot := membership.EntitlementLot{
+	lot := membership.UserMembershipInfo{
 		UserID:            req.UserID,
 		EntitlementType:   pkg.EntitlementType,
 		SourceKind:        membership.SourceKindPackage,
@@ -305,7 +307,6 @@ func (service *GrantService) grantPackage(
 		StartsAt:          startsAt,
 		ExpiresAt:         expiresAt,
 		Status:            membership.LotStatusActive,
-		ExpireAction:      expireAction,
 		ProductSnapshot:   string(snapshot),
 	}
 	if err := tx.Create(&lot).Error; err != nil {
@@ -361,20 +362,21 @@ func (service *GrantService) createPayment(
 func (service *GrantService) writeGrantLog(
 	tx *gorm.DB,
 	req GrantRequest,
-	lot membership.EntitlementLot,
+	lot membership.UserMembershipInfo,
 	sourceType string,
 	sourceID uint,
 ) error {
-	log := membership.EntitlementGrantLog{
+	log := membership.MembershipBenefitRecords{
 		UserID:           req.UserID,
 		EntitlementType:  lot.EntitlementType,
 		SourceType:       sourceType,
 		SourceID:         sourceID,
 		EntitlementLotID: lot.ID,
+		Action:           "grant",
 		ChangeAmount:     lot.TotalAmount,
 		BalanceAfter:     lot.TotalAmount,
 		OperatorID:       req.OperatorID,
-		IdempotencyKey:   req.IdempotencyKey + ":" + lot.EntitlementType,
+		IdempotencyKey:   "grant:" + req.IdempotencyKey + ":" + lot.EntitlementType,
 		Remark:           req.Remark,
 	}
 	return tx.Create(&log).Error
@@ -393,7 +395,7 @@ func (service *GrantService) loadGrantedByPayment(tx *gorm.DB, paymentID uint, r
 		return err
 	}
 
-	var lots []membership.EntitlementLot
+	var lots []membership.UserMembershipInfo
 	if err := tx.Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
 		return err
 	}
@@ -423,20 +425,56 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 
 	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
 		var payment membership.OfflinePayment
-		if err := tx.Where("id = ?", paymentID).First(&payment).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", paymentID).First(&payment).Error; err != nil {
+			return err
+		}
+		var user system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, payment.UserID).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&payment, paymentID).Error; err != nil {
 			return err
 		}
 		if payment.Status == membership.PaymentCancelled {
 			return errors.New("该收款单已作废")
 		}
 
-		var lots []membership.EntitlementLot
-		if err := tx.Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
+		var lots []membership.UserMembershipInfo
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("source_payment_id = ?", paymentID).Find(&lots).Error; err != nil {
 			return err
 		}
+		nowForUsage := time.Now()
+		var activeLots []membership.UserMembershipInfo
+		if err := tx.Where("user_id = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", payment.UserID, membership.LotStatusActive, nowForUsage, nowForUsage).Order(lotOrder).Find(&activeLots).Error; err != nil {
+			return err
+		}
+		if err := projectSlotUsage(tx, payment.UserID, activeLots); err != nil {
+			return err
+		}
+		projected := make(map[uint]int, len(activeLots))
+		for _, item := range activeLots {
+			projected[item.ID] = item.AllocatedAmount
+		}
 		for _, lot := range lots {
-			if lot.UsedAmount > 0 || lot.AllocatedAmount > 0 {
+			if lot.UsedAmount > 0 || (membership.IsSlotEntitlement(lot.EntitlementType) && projected[lot.ID] > 0) {
 				return errors.New("该收款对应的权益已被使用，不能作废，请转人工处理")
+			}
+			if membership.IsSlotEntitlement(lot.EntitlementType) && lot.Status == membership.LotStatusActive && !lot.StartsAt.After(time.Now()) && (lot.ExpiresAt == nil || lot.ExpiresAt.After(time.Now())) {
+				var capacity, count int64
+				now := time.Now()
+				if err := tx.Model(&membership.UserMembershipInfo{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND source_payment_id <> ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", payment.UserID, lot.EntitlementType, membership.LotStatusActive, paymentID, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&capacity).Error; err != nil {
+					return err
+				}
+				q := tx.Model(&house.Resource{}).Scopes(house.ScopeAgentResources).Where("owner = ? AND status = ?", payment.UserID, house.ResourceStatusOnShelf)
+				if lot.EntitlementType == membership.EntitlementPromotionSlot {
+					q = q.Where("is_promoted = ?", true)
+				}
+				if err := q.Count(&count).Error; err != nil {
+					return err
+				}
+				if count > capacity {
+					return errors.New("作废后有效额度不足以覆盖当前房源，请转人工处理")
+				}
 			}
 		}
 
@@ -453,22 +491,23 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 		}
 
 		for _, lot := range lots {
-			if err := tx.Model(&membership.EntitlementLot{}).
+			if err := tx.Model(&membership.UserMembershipInfo{}).
 				Where("id = ?", lot.ID).
 				Update("status", membership.LotStatusCancelled).Error; err != nil {
 				return err
 			}
 			// 反向流水，不改原流水。
-			reverse := membership.EntitlementGrantLog{
+			reverse := membership.MembershipBenefitRecords{
 				UserID:           lot.UserID,
 				EntitlementType:  lot.EntitlementType,
 				SourceType:       "reverse",
 				SourceID:         paymentID,
 				EntitlementLotID: lot.ID,
+				Action:           "reverse",
 				ChangeAmount:     -lot.TotalAmount,
 				BalanceAfter:     0,
 				OperatorID:       operatorID,
-				IdempotencyKey:   payment.IdempotencyKey + ":reverse:" + lot.EntitlementType,
+				IdempotencyKey:   "grant:" + payment.IdempotencyKey + ":reverse:" + lot.EntitlementType,
 				Remark:           reason,
 			}
 			if err := tx.Create(&reverse).Error; err != nil {

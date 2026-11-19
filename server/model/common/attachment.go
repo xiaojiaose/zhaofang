@@ -3,6 +3,7 @@ package common
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"fmt"
 )
 
 type AttachmentMap map[string]AttachmentArr
@@ -18,7 +19,7 @@ func (c AttachmentMap) Value() (driver.Value, error) {
 }
 
 func (c *AttachmentMap) Scan(input interface{}) error {
-	return json.Unmarshal(input.([]byte), c)
+	return scanJSON(input, c)
 }
 
 type AttachmentArr []Attachment
@@ -29,7 +30,7 @@ func (c AttachmentArr) Value() (driver.Value, error) {
 }
 
 func (c *AttachmentArr) Scan(input interface{}) error {
-	return json.Unmarshal(input.([]byte), c)
+	return scanJSON(input, c)
 }
 
 const (
@@ -54,5 +55,19 @@ func (c IdentityTypes) Value() (driver.Value, error) {
 }
 
 func (c *IdentityTypes) Scan(input interface{}) error {
-	return json.Unmarshal(input.([]byte), c)
+	return scanJSON(input, c)
+}
+
+// Drivers return JSON columns as either []byte, string or NULL.
+func scanJSON(input interface{}, dest interface{}) error {
+	switch value := input.(type) {
+	case nil:
+		return json.Unmarshal([]byte("null"), dest)
+	case []byte:
+		return json.Unmarshal(value, dest)
+	case string:
+		return json.Unmarshal([]byte(value), dest)
+	default:
+		return fmt.Errorf("unsupported JSON database value %T", input)
+	}
 }

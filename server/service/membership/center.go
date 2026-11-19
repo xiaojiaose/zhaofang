@@ -6,6 +6,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -84,7 +85,7 @@ func (service *EntitlementService) GetCenterView(userID uint) (*CenterView, erro
 	// 当前会员。
 	var instance membership.UserMembership
 	err := global.GVA_DB.
-		Where("user_id = ? AND status = ?", userID, membership.MembershipActive).
+		Where("user_id = ? AND status IN ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", userID, []string{membership.MembershipActive, membership.MembershipPending}, now, now).
 		Order("id desc").First(&instance).Error
 	if err == nil {
 		// 状态是 active 但时间已过：到期任务还没跑到。
@@ -124,13 +125,17 @@ func (service *EntitlementService) GetCenterView(userID uint) (*CenterView, erro
 	view.Entitlements = summary
 
 	// 批次明细。
-	var lots []membership.EntitlementLot
+	var lots []membership.UserMembershipInfo
 	err = global.GVA_DB.
 		Where("user_id = ? AND status = ?", userID, membership.LotStatusActive).
+		Where("starts_at <= ?", now).
 		Where("expires_at IS NULL OR expires_at > ?", now).
 		Order(lotOrder).
 		Find(&lots).Error
 	if err != nil {
+		return nil, err
+	}
+	if err := projectSlotUsage(global.GVA_DB, userID, lots); err != nil {
 		return nil, err
 	}
 	soonCutoff := now.Add(expiringSoonWindow)
@@ -168,125 +173,43 @@ func (service *EntitlementService) GetCenterView(userID uint) (*CenterView, erro
 	return view, nil
 }
 
-// ExpireLots 把到期批次置为 expired，返回受影响的批次。
-//
-// 只改批次状态，不碰房源。房源的下架/取消推广由调用方按
-// ExpireAction 处理——规格明确要求「这个任务不能只执行一条批量 SQL」，
-// 每套房源都要产生下架记录、推广释放、虚拟号解绑和审计事件。
-//
-// 分两步（先标记批次、再逐个处理房源）而不是一个大事务：
-// 一个事务里处理几百套房源会把锁持有时间拉到几十秒，
-// 期间所有相关的上下架都会被阻塞。
-//
-// limit 限制单次处理量，由定时任务按批调用。
-func (service *EntitlementService) ExpireLots(limit int) ([]membership.EntitlementLot, error) {
+// ClaimExpiredLots also reclaims expired lots with unfinished reconciliation.
+// A lease lets another worker resume if the process stops mid-batch.
+func (service *EntitlementService) ClaimExpiredLots(limit int) ([]membership.UserMembershipInfo, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	now := time.Now()
-
-	var candidates []membership.EntitlementLot
-	err := global.GVA_DB.
-		Where("status = ?", membership.LotStatusActive).
-		Where("expires_at IS NOT NULL AND expires_at <= ?", now).
-		Order("expires_at asc, id asc").
-		Limit(limit).
-		Find(&candidates).Error
+	var candidates []membership.UserMembershipInfo
+	err := global.GVA_DB.Where("expires_at IS NOT NULL AND expires_at <= ?", now).
+		Where("expiry_claim_until IS NULL OR expiry_claim_until <= ?", now).
+		Where("status = ? OR (status = ? AND expiry_reconciled = ?)",
+			membership.LotStatusActive, membership.LotStatusExpired, false).
+		Order("expires_at ASC, id ASC").Limit(limit).Find(&candidates).Error
 	if err != nil {
 		return nil, err
 	}
-	if len(candidates) == 0 {
-		return nil, nil
-	}
-
-	expired := make([]membership.EntitlementLot, 0, len(candidates))
+	claimed := make([]membership.UserMembershipInfo, 0, len(candidates))
 	for _, lot := range candidates {
-		// 带状态条件：多实例部署时只有一个实例的更新会生效，
-		// 另一个拿到 RowsAffected == 0 就跳过，不会重复处理。
-		res := global.GVA_DB.Model(&membership.EntitlementLot{}).
-			Where("id = ? AND status = ?", lot.ID, membership.LotStatusActive).
-			Update("status", membership.LotStatusExpired)
-		if res.Error != nil {
-			return expired, res.Error
+		token, until := uuid.NewString(), now.Add(30*time.Minute)
+		result := global.GVA_DB.Model(&membership.UserMembershipInfo{}).
+			Where("id = ? AND status IN ? AND (expiry_claim_until IS NULL OR expiry_claim_until <= ?)", lot.ID, []string{membership.LotStatusActive, membership.LotStatusExpired}, now).
+			Updates(map[string]interface{}{"status": membership.LotStatusExpired, "expiry_claim_token": token, "expiry_claim_until": until})
+		if result.Error != nil {
+			return claimed, result.Error
 		}
-		if res.RowsAffected == 0 {
-			continue
+		if result.RowsAffected == 1 {
+			lot.Status, lot.ExpiryClaimToken, lot.ExpiryClaimUntil = membership.LotStatusExpired, token, &until
+			claimed = append(claimed, lot)
 		}
-		expired = append(expired, lot)
 	}
-	return expired, nil
+	return claimed, nil
 }
 
-// AllocatedResources 取某个批次当前占用的房源 ID。
-//
-// 批次到期后要处理这些房源（下架或取消推广）。
-func (service *EntitlementService) AllocatedResources(lotID uint) ([]membership.EntitlementAllocation, error) {
-	var allocations []membership.EntitlementAllocation
-	err := global.GVA_DB.
-		Where("entitlement_lot_id = ? AND allocation_status = ?",
-			lotID, membership.AllocationAllocated).
-		Find(&allocations).Error
-	return allocations, err
-}
-
-// MigrateAllocation 把一条分配迁移到该用户的其他可用批次。
-//
-// 规格要求：批次到期时如果仍有房源占用其槽位，先尝试迁移到其他有效批次
-// （按会员额度优先的顺序找），迁移不成功的房源才跟着下架。
-//
-// 返回 false 表示没有可用批次可迁，调用方据此决定下架。
-func (service *EntitlementService) MigrateAllocation(allocationID uint) (bool, error) {
-	migrated := false
-	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
-		var allocation membership.EntitlementAllocation
-		if err := tx.Where("id = ? AND allocation_status = ?",
-			allocationID, membership.AllocationAllocated).
-			First(&allocation).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				// 已经被释放了，不用迁。
-				return nil
-			}
-			return err
-		}
-
-		target, err := service.lockUsableLot(tx, allocation.UserID, allocation.EntitlementType,
-			func(lotID uint) (bool, error) {
-				res := tx.Model(&membership.EntitlementLot{}).
-					Where("id = ? AND total_amount - used_amount - allocated_amount >= ?",
-						lotID, allocation.Amount).
-					UpdateColumn("allocated_amount", gorm.Expr("allocated_amount + ?", allocation.Amount))
-				if res.Error != nil {
-					return false, res.Error
-				}
-				return res.RowsAffected > 0, nil
-			})
-		if errors.Is(err, ErrInsufficient) {
-			// 没有可迁的批次。不是错误——调用方会据此下架房源。
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-
-		// 原批次归还额度。
-		if err := tx.Model(&membership.EntitlementLot{}).
-			Where("id = ? AND allocated_amount >= ?", allocation.EntitlementLotID, allocation.Amount).
-			UpdateColumn("allocated_amount", gorm.Expr("allocated_amount - ?", allocation.Amount)).
-			Error; err != nil {
-			return err
-		}
-
-		// 分配指向新批次。保留同一条分配记录而不是新建一条：
-		// 新建的话"一个房源只有一条生效分配"这个约束会被破坏。
-		if err := tx.Model(&membership.EntitlementAllocation{}).
-			Where("id = ?", allocation.ID).
-			Update("entitlement_lot_id", target.ID).Error; err != nil {
-			return err
-		}
-		migrated = true
-		return nil
-	})
-	return migrated, err
+func (service *EntitlementService) ReleaseExpiryClaim(lotID uint, token string) error {
+	return global.GVA_DB.Model(&membership.UserMembershipInfo{}).
+		Where("id = ? AND expiry_claim_token = ?", lotID, token).
+		Updates(map[string]interface{}{"expiry_claim_token": "", "expiry_claim_until": nil}).Error
 }
 
 // ExpireMemberships 把已过期的会员实例从 active 翻成 expired。
@@ -312,7 +235,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 
 	var candidates []membership.UserMembership
 	err := global.GVA_DB.
-		Where("status = ?", membership.MembershipActive).
+		Where("status IN ?", []string{membership.MembershipActive, membership.MembershipPending}).
 		Where("expires_at IS NOT NULL AND expires_at <= ?", now).
 		Order("expires_at asc, id asc").
 		Limit(limit).
@@ -326,7 +249,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 		// 带状态条件，和 ExpireLots 同样的理由：
 		// 多实例部署时只有一个实例的更新生效。
 		res := global.GVA_DB.Model(&membership.UserMembership{}).
-			Where("id = ? AND status = ?", instance.ID, membership.MembershipActive).
+			Where("id = ? AND status IN ?", instance.ID, []string{membership.MembershipActive, membership.MembershipPending}).
 			Update("status", membership.MembershipExpired)
 		if res.Error != nil {
 			return count, res.Error
@@ -334,6 +257,14 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 		if res.RowsAffected > 0 {
 			count++
 		}
+	}
+	// Pending renewals become active at their start time. Reads also check the
+	// timestamps, so a delayed job does not interrupt a paid membership.
+	res := global.GVA_DB.Model(&membership.UserMembership{}).
+		Where("status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", membership.MembershipPending, now, now).
+		Update("status", membership.MembershipActive)
+	if res.Error != nil {
+		return count, res.Error
 	}
 	return count, nil
 }

@@ -17,6 +17,7 @@ import (
 	"go.uber.org/zap"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type HouseResourceApi struct {
@@ -36,8 +37,8 @@ var houseType = map[string]string{
 
 // View
 // @Tags     Center
-// @Summary  [变更] 查看房源详情（房东房源隐藏门牌号）
-// @Description [变更接口] 房东房源详情页不再返回门牌号，避免地址暴露过细。
+// @Summary  [本期变更] 查看房源详情（房东房源隐藏门牌号）
+// @Description 房东房源详情页不再返回门牌号，避免地址暴露过细。
 // @Produce  application/json
 // @Param    data  query    string  true  "id"
 // @Success  200   {object}  response.Response{data=response2.ResourceResponse}  "结果"
@@ -55,6 +56,13 @@ func (h *HouseResourceApi) View(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
+	agentID := utils.GetAgentUserID(c)
+	if info.Status != house.ResourceStatusOnShelf || info.ApprovalStatus == house.ResourceApprovalRejected ||
+		(isLandlordResource(*info) && info.ApprovalStatus != house.ResourceApprovalPassed) ||
+		(info.IsTeamHouse && (agentID == 0 || !userHasTeamPermission(agentID))) {
+		response.FailWithMessage("房源不存在或不可查看", c)
+		return
+	}
 	xq, err := XiaoQuService.GetInfo(info.XiaoquId)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
@@ -66,20 +74,31 @@ func (h *HouseResourceApi) View(c *gin.Context) {
 		Latitude:  xq.Latitude,
 		Longitude: xq.Longitude,
 	}
+	// The public endpoint must not expose contact or private operational data.
+	r.Phone = ""
+	r.RentalPeriod = ""
+	r.OffShelfReason = ""
+	r.OffShelfSource = ""
+	if agentID == 0 || !userHasTeamPermission(agentID) {
+		r.Remarks = ""
+	}
+	if agentID == 0 {
+		r.DoorNo, r.BuildingId, r.UnitId, r.HouseId, r.RoomCode = "", "", "", "", ""
+	}
 	// 门牌号跟联系方式一起解锁：没扣过次的经纪人，门牌号不进响应体。
 	// 在后端摘掉而不是靠前端隐藏——前端隐藏的话抓包就能拿到。
 	//
 	// 闸门和扣次用同一个 isLandlordResource：只有需要扣次的房源才锁门牌号，
 	// 普通找房超市房源不涉及扣次，门牌号照常返回。
 	if isLandlordResource(*info) {
-		unlocked, err := ContactQuotaService.HasUnlockedContact(utils.GetUserID(c), uint(req.ID))
+		unlocked, err := ContactQuotaService.HasUnlockedContact(agentID, uint(req.ID))
 		if err != nil {
 			global.GVA_LOG.Error("门牌号解锁状态查询失败!", zap.Error(err))
 			// 查不出来按未解锁处理：宁可少给信息，也不要把地址漏出去。
 			unlocked = false
 		}
 		if !unlocked {
-			r.DoorNo = ""
+			r.DoorNo, r.BuildingId, r.UnitId, r.HouseId, r.RoomCode = "", "", "", "", ""
 		}
 	}
 
@@ -104,7 +123,7 @@ func (h *HouseResourceApi) View(c *gin.Context) {
 }
 
 // @Tags      Center
-// @Summary   房源上下架 可批量
+// @Summary   [本期变更] 房源上下架 可批量
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseStateReq   true  "参数"
@@ -136,8 +155,8 @@ func (h *HouseResourceApi) States(c *gin.Context) {
 
 // Refresh
 // @Tags      Center
-// @Summary   [新增] 刷新房源，续一个完整的展示窗口
-// @Description [新增接口] 刷新在架房源，到期时间按当前时间重新计算（默认 15 天）。不消耗任何额度。房东直租房源长期展示，不支持刷新。
+// @Summary   [本期新增] 刷新房源，续一个完整的展示窗口
+// @Description 刷新在架房源，到期时间按当前时间重新计算（默认 15 天）。不消耗任何额度。房东直租房源长期展示，不支持刷新。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseRefreshReq  true  "参数"
@@ -160,10 +179,31 @@ func (h *HouseResourceApi) Refresh(c *gin.Context) {
 	response.OkWithDetailed(gin.H{"expiresAt": expiresAt}, "刷新成功", c)
 }
 
+// Promote
+// @Tags Center
+// @Summary [本期新增] 开启、取消或替换房源推广
+// @accept application/json
+// @Produce application/json
+// @Param data body request.HousePromotionReq true "推广参数"
+// @Success 200 {object} response.Response
+// @Router /center/house/promote [post]
+func (h *HouseResourceApi) Promote(c *gin.Context) {
+	var req request.HousePromotionReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	if err := ResourceService.SetPromotion(utils.GetUserID(c), req.ID, *req.Enabled, req.ReplaceID); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.Ok(c)
+}
+
 // CallToken
 // @Tags      Center
-// @Summary   [新增] 申请虚拟号呼叫token
-// @Description [新增接口] 申请一个短期有效（5分钟）的呼叫凭证。需先解锁联系方式。虚拟号功能未对接供应商时返回「暂未开放」。
+// @Summary   [本期新增] 申请虚拟号呼叫token
+// @Description 申请一个短期有效（5分钟）的呼叫凭证。需先解锁联系方式。虚拟号功能未对接供应商时返回「暂未开放」。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseCallTokenReq  true  "参数"
@@ -212,10 +252,31 @@ func (h *HouseResourceApi) CallToken(c *gin.Context) {
 	}, "获取成功", c)
 }
 
+// PlaceCall
+// @Tags Center
+// @Summary [本期新增] 使用呼叫凭证联系房东
+// @accept application/json
+// @Produce application/json
+// @Param data body request.HouseCallReq true "呼叫凭证"
+// @Success 200 {object} response.Response
+// @Router /center/house/call [post]
+func (h *HouseResourceApi) PlaceCall(c *gin.Context) {
+	var req request.HouseCallReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	if err := VirtualNumberService.PlaceCall(utils.GetUserID(c), req.CallToken); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.Ok(c)
+}
+
 // View
 // @Tags     Center
-// @Summary  [变更] 获取房源手机号（房东房源扣查看次数）
-// @Description [变更接口] 房东房源查看联系方式前，会先校验并扣减当前登录用户的可用查看次数。
+// @Summary  [本期变更] 获取房源手机号（房东房源扣查看次数）
+// @Description 普通房源返回经纪人联系方式；房东直租需有可用虚拟号并消耗查看次数，24 小时内重复查看不重复扣次。虚拟号未开放时不扣次。
 // @Produce  application/json
 // @Param    data  query    string  true  "id"
 // @Success  200   {object}  response.Response{data=map[string]interface{}}  "结果 {'mobile': '13222222222', 'contactViewQuotaTotal': 9}"
@@ -233,6 +294,31 @@ func (h *HouseResourceApi) GetMobile(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
+	if info.Status != house.ResourceStatusOnShelf || info.ApprovalStatus == house.ResourceApprovalRejected ||
+		(isLandlordResource(*info) && info.ApprovalStatus != house.ResourceApprovalPassed) ||
+		(info.IsTeamHouse && !userHasTeamPermission(utils.GetUserID(c))) {
+		response.FailWithMessage("房源不存在或不可查看", c)
+		return
+	}
+	if isLandlordResource(*info) {
+		// Refuse before charging if there is no usable virtual-number binding.
+		if !VirtualNumberService.IsEnabled() {
+			response.FailWithMessage("虚拟号功能暂未开放", c)
+			return
+		}
+		var binding house.VirtualNumberBinding
+		if err := global.GVA_DB.Where("resource_id = ? AND status = ?", info.ID, house.VirtualBindingActive).First(&binding).Error; err != nil || !house.IsBindingUsable(&binding, time.Now()) {
+			response.FailWithMessage("该房源暂不支持虚拟号拨打", c)
+			return
+		}
+		remaining, err := ContactQuotaService.Consume(utils.GetUserID(c), info.ID, "查看房东房源联系方式")
+		if err != nil {
+			response.FailWithMessage(err.Error(), c)
+			return
+		}
+		response.OkWithDetailed(gin.H{"mobile": binding.MaskedPhone, "contactViewQuotaTotal": remaining}, "获取成功", c)
+		return
+	}
 	if len(info.Phone) == 0 {
 		u, err := userService.FindUserById(int(info.Owner))
 		if err != nil {
@@ -241,19 +327,6 @@ func (h *HouseResourceApi) GetMobile(c *gin.Context) {
 		info.Phone = u.Phone
 	}
 	data := map[string]interface{}{"mobile": info.Phone}
-	if isLandlordResource(*info) {
-		// 房东房源联系方式需要消耗当前登录用户的可用查看次数，
-		// 扣减成功后会自动生成一条“联系方式查看记录”（默认待审核）供后台展示。
-		contactViewQuotaTotal, err := ContactQuotaService.Consume(utils.GetUserID(c), uint(req.ID), "查看房东房源联系方式")
-		if err != nil {
-			response.FailWithMessage(err.Error(), c)
-			return
-		}
-		if utils.GetUserID(c) != info.Owner {
-			// 返回扣减后的剩余查看次数，前端用于刷新用户额度展示。
-			data["contactViewQuotaTotal"] = contactViewQuotaTotal
-		}
-	}
 
 	err = ResourceService.FollowViewClickAdd(uint(req.ID), "click")
 	if err != nil {
@@ -269,7 +342,19 @@ func isLandlordResource(resource house.Resource) bool {
 	// 且可能出现前后缀/空格，统一用包含匹配做兼容。
 	houseTyp := strings.TrimSpace(resource.HouseType)
 	rentType := strings.TrimSpace(resource.RentType)
-	return strings.Contains(houseTyp, "房东房源") || strings.Contains(rentType, "房东房源")
+	return house.IsLandlordSource(resource.SourceType) || strings.Contains(houseTyp, "房东房源") || strings.Contains(rentType, "房东房源")
+}
+
+// sanitizeResourceForList applies the same privacy boundary to map and share
+// results as the detail endpoint. Contact retrieval has a separate API.
+func sanitizeResourceForList(resource *house.Resource, canSeeRemarks, allowAgentAddress bool) {
+	resource.Phone, resource.RentalPeriod, resource.OffShelfReason, resource.OffShelfSource = "", "", "", ""
+	if !canSeeRemarks {
+		resource.Remarks = ""
+	}
+	if isLandlordResource(*resource) || !allowAgentAddress {
+		resource.DoorNo, resource.BuildingId, resource.UnitId, resource.HouseId, resource.RoomCode = "", "", "", "", ""
+	}
 }
 
 // applyHouseSourceCondition moved to service/house/share_map.go
@@ -288,8 +373,8 @@ func applyHouseSourceCondition(condition *searchx.Condition, houseSource string,
 	}
 }
 
-// @Summary   [变更] 地图聚合查询房源小区列表
-// @Description [变更接口] 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。
+// @Summary   [本期变更] 地图聚合查询房源小区列表
+// @Description 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.ResourceSearch   true  "查询条件"
@@ -436,8 +521,8 @@ func (h *HouseResourceApi) ListByXiaoquAgg(c *gin.Context) {
 }
 
 // @Tags      Center
-// @Summary   [变更] 地图查询指定条件房源列表
-// @Description [变更接口] 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。
+// @Summary   [本期变更] 地图查询指定条件房源列表
+// @Description 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.ResourceSearch   true  "查询条件"
@@ -528,7 +613,7 @@ func (h *HouseResourceApi) ListByXiaoquAggList(c *gin.Context) {
 		Size:   req.PageSize,
 		Page:   req.Page,
 		Asc:    false,
-		By:     "last_update",
+		By:     "promotion_sort",
 	})
 
 	var houseIds []uint
@@ -544,6 +629,9 @@ func (h *HouseResourceApi) ListByXiaoquAggList(c *gin.Context) {
 			return
 		}
 	}
+	for _, resource := range resources {
+		sanitizeResourceForList(resource, userHasTeamPermission(utils.GetUserID(c)), true)
+	}
 
 	response.OkWithDetailed(response.PageResult{
 		List:     resources,
@@ -554,8 +642,8 @@ func (h *HouseResourceApi) ListByXiaoquAggList(c *gin.Context) {
 }
 
 // @Tags      Center
-// @Summary   [变更] 分页获取指定小区房源列表
-// @Description [变更接口] 普通用户查询时默认排除团队房源，保持与地图筛选口径一致。
+// @Summary   [本期变更] 分页获取指定小区房源列表
+// @Description 普通用户查询时默认排除团队房源，保持与地图筛选口径一致。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.SearchResource   true  "分页获取API列表"
@@ -582,7 +670,7 @@ func (h *HouseResourceApi) ListByXiaoquId(c *gin.Context) {
 		// 走数据库分页的接口同样排除团队房源，保持与 ES 检索结果一致。
 		other.IsTeamHouse = "false"
 	}
-	list, total, err := ResourceService.GetPage(pageInfo.XiaoquId, 0, "", house.ResourceStatusOnShelf, pageInfo.PageInfo, "updated_last_at", true, other)
+	list, total, err := ResourceService.GetPage(pageInfo.XiaoquId, 0, "", house.ResourceStatusOnShelf, pageInfo.PageInfo, "is_promoted DESC, updated_last_at", true, other)
 	if err != nil {
 		global.GVA_LOG.Error("获取失败!", zap.Error(err))
 		response.FailWithMessage("获取失败", c)
@@ -603,6 +691,10 @@ func (h *HouseResourceApi) ListByXiaoquId(c *gin.Context) {
 	}
 	var res []response2.ResourceResponse
 	for _, i2 := range list.([]house.Resource) {
+		if i2.ApprovalStatus == house.ResourceApprovalRejected || (isLandlordResource(i2) && i2.ApprovalStatus != house.ResourceApprovalPassed) {
+			continue
+		}
+		sanitizeResourceForList(&i2, userHasTeamPermission(utils.GetUserID(c)), true)
 		r := response2.ResourceResponse{
 			Resource: i2,
 		}
@@ -621,8 +713,8 @@ func (h *HouseResourceApi) ListByXiaoquId(c *gin.Context) {
 }
 
 // @Tags      Center
-// @Summary   [变更] 我的房源列表
-// @Description [变更接口] 返回微信资料、返佣金额、已上架数量和剩余可上架数量。
+// @Summary   [本期变更] 我的房源列表
+// @Description 返回微信资料、返佣金额、已上架数量和剩余可上架数量。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.FavoriteSearch   true  "分页获取API列表"
@@ -686,11 +778,11 @@ func (h *HouseResourceApi) ListByUserId(c *gin.Context) {
 
 // Create
 // @Tags     Center
-// @Summary  [变更] 创建房源
-// @Description [变更接口] 支持房东房源类型、返佣金额，并自动联动团队房源标识和发布人手机号。
+// @Summary  [本期变更] 创建房源
+// @Description 经纪人发布普通房源需完成实名并有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。
 // @Produce  application/json
 // @Param    data  body      house.Resource  true  "初始化内容"
-// @Success  200   {object}  response.Response{data=string}  "结果"
+// @Success  200   {object}  response.Response{data=object}  "结果，包含 resourceId"
 // @Router   /center/house/create [post]
 func (h *HouseResourceApi) Create(c *gin.Context) {
 	var req house.Resource
@@ -701,8 +793,20 @@ func (h *HouseResourceApi) Create(c *gin.Context) {
 	}
 
 	loginUser := utils.GetUserInfo(c)
+	req.ID = 0
 	req.Owner = loginUser.BaseClaims.ID // 获取登陆用户
+	if req.Remarks != "" && !userHasTeamPermission(req.Owner) {
+		response.FailWithMessage("未开通找房超市权限", c)
+		return
+	}
 	req.Phone = loginUser.BaseClaims.Mobile
+	req.SourceType = house.ResourceSourceAgent
+	req.LandlordUserID = 0
+	req.IsPromoted = false
+	req.PromotedAt = nil
+	req.ApprovalStatus = house.ResourceApprovalNone
+	req.OffShelfReason, req.OffShelfSource, req.RentalPeriod = "", "", ""
+	req.PublishedAt, req.ExpiresAt = nil, nil
 
 	if req.XiaoquId == 0 {
 		response.FailWithMessage("小区id不能为空", c)
@@ -736,11 +840,11 @@ func (h *HouseResourceApi) Create(c *gin.Context) {
 			return
 		}
 	}
-	response.Ok(c)
+	response.OkWithDetailed(gin.H{"resourceId": req.ID}, "创建成功", c)
 }
 
 // @Tags      Center
-// @Summary   删除房源
+// @Summary   [本期变更] 删除房源
 // @accept    application/json
 // @Produce   application/json
 // @Param    data  query    string  true  "id"
@@ -768,14 +872,17 @@ func (h *HouseResourceApi) DeleteByUserId(c *gin.Context) {
 
 // Edit
 // @Tags     Center
-// @Summary  [变更] 编辑房源
-// @Description [变更接口] 支持修改房东房源类型、返佣金额和房源补充字段。
+// @Summary  [本期变更] 编辑房源
+// @Description 仅录入人可编辑；有找房超市资格时可传 remarks，省略保留原备注，空字符串清空。私有房东电话通过单独接口维护。
 // @Produce  application/json
 // @Param    data  body      house.Resource  true  "初始化内容"
 // @Success  200   {object}  response.Response{data=string}  "结果"
 // @Router   /center/house/edit [post]
 func (h *HouseResourceApi) Edit(c *gin.Context) {
-	var req house.Resource
+	var req struct {
+		house.Resource
+		Remarks *string `json:"remarks"`
+	}
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
@@ -788,7 +895,7 @@ func (h *HouseResourceApi) Edit(c *gin.Context) {
 	}
 	// req.ID 是客户端给的，不校验归属就能改别人房源的价格、返佣和手机号。
 	// 和 house/state 用同一套判断（CanEditBy），标准保持一致。
-	if !origin.CanEditBy(utils.GetUserID(c)) {
+	if !origin.BelongsToAgent(utils.GetUserID(c)) {
 		global.GVA_LOG.Error("编辑房源越权", zap.Uint("resourceID", req.ID), zap.Uint("userID", utils.GetUserID(c)))
 		response.FailWithMessage("无权操作该房源", c)
 		return
@@ -800,11 +907,18 @@ func (h *HouseResourceApi) Edit(c *gin.Context) {
 	origin.Attachments = req.Attachments
 	origin.HouseType = req.HouseType
 	origin.RentType = req.RentType
-	origin.Remarks = req.Remarks
+	updateRemarks := req.Remarks != nil
+	if updateRemarks {
+		if !userHasTeamPermission(utils.GetUserID(c)) {
+			response.FailWithMessage("未开通找房超市权限", c)
+			return
+		}
+		origin.Remarks = *req.Remarks
+	}
 	origin.RoomCode = req.RoomCode
 	origin.Phone = req.Phone
 
-	err = ResourceService.CreateOrUpdate(origin)
+	err = ResourceService.CreateOrUpdate(origin, updateRemarks)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return
@@ -914,8 +1028,8 @@ func (h *HouseResourceApi) FilterArea(c *gin.Context) {
 
 // FilterOptions
 // @Tags     Center
-// @Summary  [变更] 获取房源筛选选项
-// @Description [变更接口] 增加房东房源、返佣和团队房源相关筛选项。
+// @Summary  获取房源筛选选项
+// @Description 增加房东房源、返佣和团队房源相关筛选项。
 // @Produce  application/json
 // @Success  200   {object}  response.Response{data=map[string]map[string]string}  "结果"
 // @Router   /center/options [get]
@@ -937,8 +1051,8 @@ func (h *HouseResourceApi) FilterOptions(c *gin.Context) {
 
 // FilterTypeOptions
 // @Tags     Center
-// @Summary  [变更] 获取新版房型筛选选项
-// @Description [变更接口] 增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。
+// @Summary  获取新版房型筛选选项
+// @Description 增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。
 // @Produce  application/json
 // @Success  200   {object}  response.Response{data=map[string]interface{}}  "结果"
 // @Router   /center/type/options [get]

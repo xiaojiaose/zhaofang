@@ -48,8 +48,8 @@ type paymentRegisterRequest struct {
 
 // PaymentRegister
 // @Tags      MembershipAdmin
-// @Summary   [新增] 登记线下收款并开通权益
-// @Description [新增接口] 收款登记和权益发放在一个事务内完成，支持幂等（R-21）。重复幂等键返回原发放结果，不重复增加额度。
+// @Summary   [本期新增] 登记线下收款并开通权益
+// @Description 收款登记和权益发放在一个事务内完成，支持幂等（R-21）。重复幂等键返回原发放结果，不重复增加额度。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "收款参数"
@@ -118,8 +118,8 @@ type paymentCancelRequest struct {
 
 // PaymentCancel
 // @Tags      MembershipAdmin
-// @Summary   [新增] 作废线下收款
-// @Description [新增接口] 作废不删记录，生成反向权益流水。已被使用过的权益不允许作废，需转人工处理。
+// @Summary   [本期新增] 作废线下收款
+// @Description 作废不删记录，生成反向权益流水。已被使用过的权益不允许作废，需转人工处理。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "作废参数"
@@ -149,8 +149,8 @@ type paymentListRequest struct {
 
 // PaymentList
 // @Tags      MembershipAdmin
-// @Summary   [新增] 收款记录查询
-// @Description [新增接口] R-26 的数据来源，按实际收款日期倒序。
+// @Summary   [本期新增] 收款记录查询
+// @Description R-26 的数据来源，按实际收款日期倒序。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "查询参数"
@@ -179,8 +179,8 @@ func (a *MembershipAdminApi) PaymentList(c *gin.Context) {
 
 // ProductList
 // @Tags      MembershipAdmin
-// @Summary   [新增] 商品配置列表
-// @Description [新增接口] 返回会员套餐和独立权益包的全部配置（含已下架），供后台编辑。
+// @Summary   [本期新增] 商品配置列表
+// @Description 返回会员套餐和独立权益包的全部配置（含已下架），供后台编辑。
 // @Produce   application/json
 // @Success   200   {object}  response.Response{data=object}  "商品配置"
 // @Router    /house/membership/product/list [get]
@@ -207,8 +207,8 @@ func (a *MembershipAdminApi) ProductList(c *gin.Context) {
 
 // PlanSave
 // @Tags      MembershipAdmin
-// @Summary   [新增] 保存会员套餐配置
-// @Description [新增接口] 按编码新增或更新。改配置只影响新购买实例，已购买的用户读自己的套餐快照。
+// @Summary   [本期新增] 保存会员套餐配置
+// @Description 按编码新增或更新。改配置只影响新购买实例，已购买的用户读自己的套餐快照。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      membership.MembershipPlan  true  "套餐配置"
@@ -230,8 +230,8 @@ func (a *MembershipAdminApi) PlanSave(c *gin.Context) {
 
 // PackageSave
 // @Tags      MembershipAdmin
-// @Summary   [新增] 保存独立权益包配置
-// @Description [新增接口] 按编码新增或更新。录房包和直租查看包都走这个接口，由 entitlementType 区分。
+// @Summary   [本期新增] 保存独立权益包配置
+// @Description 按编码新增或更新。录房包和直租查看包都走这个接口，由 entitlementType 区分。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      membership.EntitlementPackage  true  "权益包配置"
@@ -253,8 +253,8 @@ func (a *MembershipAdminApi) PackageSave(c *gin.Context) {
 
 // UserEntitlement
 // @Tags      MembershipAdmin
-// @Summary   [新增] 查看某个用户的权益明细
-// @Description [新增接口] 返回该用户的会员实例、各权益汇总和批次明细，供客服排查「为什么我的额度不够」。
+// @Summary   [本期新增] 查看某个用户的权益明细
+// @Description 返回该用户的会员实例、各权益汇总和批次明细，供客服排查「为什么我的额度不够」。
 // @Produce   application/json
 // @Param     userId  query     int  true  "用户ID"
 // @Success   200   {object}  response.Response{data=object}  "权益明细"

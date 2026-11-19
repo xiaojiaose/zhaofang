@@ -86,7 +86,6 @@ func SeedMembershipProducts() {
 			Price:        1000,
 			Enabled:      true,
 			// 录房包到期要把占用它槽位的房源下架。
-			ExpireAction:      membership.ExpireActionOffShelf,
 			PurchaseCondition: "需为初级或高级会员",
 			Sort:              1,
 		},
@@ -101,7 +100,6 @@ func SeedMembershipProducts() {
 			Enabled:         true,
 			// 直租查看包到期不下架任何房源——它不拥有房源槽位，
 			// 只影响后续还能不能看电话。
-			ExpireAction:      membership.ExpireActionDisableConsume,
 			PurchaseCondition: "需为初级或高级会员",
 			Sort:              2,
 		},

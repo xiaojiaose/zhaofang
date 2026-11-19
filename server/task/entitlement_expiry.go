@@ -1,131 +1,129 @@
 package task
 
 import (
+	"errors"
+	"time"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
+	houseModel "github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
 	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	membershipService "github.com/flipped-aurora/gin-vue-admin/server/service/membership"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// EntitlementExpiry 权益批次到期处理（规格「权益批次到期与关联房源下架」）。
-//
-// 这个任务是 task 包里唯一需要跨两个服务包协作的：批次状态归 membership，
-// 房源下架归 house。放在 task 层编排而不是让一个 service 调另一个，
-// 是为了避免 service/house 和 service/membership 互相 import——
-// 房源下架要释放槽位（house → membership），批次到期要下架房源
-// （membership → house），任一方直接调用对方都会成环。
-//
-// 处理顺序对每个批次都是：先尝试迁移到其他有效批次，迁不动才下架。
-// 反过来（先下架再试迁移）会让用户的房源无谓地掉一次线。
-//
-// expireBatchSize 单轮处理的批次上限。分批是规格明确要求的：
-// 一批一个事务、设置上限、失败回滚下轮重试。
 const expireBatchSize = 100
 
+// EntitlementExpiry reconciles resources against total active capacity.
 func EntitlementExpiry(db *gorm.DB) error {
 	entitlement := membershipService.EntitlementService{}
-	resource := houseService.ResourceService{}
-
-	// 第一步：把到期的会员实例翻成 expired。
-	//
-	// 必须排在批次处理之前：续费顺延要读"当前生效会员"的到期日，
-	// 而一条没翻转的过期会员会被当成生效的，让新会员从过去的日期顺延。
-	// 翻转失败不中断整轮——批次到期该照常处理，
-	// 会员状态下一轮重试（判断带状态条件，重复执行是幂等的）。
-	if flipped, err := entitlement.ExpireMemberships(expireBatchSize); err != nil {
-		global.GVA_LOG.Error("会员到期状态翻转失败", zap.Error(err))
-	} else if flipped > 0 {
-		global.GVA_LOG.Info("会员到期状态已翻转", zap.Int("memberships", flipped))
+	if _, err := entitlement.ExpireMemberships(expireBatchSize); err != nil {
+		global.GVA_LOG.Error("会员到期状态更新失败", zap.Error(err))
 	}
-
-	// 第二步：把到期批次标记为 expired。只改批次状态，不碰房源。
-	// 带状态条件的更新保证多实例部署时同一批次只被处理一次。
-	expired, err := entitlement.ExpireLots(expireBatchSize)
+	lots, err := entitlement.ClaimExpiredLots(expireBatchSize)
 	if err != nil {
-		global.GVA_LOG.Error("权益批次到期标记失败", zap.Error(err))
 		return err
 	}
-	if len(expired) == 0 {
-		return nil
-	}
-
-	offShelfCount := 0
-	migratedCount := 0
-	promotionCount := 0
-
-	for _, lot := range expired {
-		// disable_consume 的批次（直租查看包、邀约资格）不关联房源，
-		// 标记成 expired 就处理完了——它只影响后续能不能消费。
-		if lot.ExpireAction == membershipModel.ExpireActionDisableConsume {
-			continue
+	var firstErr error
+	for _, lot := range lots {
+		changed, err := reconcileExpiredLot(db, lot)
+		if releaseErr := entitlement.ReleaseExpiryClaim(lot.ID, lot.ExpiryClaimToken); releaseErr != nil && err == nil {
+			err = releaseErr
 		}
-
-		allocations, err := entitlement.AllocatedResources(lot.ID)
 		if err != nil {
-			// 单个批次失败不中断整轮：其他批次照常处理，
-			// 这个批次下一轮重试（它已经是 expired，但 allocation 还在）。
-			global.GVA_LOG.Error("查询权益批次占用房源失败",
-				zap.Uint("lotID", lot.ID), zap.Error(err))
+			global.GVA_LOG.Error("权益到期核算失败，将重试", zap.Uint("lotID", lot.ID), zap.Error(err))
+			if firstErr == nil {
+				firstErr = err
+			}
 			continue
 		}
-
-		for _, allocation := range allocations {
-			// 先试迁移到该用户的其他有效批次（按会员额度优先的顺序）。
-			// 用户可能同时买了两个录房包，一个过期不该让房源下架。
-			migrated, err := entitlement.MigrateAllocation(allocation.ID)
-			if err != nil {
-				global.GVA_LOG.Error("权益分配迁移失败",
-					zap.Uint("allocationID", allocation.ID), zap.Error(err))
-				continue
-			}
-			if migrated {
-				migratedCount++
-				continue
-			}
-
-			switch lot.ExpireAction {
-			case membershipModel.ExpireActionOffShelf:
-				changed, err := resource.OffShelfByEntitlementExpiry(
-					allocation.ResourceID, "")
-				if err != nil {
-					global.GVA_LOG.Error("权益到期下架房源失败",
-						zap.Uint("resourceID", allocation.ResourceID), zap.Error(err))
-					continue
-				}
-				if changed {
-					offShelfCount++
-				}
-			case membershipModel.ExpireActionReleasePromotion:
-				changed, err := resource.CancelPromotionByEntitlementExpiry(
-					allocation.ResourceID)
-				if err != nil {
-					global.GVA_LOG.Error("权益到期取消推广失败",
-						zap.Uint("resourceID", allocation.ResourceID), zap.Error(err))
-					continue
-				}
-				if changed {
-					promotionCount++
-				}
-			}
-
-			// 释放槽位。放在房源处理之后：先释放的话，
-			// 房源处理失败时槽位已经还回去了，而房源还在架，
-			// 用户会凭空多出一个可用额度。
-			if err := entitlement.ReleaseSlot(nil, allocation.UserID,
-				allocation.EntitlementType, allocation.ResourceID,
-				membershipModel.ReleaseReasonEntitlementExpired); err != nil {
-				global.GVA_LOG.Error("权益到期释放槽位失败",
-					zap.Uint("allocationID", allocation.ID), zap.Error(err))
+		if len(changed) > 0 && global.Gva_ResourceSearch != nil {
+			if err := (&houseService.ResourceService{}).SyncIndexByIDs(changed); err != nil {
+				global.GVA_LOG.Error("权益到期索引同步失败", zap.Error(err))
 			}
 		}
 	}
+	return firstErr
+}
 
-	global.GVA_LOG.Info("权益批次到期处理完成",
-		zap.Int("expiredLots", len(expired)),
-		zap.Int("migrated", migratedCount),
-		zap.Int("offShelf", offShelfCount),
-		zap.Int("cancelPromotion", promotionCount))
-	return nil
+func reconcileExpiredLot(db *gorm.DB, lot membershipModel.UserMembershipInfo) ([]uint, error) {
+	var changed []uint
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var user system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, lot.UserID).Error; err != nil {
+			return err
+		}
+		var current membershipModel.UserMembershipInfo
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND expiry_claim_token = ? AND expiry_reconciled = ?", lot.ID, lot.ExpiryClaimToken, false).First(&current).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if membershipModel.IsSlotEntitlement(lot.EntitlementType) {
+			now := time.Now()
+			capacity := func(typ string) (int64, error) {
+				var n int64
+				err := tx.Model(&membershipModel.UserMembershipInfo{}).Where("user_id = ? AND entitlement_type = ? AND status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", lot.UserID, typ, membershipModel.LotStatusActive, now, now).Select("COALESCE(SUM(total_amount), 0)").Scan(&n).Error
+				return n, err
+			}
+			// Always process publication before promotion, including simultaneous expiries.
+			publishCap, err := capacity(membershipModel.EntitlementPublishSlot)
+			if err != nil {
+				return err
+			}
+			promoCap, err := capacity(membershipModel.EntitlementPromotionSlot)
+			if err != nil {
+				return err
+			}
+			var resources []houseModel.Resource
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Scopes(houseModel.ScopeAgentResources).Where("owner = ? AND status = ?", lot.UserID, houseModel.ResourceStatusOnShelf).Order("CASE WHEN published_at IS NULL THEN 1 ELSE 0 END, published_at DESC, id DESC").Find(&resources).Error; err != nil {
+				return err
+			}
+			excess := int64(len(resources)) - publishCap
+			for i := int64(0); i < excess; i++ {
+				resource := resources[i]
+				if err := tx.Model(&houseModel.Resource{}).Where("id = ?", resource.ID).Updates(map[string]interface{}{"status": houseModel.ResourceStatusOffShelf, "off_shelf_reason": houseModel.OffShelfReasonEntitlementExpired, "off_shelf_source": "system", "updated_last_at": now, "is_promoted": false}).Error; err != nil {
+					return err
+				}
+				if err := (&houseService.VirtualNumberService{}).ReleaseByResource(tx, resource.ID, "权益到期下架"); err != nil {
+					return err
+				}
+				if err := (&auditService.RecorderService{}).Record(tx, auditService.Event{EventType: auditModel.EventResourceOffShelf, ObjectType: auditModel.ObjectResource, ObjectID: resource.ID, OperatorType: auditModel.OperatorSystem, Source: auditModel.SourceTimer, BeforeState: houseModel.ResourceStatusOnShelf, AfterState: houseModel.ResourceStatusOffShelf, Reason: houseModel.OffShelfReasonEntitlementExpired, ReasonText: "有效录房额度不足，按最近上架时间下架"}); err != nil {
+					return err
+				}
+				changed = append(changed, resource.ID)
+			}
+			var promoted []houseModel.Resource
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Scopes(houseModel.ScopeAgentResources).Where("owner = ? AND status = ? AND is_promoted = ?", lot.UserID, houseModel.ResourceStatusOnShelf, true).Order("CASE WHEN promoted_at IS NULL THEN 1 ELSE 0 END, promoted_at DESC, id DESC").Find(&promoted).Error; err != nil {
+				return err
+			}
+			excess = int64(len(promoted)) - promoCap
+			for i := int64(0); i < excess; i++ {
+				resource := promoted[i]
+				if err := tx.Model(&houseModel.Resource{}).Where("id = ?", resource.ID).Updates(map[string]interface{}{"is_promoted": false, "updated_last_at": now}).Error; err != nil {
+					return err
+				}
+				if err := (&auditService.RecorderService{}).Record(tx, auditService.Event{EventType: auditModel.EventEntitlementExpired, ObjectType: auditModel.ObjectResource, ObjectID: resource.ID, OperatorType: auditModel.OperatorSystem, Source: auditModel.SourceTimer, BeforeState: "promoted", AfterState: "not_promoted", Reason: "promotion_entitlement_expired", ReasonText: "有效推广额度不足，按最近推广时间取消"}); err != nil {
+					return err
+				}
+				changed = append(changed, resource.ID)
+			}
+		}
+		for _, resourceID := range changed {
+			if err := (&houseService.IndexSyncService{}).EnqueueTx(tx, resourceID); err != nil {
+				return err
+			}
+		}
+		return tx.Model(&membershipModel.UserMembershipInfo{}).Where("id = ? AND expiry_claim_token = ?", lot.ID, lot.ExpiryClaimToken).Update("expiry_reconciled", true).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return changed, nil
 }

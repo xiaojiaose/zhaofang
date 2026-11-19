@@ -1,8 +1,13 @@
 package membership
 
 import (
+	"errors"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"strings"
 )
 
 // 公司的后台查询（规格 8.2 的 /company/admin/list）。
@@ -28,7 +33,9 @@ type CompanyAdminQuery struct {
 // 不带的话运营得逐个点进详情页去数。
 type CompanyAdminView struct {
 	membership.Company
-	MemberCount int64 `json:"memberCount"`
+	MemberCount int64  `json:"memberCount"`
+	OwnerName   string `json:"ownerName"`
+	OwnerPhone  string `json:"ownerPhone"`
 }
 
 // AdminList 后台翻公司列表。
@@ -89,13 +96,98 @@ func (service *CompanyService) AdminList(q CompanyAdminQuery) ([]CompanyAdminVie
 	for _, r := range rows {
 		counts[r.CompanyID] = r.Total
 	}
+	ownerIDs := make([]uint, 0, len(companies))
+	for _, company := range companies {
+		ownerIDs = append(ownerIDs, company.OwnerUserID)
+	}
+	var owners []system.SysUser
+	if err := global.GVA_DB.Where("id IN ?", ownerIDs).Find(&owners).Error; err != nil {
+		return nil, 0, err
+	}
+	ownerMap := make(map[uint]system.SysUser, len(owners))
+	for _, owner := range owners {
+		ownerMap[owner.ID] = owner
+	}
 
 	result := make([]CompanyAdminView, 0, len(companies))
 	for _, c := range companies {
+		owner := ownerMap[c.OwnerUserID]
+		ownerName := owner.NickName
+		if ownerName == "" {
+			ownerName = owner.WxNickName
+		}
+		if ownerName == "" {
+			ownerName = owner.Username
+		}
 		result = append(result, CompanyAdminView{
 			Company:     c,
 			MemberCount: counts[c.ID],
+			OwnerName:   ownerName,
+			OwnerPhone:  owner.Phone,
 		})
 	}
 	return result, total, nil
+}
+
+// ResolveCompanyUser looks up an existing account by ID or phone.
+func (service *CompanyService) ResolveCompanyUser(userID uint, phone string) (uint, error) {
+	phone = strings.TrimSpace(phone)
+	if (userID == 0) == (phone == "") {
+		return 0, errors.New("请指定用户ID或手机号")
+	}
+	var users []system.SysUser
+	q := global.GVA_DB
+	if userID != 0 {
+		q = q.Where("id = ?", userID)
+	} else {
+		q = q.Where("phone = ?", phone)
+	}
+	if err := q.Limit(2).Find(&users).Error; err != nil {
+		return 0, err
+	}
+	if len(users) == 0 {
+		return 0, errors.New("用户不存在")
+	}
+	if len(users) > 1 {
+		return 0, errors.New("手机号对应多个用户，请使用用户ID")
+	}
+	return users[0].ID, nil
+}
+
+// AdminMembers fetches members for an explicitly selected company.
+func (service *CompanyService) AdminMembers(companyID uint) ([]MemberView, error) {
+	var company membership.Company
+	if err := global.GVA_DB.First(&company, companyID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("公司不存在")
+		}
+		return nil, err
+	}
+	return service.ListMembers(companyID)
+}
+
+func (service *CompanyService) AdminRemoveMember(companyID, userID uint) error {
+	if companyID == 0 || userID == 0 {
+		return errors.New("请指定公司和用户")
+	}
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var company membership.Company
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&company, companyID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("公司不存在")
+			}
+			return err
+		}
+		var member membership.CompanyMember
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("company_id = ? AND user_id = ?", companyID, userID).First(&member).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("该用户不是本公司成员")
+			}
+			return err
+		}
+		if member.IsAdmin() || company.OwnerUserID == userID {
+			return errors.New("不能移除公司管理员")
+		}
+		return tx.Delete(&member).Error
+	})
 }

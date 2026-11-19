@@ -44,7 +44,7 @@
 | 虚拟号 | **暂无对接方**，先预留 | 定义 `VirtualCallProvider` 接口 + 空实现，表照建，挂功能开关默认关闭 |
 | 同门牌重复房源 | 允许，**不做查重**。同一房东授权多个经纪人各自独立上架 | 不建小区+门牌唯一索引；查重由审核时人工判断（驳回原因含「重复房源」） |
 | 邀约重复发起 | 未过期也可以重新发起 | 邀约不能按资源做唯一约束 |
-| 会员到期 | 普通房源**立即下架** | MembershipExpiry 任务要联动下架在架房源，不只是改会员状态 |
+| 会员到期 | 会员权益停止生效；按剩余有效录房和推广总容量核算，超额时从最近上架或推广的房源开始处理 | 下架时释放推广并同步索引；不迁移房源批次占用 |
 | 会员功能上线 | 带开关上线且**默认关闭**，小程序「我的」里会员中心入口先不展示 | 功能开关要能控制前端入口可见性 |
 | 房源亮点 | 录入页和编辑页**都去掉** | 不保留该字段的写入口 |
 | 编辑是否触发重审 | **不触发**，保持现有代码行为 | 创建/编辑路径不碰 `approval_status`，只有后台 `SetApprovalStatus` 能改。R-06 里「敏感编辑生成 pending_review」本期不实现 |
@@ -58,10 +58,10 @@
 | 房东房源查看电话 | 所有经纪人**统一标准**，邀约人不豁免 | 一律扣次，只受 R-24 的 24 小时去重约束。现有 `Owner == userID` 豁免要按 `source_type` 限定为仅经纪人自录房源（找房超市场景），扣次逻辑不查邀约记录 |
 | 待审核房源占配额 | **不预占**，按现有代码行为 | `ensurePublishQuota` 只在新建且要上架时校验（`service/house/resource.go:128`）。本文 04e 第 4 条和 3.4.1 的「提交审核时预占」不实现，`publish_quota_reserved` 字段不要加 |
 | 下架释放配额 | **立即释放** | 配额只统计在架房源，与原型「已上架 7/80」一致 |
-| 录房包 10 套 | **并发槽位** | 初级 20 + 录房包 10 = 同时在架 30 套；下架后槽位还回来。批次用 `allocated_amount` 记录，不用 `used_amount` |
+| 录房包 10 套 | **并发槽位** | 初级 20 + 录房包 10 = 同时在架 30 套；下架后槽位还回来。按当前在架房源数量核算，不绑定批次、不永久消耗次数 |
 | 消费顺序 | **会员额度优先**，用完再用独立包 | 不按 FEFO、不按独立包优先。3.4.1「批次消费顺序」一节按此改：先会员包，再独立包；同类型内部按最早到期优先 |
 | 房东直租与经纪人额度 | 房东直租是房东自己发的，**不占用经纪人的任何额度** | 既不占推广位，也不占录入/上架配额。配额统计必须按 `source_type` 排除 `landlord_direct`，只统计 `agent` 来源 |
-| 会员到期与推广房源 | 在推广的房源**跟着一起下架** | 会员到期任务一次做完：下架普通房源 + 释放推广位 + 同步索引，不保留推广状态等续费恢复 |
+| 权益批次到期与房源 | **按同类型有效总容量核算，不迁移房源批次占用** | 在架超额时优先下架最近上架房源；推广超额时优先取消最近推广房源，先处理下架再处理推广（2026-11-18 用户确认） |
 | 独立包有效期 | **支持自定义**：开始时间 + 开通天数 | 后台登记时填 `starts_at` 和 `duration_days`（可填任意天数，如 40/45/50），到期日 = 开始日期 + 开通天数。到期后剩余额度作废 |
 | 独立包退款 | **禁止退款** | 已消费的独立包不提供退款和收款作废入口，避免算不清已用额度 |
 | 账号处置分级 | 本期**不做**（协议文案保留），违规由运营手工处理 | 不做封禁状态、自动解封和申诉流程 |
@@ -92,7 +92,7 @@
 | --- | --- | --- |
 | 经纪人 | sys_users，运营后台预先创建 | 找房、录入房源、刷新、推广、查看联系方式、发起邀约、加入公司 |
 | 房东 | **wx_users**，业主授权时自动创建；不能登管理后台 | 确认房源、修改租金和图片、填写对外电话、实名、编辑或下架自己的房源 |
-| 公司管理员 | 公司成员角色 | 审批加入申请、查看成员、直接添加经纪人 |
+| 公司管理员 | 公司成员角色 | 查看当前公司成员、审批运营后台发起的加入邀请 |
 | 运营管理员 | 后台角色和 Casbin 权限 | 审核房源、处理邀约、管理实名、收款、公司、弹窗和统计 |
 
 **经纪人和房东互斥**：一个手机号或一个 openid 只能是其中一个角色，不能兼具。约束细节和待定的冲突场景见 2.3。公司管理员和运营管理员是在经纪人角色之上叠加的后台权限，不受这条互斥约束限制。
@@ -226,7 +226,7 @@ featureEnabled(feature)             全局功能开关
 后端要求：
 
 - 邀约房东入口根据 hasInviteQualification 返回。
-- 房东直租入口根据全局开关和用户直租查看权益返回。
+- 房东房东直租频道不设置功能开关；查看联系方式时校验用户的直租查看权益。
 - 首页弹窗在页面打开时调用弹窗投放接口。
 
 #### 01b 找房首页升级弹窗
@@ -265,7 +265,7 @@ featureEnabled(feature)             全局功能开关
 - 地图聚合和列表使用同一套来源、状态和权限过滤条件。
 - 普通用户不能通过伪造参数看到无权限的团队房源或找房超市内容。
 - 已下架、未审核、未授权房源不得进入地图索引和聚合。
-- 推广房源优先排序；同小区多套推广房源按 last_refresh_at 降序。
+- 推广房源优先排序；同小区多套推广房源按 updated_last_at 降序。
 
 #### 03 房源详情·普通经纪人房源
 
@@ -401,7 +401,7 @@ featureEnabled(feature)             全局功能开关
 6. 审核驳回、主动删除、下架和系统过期都释放配额；是否允许下架后保留配额需按最终产品规则确认，原型的“已上架 7/80”表示下架后不再计入。
 7. 重新上架必须再次检查并占用配额；没有配额时只能保留已下架状态。
 8. 批量上传逐条执行配额检查，不能因为 Excel 中有多条记录而绕过额度。
-9. 会员到期后，普通房源按本期确认规则下架并释放配额；房东授权房源不受 15 天规则影响，但会员是否影响其展示需单独确认。
+9. 会员录房权益到期后，按有效录房总容量核算，超额时从最近上架的普通房源开始下架并释放配额。房东授权房源不受 15 天规则影响。
 
 推广房源的约束：
 
@@ -454,7 +454,7 @@ featureEnabled(feature)             全局功能开关
 
 可编辑：小区、门牌号、区域、户型、出租方式、租金、返佣、亮点和图片。编辑保存：
 
-- 更新 last_edit_at 和 last_refresh_at 的业务时间规则。
+- 更新已有的 updated_last_at，统一记录排序使用的最近更新时间。
 - 普通房源重新计算 15 天到期时间。
 - 已审核房源如果修改了影响真实性的字段，应重新进入审核，具体字段由产品确认。
 - 房东授权房源修改后仍保留授权关系和房东来源。
@@ -538,18 +538,7 @@ featureEnabled(feature)             全局功能开关
 
 #### 11 公司与成员
 
-公司管理员可：
-
-- 查看当前成员。
-- 审批加入申请。
-- 拒绝申请。
-- 直接添加经纪人。
-
-一个用户只能同时属于一家公司的约束必须由数据库唯一索引和事务同时保证。
-
-#### 12 申请加入公司
-
-用户填写公司名称或选择公司，提交后状态为待审核。管理员通过后成为普通成员；拒绝后可以再次申请。
+经纪人可查看当前公司和成员；运营后台发起邀请，公司管理员在小程序审批通过后经纪人才加入，经纪人不自主申请加入。一个用户只能同时属于一家公司；停用公司不影响已有成员。
 
 #### 13 会员中心
 
@@ -666,13 +655,10 @@ membership_usage_logs
 | source_payment_id | 来源收款 |
 | total_amount | 本批次总额度 |
 | used_amount | 已永久消费额度，直租查看使用 |
-| reserved_amount | 已预占但尚未最终确认的额度。**本期不使用**（产品确认不做预占），建表时保留字段备用 |
-| allocated_amount | 已分配给当前房源的额度，录房位使用 |
 | starts_at | 生效时间 |
 | expires_at | 到期时间 |
 | status | active、expired、cancelled、refunding |
 | priority | 消费优先级 |
-| expire_action | 到期动作：off_shelf、release_promotion、disable_consume |
 | snapshot_json | 购买时的商品快照 |
 
 #### 录房包叠加
@@ -680,14 +666,9 @@ membership_usage_logs
 推荐把“录房包 10 套”定义为 10 个并发录入/上架槽位，而不是永久新增 10 条历史记录：
 
 - 会员初级 20 套 + 录房包 10 套 + 录房包 10 套 = 同时最多 40 套。
-- 新建并上架房源时，从一个批次中占用 1 个槽位并记为 allocated（不预占、不走 reserved 中间态）。会员包槽位优先，用尽后才用独立录房包。
-- 审核驳回、房源删除、房源下架或系统过期时，释放对应批次的 allocated。
-- 编辑已有房源不再次占槽位。
-- 重新上架重新分配槽位；没有可用槽位时拒绝。
-- 每个房源保存自己的 slot allocation，记录实际由哪个批次提供额度。
-- 一个房源只能有一个有效录房额度分配，避免同一房源重复占用。
-
-如果产品确认“录房包 10 套”是一次性允许新增 10 套、下架后不返还，则只需要把批次策略改为永久消费：创建成功后 used_amount 增加，释放时不回退。批次模型和接口不需要改变。
+- 新建、重新上架时，在事务内锁用户，比较有效录房总容量和实际在架数量。
+- 下架或删除后，实际在架数量减少，可上架名额自然恢复；不建立房源与权益批次的分配记录。
+- 编辑已有房源不额外占用容量；推广同样按有效推广总容量和实际推广数量核算。
 
 #### 直租查看包叠加
 
@@ -705,97 +686,36 @@ membership_usage_logs
 **产品已确认：会员额度优先，用完再用独立包。** 顺序如下：
 
 1. 先消费会员包自带额度。
-2. 会员额度用尽后再消费独立购买包（录房包、直租查看包）。
+2. 会员次数用尽后再消费独立购买的直租查看包。录房和推广为总容量，不绑定具体批次。
 3. 同一类型内部有多个批次时，按最早到期优先（FEFO）。
 4. 到期时间相同时，按 created_at 较早、id 较小。
 
 注意这与「独立包优先、避免用户付费包闲置」的思路相反，是产品明确选择的口径。副作用是用户买的独立包可能在会员额度没用完时闲置到过期，前端应当把「会员额度剩余」和「独立包剩余」分开展示，让用户自己判断什么时候买包。
 
-录房槽位和直租次数都必须在事务中锁定候选批次。不要先汇总所有批次再在事务外扣减，否则并发请求会出现超卖。
+录房、推广在事务内锁用户后统计实际房源和总容量；直租次数在事务内锁定批次并扣减，避免并发超额。
 
-#### 批次分配和消费表
+#### 统一权益流水
 
-录房槽位使用分配表：
+发放、作废和直租查看扣次统一记入 `membership_benefit_records`，记录动作、权益批次、变动数量、操作人、房源和幂等键。录房和推广不分配到具体批次，也不需要房源占用表。
 
-~~~text
-entitlement_allocations
-  id
-  entitlement_lot_id
-  user_id
-  entitlement_type
-  resource_id
-  amount
-  allocation_status       reserved/allocated/released
-  reserved_at
-  allocated_at
-  released_at
-  release_reason
-  idempotency_key
-~~~
+#### 权益到期与房源容量核算
 
-直租查看使用流水：
+录房、推广是并发容量。批次各自到期，房源按有效总容量核算：
 
-~~~text
-entitlement_usage_logs
-  id
-  entitlement_lot_id
-  user_id
-  entitlement_type
-  amount
-  resource_id
-  dedupe_key
-  idempotency_key
-  balance_after
-  created_at
-~~~
+1. 定时任务领取到期批次，标记到期；按用户加锁计算已经生效且未到期的有效批次容量总和。
+2. 在架普通房源数超过有效录房总容量时，按最近一次上架时间从新到旧下架差额；时间相同按 ID 从大到小，缺失时间排在有时间记录之后。下架同步取消推广、释放占用、解绑虚拟号和写审计。
+3. 下架处理后，推广房源数超过有效推广总容量时，按最近推广时间从新到旧取消差额；时间相同和缺失时采用上述相同兜底。取消推广不下架房源。
+4. 录房和推广同时到期时先下架再取消推广。房东直租房源不纳入经纪人的容量核算。
+5. 不创建或使用房源批次分配记录；按当前有效总容量和实际房源数控制新上架、新推广。批次明细的槽位占用按当前总占用展示分摊，并非房源的实际批次归属。
+6. 操作和审计在事务中提交；失败可重试，完成标记保证重复执行幂等，索引变更走同步和补偿。
 
-汇总余额可以放在 user_entitlement_snapshots 中用于快速展示，但只能作为缓存或读模型，最终以批次和流水重算。
-
-#### 权益批次到期与关联房源下架
-
-权益批次必须配置到期动作，不同权益不能使用同一种处理：
-
-| entitlement_type | 到期动作 | 是否关联房源 |
-| --- | --- | --- |
-| publish_slot | 关联房源同步下架，原因 entitlement_expired | 是，通过 entitlement_allocations 关联 |
-| promotion_slot | 取消推广、释放推广位；房源是否下架由产品配置决定 | 是，可通过推广分配记录关联 |
-| landlord_contact | 禁止新的联系方式查看；已经授权的联系方式按授权有效期处理 | 否 |
-| invite_qualification | 禁止新建邀约；历史邀约按自身 expires_at 处理 | 否 |
-
-录房包或会员包提供的 publish_slot 到期时，执行以下流程：
-
-1. 定时任务扫描 expires_at 小于当前时间且状态为 active 的权益批次。
-2. 将批次加行锁，更新为 expired，避免多个实例重复处理。
-3. 查询该批次 allocation_status=allocated 的房源。
-4. 对每个房源加锁，确认仍是公开状态且当前分配确实来自该批次。
-5. 调用统一的房源下架服务，写 off_shelf_reason=entitlement_expired、operator_source=system。
-6. 同时取消该房源的推广状态，释放推广位，解绑虚拟号。
-7. 将 allocation 更新为 released，记录 release_reason=entitlement_expired。
-8. 写权益过期事件和房源下架审计记录。
-9. 事务提交后同步 ZincSearch；索引失败写入可靠重试任务。
-
-这个任务不能只执行一条批量 SQL，因为每套房源都需要产生下架记录、推广释放、虚拟号解绑和审计事件。建议采用批量领取、逐批次事务处理：
-
-- 每次领取固定数量的过期批次。
-- 一批一个事务，设置最大处理数量和超时。
-- 失败事务回滚，下一轮重试。
-- 已处理的批次通过状态条件保证幂等。
-
-待审核房源本期不占用权益批次（不预占），所以批次到期时不需要处理待审核房源。但审核通过要上架那一刻必须重新校验配额：
-
-- 如果此时已无可用槽位（批次到期或额度被其他房源占满），审核通过不能直接上架。
-- 这种情况返回明确错误码，房源留在待审核或驳回状态，由运营告知经纪人。
-- 不产生公开房源下架事件，因为它本来没有公开。
-
-如果一个房源允许由多个有效权益批次共同覆盖，过期时先重新计算有效覆盖额度；只有没有其他有效分配时才下架。当前推荐一个房源只绑定一个 publish_slot 批次，减少迁移和并发复杂度。
-
-直租查看包到期不下架房源，因为它不拥有房源槽位；它只影响后续查看电话的额度。已经成功授权的联系方式是否在查看包到期后继续有效，按 call_token 的独立有效期判断。
+直租查看包为消耗次数，批次到期仅使未使用次数失效；已经成功解锁的房源在原 24 小时窗口内仍可重复查看。呼叫能力还受虚拟号绑定与 call_token 的独立有效期约束。
 
 #### 批次到期、续费和作废
 
 - 某个批次到期后不再参与新消费，其他未到期批次继续可用。
 - 一个会员到期不应删除用户的独立录房包或直租查看包；每个批次按自己的 expires_at 判断。
-- 录房批次到期时，如果仍有房源占用其槽位：先尝试迁移到该用户其他有效批次（按会员额度优先的顺序找），迁移不成功的房源跟着下架并释放推广位。口径与「会员到期普通房源立即下架」一致。
+- 录房或推广批次到期后，按剩余有效总容量和实际数量核算；超额部分按最近上架或推广的顺序处理，不迁移批次占用。
 - 直租查看批次到期后，只影响剩余次数，不影响已经产生的联系方式授权在其有效期内使用。
 - **独立包已消费后禁止退款**（已确认）：后台不提供独立包的退款和收款作废入口，`used_amount > 0` 的批次不可作废。
 - 完全未消费的独立包批次如需作废，生成反向批次/反向流水，不能直接把 used_amount 改成负数。
@@ -820,7 +740,7 @@ entitlement_usage_logs
 #### 会员续费、到期和退款
 
 - 续费是否顺延原到期日必须由后台配置；默认顺延，避免用户购买后损失剩余时间。
-- 会员到期后不能继续产生新的录入、推广和直租查看消费。
+- 会员到期后，该会员批次不能继续用于新的录入、推广和直租查看；其他批次能否消费按其有效期及购买条件判断。
 - 已经占用的录入配额和推广位如何处理必须有明确策略；建议先冻结新增操作，再由到期任务取消推广并按产品规则处理房源。
 - 收款作废或退款时不能删除流水，应生成反向权益流水。
 - 反向流水不得让已使用额度变成负数；如额度已消费，后台应进入人工处理状态。
@@ -936,10 +856,10 @@ entitlement_usage_logs
 
 | 编号 | 入口/触发 | 数据和服务实现 | 事务、任务和一致性 | 验收点 |
 | --- | --- | --- | --- | --- |
-| R-01 | 创建、编辑、刷新、重新上架、后台定时任务 | 在 house_resources 增加 published_at、last_refresh_at、expires_at、off_shelf_reason；新增 ResourceExpiryService | 创建和上架时计算 expires_at；每分钟条件更新 expires_at 已到期且 status=待出租的普通房源；下架后释放推广位并同步索引 | 15 天从最新上架/编辑/刷新时间起算；重复任务无副作用；房东授权房源跳过 |
-| R-02 | 录入、编辑、房源详情、地图和后台列表 | 增加 long_price、long_commission、short_price、short_commission；统一 PriceDisplayService | 写入时校验长租必填、短租字段成组；迁移旧 price 和 commission_price；ZincSearch 同步四个字段 | 无短租不返回短租；直租不显示经纪人返佣；所有列表价格一致 |
+| R-01 | 创建、编辑、刷新、重新上架、后台定时任务 | 在 house_resources 增加 published_at、expires_at、off_shelf_reason；更新时间复用 updated_last_at；新增 ResourceExpiryService | 创建和上架时计算 expires_at；每分钟条件更新 expires_at 已到期且 status=待出租的普通房源；下架后释放推广位并同步索引 | 15 天从最新上架/编辑/刷新时间起算；重复任务无副作用；房东授权房源跳过 |
+| R-02 | 录入、编辑、房源详情、地图和后台列表 | 长租复用 price、commission_price；新增 short_price、short_commission；统一价格展示 | 写入时校验长租必填、短租字段成组；ZincSearch 同步既有长租字段和短租字段 | 无短租时不展示短租；直租不显示经纪人返佣；所有列表价格一致 |
 | R-03 | 房东授权、后台审核、房源公开查询 | 增加 source_type、landlord_user_id（不加 publisher_user_id，owner 已是该含义）；新增 LandlordResourceService | 授权只进入 pending_review；审核通过才设置公开状态；过期任务过滤 landlord_direct | 授权后经纪人不可见；审核通过后可见；15 天任务不下架 |
-| R-04 | 推广、取消推广、地图列表 | 增加 promotion_quota_total、promotion_quota_used 或独立推广权益流水；新增 PromotionService | 事务锁用户权益行，校验房源已审核上架且推广位有余量；重复推广幂等；取消、下架、删除、到期释放；查询排序 is_promoted、last_refresh_at、id | 同小区推广房源排前；并发不能超额；下架立即释放；额度不足返回明确错误码 |
+| R-04 | 推广、取消推广、地图列表 | 增加 promotion_quota_total、promotion_quota_used 或独立推广权益流水；新增 PromotionService | 事务锁用户权益行，校验房源已审核上架且推广位有余量；重复推广幂等；取消、下架、删除、到期释放；查询排序 is_promoted、updated_last_at、id | 同小区推广房源排前；并发不能超额；下架立即释放；额度不足返回明确错误码 |
 | R-05 | 普通录入、邀约图片、房东编辑 | 使用现有 attachments，增加图片顺序和审核快照；新增 AttachmentService | 按场景限制数量：普通配置上限、邀约 9 张、房东编辑 6 张；删除图片不删除历史快照 | 图片顺序稳定；审核详情一次返回；无权限不能改私有图片 |
 | R-06 | 所有上架和重新上架动作 | 新增 ResourceReviewService，禁止 API 直接写公开状态 | 创建、重新上架、房东授权和敏感编辑都生成 pending_review；审核通过写 review record 和索引任务 | 绕过审核的状态修改无效；批量审核逐条返回结果 |
 | R-07 | 后台审核详情 | 新增 ReviewDetailService，一次批量查询房源、图片、邀约、授权、房东、经纪人、公司和承诺快照 | 使用预加载/批量查询避免 N+1；审核详情查看写审计但不计公开浏览 | 一次接口包含全部审核材料和提交快照；手机号和证件脱敏 |
@@ -957,16 +877,16 @@ entitlement_usage_logs
 | R-19 | 后台线下收款登记 | 新增 offline_payments；金额用 decimal 或分 | 不接线上支付回调；作废采用状态和原因；统计只读有效记录 | 金额精度正确；作废不计入；重复登记有幂等键 |
 | R-20 | 收款开通和续费 | 套餐保存 duration_days；会员保存 starts_at、expires_at | 统一 Asia/Shanghai；明确顺延或从当天生效；判断 now >= expires_at | 跨月跨年正确；任务和接口到期判断一致 |
 | R-21 | 收款完成后开通权益 | 新增 MembershipService 和 membership_usage_logs | 一个事务写收款、会员、权益和授予流水；幂等键防重复；失败全部回滚 | 收款成功立即可用；重复不重复加额度；失败无半开通 |
-| R-21A | 后台登记会员包或独立权益包 | 新增商品配置、user_memberships、user_entitlements、entitlement_grant_logs；按购买时保存商品快照 | 收款、发放、流水和汇总在一个事务；幂等键防重复；配置修改不影响历史实例 | 初级/高级会员、录房包、直租查看包额度分别准确到账；重复登记不重复发放 |
-| R-21B | 多个权益包叠加和消费 | 增加 entitlement_lots、entitlement_allocations、entitlement_usage_logs；按批次选择可用额度 | 会员包额度优先，用尽后再用独立包；同类型内部按最早到期优先；录房槽位占用/释放（不预占）；直租查看单次扣 1；事务锁批次行，防止超卖 | 会员包和多个独立包聚合正确；消费来源可追溯；到期、退款和释放不影响其他批次 |
-| R-21C | 权益批次到期联动房源 | 增加 expire_action 和 EntitlementResourceExpiryTask；通过 entitlement_allocations 找关联房源 | 批次过期加锁后逐房源调用统一下架服务，释放推广位、解绑虚拟号、写审计，提交后同步索引 | 录房权益到期关联房源同步下架；直租查看包只禁用新消费；任务可重试且不重复下架 |
+| R-21A | 后台登记会员包或独立权益包 | 使用商品配置、user_memberships、user_memberships_info、membership_benefit_records；按购买时保存商品快照 | 收款、发放、流水和汇总在一个事务；幂等键防重复；配置修改不影响历史实例 | 初级/高级会员、录房包、直租查看包额度分别准确到账；重复登记不重复发放 |
+| R-21B | 多个权益包叠加和消费 | 使用 user_memberships_info 和 membership_benefit_records；直租查看按批次扣减，录房和推广按总容量核算 | 会员包额度优先，用尽后再用独立包；同类型内部按最早到期优先；录房和推广按房源实际数量核算；直租查看单次扣 1；事务加锁防止超额 | 会员包和多个独立包聚合正确；消费来源可追溯；到期、退款和释放不影响其他批次 |
+| R-21C | 权益到期联动房源 | 定时任务按用户核算有效总容量与实际在架、推广数 | 超额时优先下架最近上架房源、取消最近推广房源；不迁移批次占用 | 数量不超额则保持；超额处理并写审计、同步索引；直租查看包只禁用新消费；失败可重试 |
 
 | R-22 | 邀约、直租、推广、授权等功能入口 | 新增 feature_switches 和 FeatureSwitchService | 所有写入口统一检查；关闭只拒绝新动作，不删历史；缓存带失效机制 | 伪造前端请求仍被拒绝；后台修改有审计 |
 | R-23 | 小程序打开首页、后台发布弹窗 | 新增 popup_ads、popup_ad_deliveries | 发布生成版本；按用户端和时间筛选；展示次数按用户+版本+会话幂等；0 表示每次会话 | 受众隔离；关闭不重复；新版本立即生效 |
 | R-24 | 查看房东联系方式 | 新增 house_contact_events；改造 ContactQuotaService | 事务锁用户额度；先查 24 小时有效事件；命中直接返回；未命中扣次并写 dedupe_until_at | 双击、重试、并发只扣一次；额度不足无事件 |
 | R-25 | 数据中心邀约统计、过期任务 | 使用邀约状态事件和 expires_at；新增统计聚合服务 | 先过期再统计；授权/驳回/取消/角色冲突失败都不计过期；日期按半开区间 | 每条邀约只计一个最终状态；跨日统计正确；failed 不混入 expired |
 | R-26 | 数据中心收款统计 | 查询 offline_payments 有效状态；新增 PaymentStatisticsService | 按收款日期汇总；作废/冲正排除；金额使用整数分或 decimal | 只统计后台登记；重复请求不重复累计 |
-| R-27 | 公司搜索、申请、审批和停用 | 新增 companies、company_members、company_join_requests | 选择和申请只查 active；有效成员唯一索引；停用不删成员；加入用事务锁 | 停用公司不可选择；已有成员不受影响；用户不能加入两家公司 |
+| R-27 | 公司后台邀请加入与停用 | 使用 companies、company_members、company_join_requests | 运营后台发起邀请，公司管理员审批通过后加入；停用不删成员；一人只能属于一家公司 | 审批前不加入；停用公司不可新增成员；已有成员不受影响；用户不能加入两家公司 |
 
 ### 5.1 各需求对应代码落点
 
@@ -1059,11 +979,8 @@ member/admin -> left
 | --- | --- | --- |
 | source_type | varchar | agent、landlord_direct（邀约授权房源也用这个值） |
 | landlord_user_id | bigint | 房东用户。只有房东来源才有值，经纪人普通房源为 0 |
-| long_price | int | 长租价格 |
-| long_commission | int | 长租返佣 |
 | short_price | int | 短租价格，可空 |
 | short_commission | int | 短租返佣，可空 |
-| last_refresh_at | datetime | 最近刷新时间 |
 | published_at | datetime | 最近一次上架时间 |
 | is_promoted | bool | 是否占用推广位 |
 | promoted_at | datetime | 推广开始时间 |
@@ -1075,7 +992,7 @@ member/admin -> left
 
 **`public_phone` 不放在房源表上。** 一个房东可能有多套房源，号码存成每套一份会出现同一房东不同房源号码不一致；而房东在「我的房源」里改对外电话时，预期是全部房源一起生效。正确做法是放在房东档案表上按 `user_id` 挂一份（密文），房源表只通过 `virtual_number_id` 引用绑定关系。
 
-现有 price、commission_price 不应立即删除，可先兼容旧数据并通过迁移填充新字段。
+长租价格和返佣直接使用现有 `price`、`commission_price`，不增加重复的长租字段，也不进行旧价格、返佣回填。
 
 **不要加 `publisher_user_id`。** 原方案想用它表示「录入或邀约的经纪人」，但这个字段把两件不相干的事混在了一起：
 
@@ -1182,43 +1099,24 @@ identity_verifications
 membership_plans
   code, name, plan_type, duration_days
   rent_contact_quota, publish_quota, promotion_quota
-  price, enabled, purchase_condition
+  price, enabled
 
-entitlement_packages
+membership_benefit_packages
   code, name, package_type, quantity
   duration_days, price, enabled, purchase_condition
-  expire_action
 
 user_memberships
   user_id, plan_id, starts_at, expires_at, status
   plan_snapshot_json, payment_id
 
-user_entitlements
-  user_id, package_id, entitlement_type
-  total_amount, used_amount, reserved_amount
-  starts_at, expires_at, status, package_snapshot_json
-  payment_id
+user_memberships_info
+  user_id, entitlement_type, total_amount, used_amount
+  starts_at, expires_at, status, product_snapshot
 
-entitlement_allocations
-  entitlement_lot_id, user_id, entitlement_type
-  resource_id, amount, allocation_status
-  reserved_at, allocated_at, released_at, release_reason
-  idempotency_key
-
-entitlement_usage_logs
-  entitlement_lot_id, user_id, entitlement_type
-  amount, resource_id, dedupe_key, idempotency_key
-  balance_after, created_at
-
-entitlement_grant_logs
-  user_id, entitlement_type, source_type
-  source_id, change_amount, balance_after
-  operator_id, idempotency_key, created_at
-
-membership_usage_logs
-  user_id, entitlement_type, source_entitlement_id
-  change_amount, balance_after, related_resource_id
-  operator_id, idempotency_key, created_at
+membership_benefit_records
+  user_id, entitlement_lot_id, entitlement_type, action
+  change_amount, resource_id, source_type, source_id
+  operator_id, idempotency_key, balance_after, created_at
 
 offline_payments
   user_id, product_type, product_id, amount
@@ -1294,7 +1192,6 @@ popup_ad_deliveries
 | POST | /center/landlord/house/off-shelf | 房东下架并提交签约周期 |
 | POST | /center/identity/verify | 实名核验 |
 | GET | /center/identity/profile | 实名档案，返回脱敏数据 |
-| POST | /center/company/apply | 申请加入公司 |
 | POST | /center/membership/usage | 返回会员权益和剩余量 |
 | GET | /center/popup/active | 获取当前用户可展示弹窗 |
 | POST | /center/popup/close | 记录用户关闭弹窗 |
@@ -1356,8 +1253,8 @@ PROMOTION_QUOTA_INSUFFICIENT
 | --- | --- | --- |
 | ResourceExpiry | 每分钟或每 5 分钟 | 普通房源到期下架，释放推广位 |
 | InviteExpiry | 每分钟 | 48 小时未授权邀约置为过期 |
-| MembershipExpiry | 每分钟或每小时 | 会员和独立权益到期；一次做完：下架该用户普通房源 + 释放推广位 + 同步索引 |
-| EntitlementResourceExpiry | 每分钟 | 扫描过期权益批次，关联房源同步下架/释放推广位 |
+| MembershipExpiry | 每分钟或每小时 | 标记会员及独立权益到期；按有效总容量核算房源 |
+| EntitlementResourceExpiry | 每分钟 | 扫描过期权益批次；容量不足时按最近上架或推广顺序处理 |
 | VirtualNumberExpiry | 每分钟 | 下架房源虚拟号解绑 |
 | StatisticsAggregate | 每日 | 生成数据中心日汇总 |
 | PopupCleanup | 每日 | 清理超出保留期的投放记录 |
@@ -1382,15 +1279,15 @@ PROMOTION_QUOTA_INSUFFICIENT
 source_type
 house_type
 rent_type
-long_price
+price
 short_price
-long_commission
+commission_price
 short_commission
 is_team_house
 is_promoted
 status
 approval_status
-last_refresh_at
+last_update（来自 updated_last_at）
 xiaoqu_id
 ~~~
 
@@ -1481,7 +1378,7 @@ xiaoqu_id
 - 录入、推广、直租查看分别使用对应权益，不能用一种额度抵扣另一种额度。
 - 多个录房包和直租查看包可以叠加，聚合余额正确，不能覆盖旧批次。
 - 同一权益批次并发消费不能超卖；到期、退款和释放只影响对应批次。
-- 录房/会员权益批次到期后，关联房源同步下架、释放推广位并写系统审计；直租查看包到期不下架房源。
+- 录房/会员权益批次到期后，按有效总容量核算；超额时下架最近上架的房源、释放推广位并写系统审计。直租查看包到期不下架房源。
 - 到期后会员和独立权益不能继续消费。
 - 实名核验失败、身份证校验位错误不会开通实名。
 - 删除实名记录后用户回到未实名状态。
@@ -1504,7 +1401,7 @@ xiaoqu_id
 | 本文编号 | 待确认项 | 本文暂按 |
 | --- | --- | --- |
 | Q1 | 后台 27 条规则是否为最新版（请产品导出规则清单） | 按原型内置默认规则 |
-| Q2 | 实名认证供应商、费用、保留期限、删除权限 | 待产品提供 |
+| Q2 | 实名认证费用、联调凭证、保留期限、删除权限 | 供应商已指定阿里云市场数脉二要素服务，其余待落实 |
 
 ### 13.2 权益包相关口径（已全部确认）
 
@@ -1515,13 +1412,13 @@ xiaoqu_id
 - 录房包「10 套」是并发槽位，下架后还回来。
 - 会员额度优先消费，用尽后再用独立包。
 - 房东直租不占用经纪人的任何额度（推广位和录入配额都不占）。
-- 会员到期时在推广的房源跟着一起下架、释放推广位。
+- 会员权益到期时按有效总容量核算；超额时下架最近上架的房源并释放推广位，推广超额时取消最近推广。
 - 独立包有效期支持自定义（开始时间 + 开通天数），到期后剩余额度作废。
 - 独立包已消费后禁止退款，不提供收款作废入口。
 
 ### 13.3 已确认、不再是待确认项
 
-以下原列在本章，现已有明确答案，口径见 1.1：到期窗口 15 天、到期重新上架不需审核、置顶即推广、房东授权房源不自动下架、未过期可重复发起邀约、会员到期立即下架、会员价格和额度、邀约资格开通方式、同一房东授权多个经纪人各自独立上架、房源亮点两端去掉、虚拟号暂无供应商先预留。
+以下原列在本章，现已有明确答案，口径见 1.1：到期窗口 15 天、到期重新上架不需审核、置顶即推广、房东授权房源不自动下架、未过期可重复发起邀约、权益到期按有效总容量和最近上架、推广顺序处理、会员价格和额度、邀约资格开通方式、同一房东授权多个经纪人各自独立上架、房源亮点两端去掉、虚拟号暂无供应商先预留。
 
 ## 14. 建议实施顺序
 

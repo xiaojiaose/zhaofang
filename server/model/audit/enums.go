@@ -29,6 +29,7 @@ const (
 	EventResourceApproved = "resource.approved"  // 审核通过
 	EventResourceRejected = "resource.rejected"  // 审核驳回
 	EventResourceDeleted  = "resource.deleted"   // 删除
+	EventResourceEdited   = "resource.edited"    // 编辑
 
 	// 联系方式（§10.3 明确要求授权必须有审计）
 	EventContactRevealed = "contact.revealed" // 查看联系方式并扣次

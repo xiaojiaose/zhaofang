@@ -64,11 +64,8 @@ const (
 	// 默认开启的话，用户点拨打会拿到一个"供应商未配置"的错误，
 	// 而他看到的是功能坏了，不是功能没上线。
 	KeyVirtualNumberEnabled = "virtual_number_enabled"
-	// KeyPublishRequireIdentity 录入房源前必须实名（原型 04e 第 1 条）。
-	//
-	// 默认关闭。第三方核验通道还没接，直接强制会让所有存量经纪人
-	// 下次上架就被拦住，而他们没有自助通过的途径。
-	KeyPublishRequireIdentity = "publish_require_identity"
+	// KeyMembershipEnabled controls the membership entry shown to agents.
+	KeyMembershipEnabled = "membership_enabled"
 )
 
 // switchDefault 开关的默认值和说明。
@@ -93,6 +90,10 @@ type switchDefault struct {
 // 如果默认是关闭，邀约、直租、推广会在升级的瞬间全部停止工作，
 // 而运营并不知道自己需要去插几行数据。
 var defaults = map[string]switchDefault{
+	KeyMembershipEnabled: {
+		name: "会员中心入口", enabled: false,
+		description: "控制会员中心入口展示，不影响已发放的权益",
+	},
 	KeyInviteEnabled: {
 		name:        "房东邀约",
 		enabled:     true,
@@ -112,11 +113,6 @@ var defaults = map[string]switchDefault{
 		name:        "虚拟号",
 		enabled:     false,
 		description: "供应商未接入前保持关闭。开启后拨打走虚拟号中转",
-	},
-	KeyPublishRequireIdentity: {
-		name:        "录入前实名校验",
-		enabled:     false,
-		description: "开启后未实名的经纪人不能录入和上架房源",
 	},
 }
 

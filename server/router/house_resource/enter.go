@@ -91,9 +91,15 @@ func (s *ApiRouter) InitApiAuthRouter(Router *gin.RouterGroup) {
 		// §8.2 后台查询。列表只读不挂 OperationRecord，
 		// 删除实名记录挂上——那是不可逆的操作。
 		houseRouter.GET("invite/admin/list", inviteAdminApi.InviteList)
+		houseRecordRouter.POST("invite/admin/qualification", inviteAdminApi.SetQualification)
 		houseRouter.GET("identity/admin/list", identityAdminApi.IdentityList)
 		houseRecordRouter.POST("identity/admin/delete", identityAdminApi.IdentityDelete)
 		houseRouter.GET("company/admin/list", companyAdminApi.CompanyList)
+		houseRouter.GET("company/admin/members", companyAdminApi.CompanyMembers)
+		houseRecordRouter.POST("company/admin/create", companyAdminApi.CompanyCreate)
+		houseRecordRouter.POST("company/admin/status", companyAdminApi.CompanyStatus)
+		houseRecordRouter.POST("company/admin/member/invite", companyAdminApi.CompanyInviteMember)
+		houseRecordRouter.POST("company/admin/member/remove", companyAdminApi.CompanyRemoveMember)
 	}
 
 	{

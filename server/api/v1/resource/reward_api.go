@@ -9,8 +9,8 @@ import (
 
 // RewardAdminList
 // @Tags     Admin
-// @Summary  [新增] 后台成交有礼审核列表
-// @Description [新增接口] 后台只展示“发布人已确认”的成交有礼申请单。
+// @Summary  后台成交有礼审核列表
+// @Description 后台只展示“发布人已确认”的成交有礼申请单。
 // @Accept   application/json
 // @Produce  application/json
 // @Param    data  body      request.RewardApplicationSearch  true  "查询参数"
@@ -39,8 +39,8 @@ func (h *HouseResourceApi) RewardAdminList(c *gin.Context) {
 
 // RewardAdminAction
 // @Tags     Admin
-// @Summary  [新增] 后台操作成交有礼审核状态
-// @Description [新增接口] 支持审核中、审核通过待发放、已发放、未通过等后台状态流转。
+// @Summary  后台操作成交有礼审核状态
+// @Description 支持审核中、审核通过待发放、已发放、未通过等后台状态流转。
 // @Accept   application/json
 // @Produce  application/json
 // @Param    data  body      request.RewardApplicationAction  true  "操作参数"
@@ -63,8 +63,8 @@ func (h *HouseResourceApi) RewardAdminAction(c *gin.Context) {
 
 // ContactQuotaGrant
 // @Tags     Admin
-// @Summary  [新增] 增加经纪人联系方式查看次数
-// @Description [新增接口] 按经纪人手机号给账号充值房东房源联系方式查看次数。
+// @Summary  增加经纪人联系方式查看次数
+// @Description 按经纪人手机号给账号充值房东房源联系方式查看次数。
 // @Accept   application/json
 // @Produce  application/json
 // @Param    data  body      request.ContactQuotaCreate  true  "增加次数参数"
@@ -86,8 +86,8 @@ func (h *HouseResourceApi) ContactQuotaGrant(c *gin.Context) {
 
 // ContactQuotaList
 // @Tags     Admin
-// @Summary  [新增] 查看联系方式次数流水
-// @Description [新增接口] 返回充值和消耗流水，便于后台核对剩余次数和使用情况。
+// @Summary  查看联系方式次数流水
+// @Description 返回充值和消耗流水，便于后台核对剩余次数和使用情况。
 // @Accept   application/json
 // @Produce  application/json
 // @Param    data  body      request.ContactQuotaSearch  true  "查询参数"
@@ -116,8 +116,8 @@ func (h *HouseResourceApi) ContactQuotaList(c *gin.Context) {
 
 // LandlordContactViewList
 // @Tags     Admin
-// @Summary  [新增] 房东房源联系方式查看记录列表
-// @Description [新增接口] 房东房源被有权限用户查看联系方式后会自动生成记录，后台可在此分页查看和筛选。
+// @Summary  房东房源联系方式查看记录列表
+// @Description 房东房源被有权限用户查看联系方式后会自动生成记录，后台可在此分页查看和筛选。
 // @Accept   application/json
 // @Produce  application/json
 // @Param    data  body      request.LandlordContactViewSearch  true  "查询参数"
@@ -145,8 +145,8 @@ func (h *HouseResourceApi) LandlordContactViewList(c *gin.Context) {
 
 // LandlordContactViewAction
 // @Tags     Admin
-// @Summary  [新增] 更新房东房源联系方式查看记录状态
-// @Description [新增接口] 支持待审核记录流转到审核中、已通过未付款、已付款、未通过已拒绝。
+// @Summary  更新房东房源联系方式查看记录状态
+// @Description 支持待审核记录流转到审核中、已通过未付款、已付款、未通过已拒绝。
 // @Accept   application/json
 // @Produce  application/json
 // @Param    data  body      request.LandlordContactViewAction  true  "操作参数"

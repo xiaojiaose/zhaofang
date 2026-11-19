@@ -9,9 +9,9 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
-	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
+	"gorm.io/gorm"
 )
 
 // R-01：普通房源满 N 天不更新自动下架。
@@ -69,81 +69,62 @@ func (service *ResourceExpiryService) CalcExpiresAt(base time.Time) time.Time {
 // 而每条房源的下架彼此独立，中途失败下一轮任务会补上。
 func (service *ResourceExpiryService) ExpireOverdueResources() (int64, error) {
 	now := time.Now()
-
-	// 先取出待下架的 ID，用于事后同步索引。
-	// 不能先更新再查——更新完条件就不匹配了，查不回来是哪些行。
-	var ids []uint
-	err := global.GVA_DB.Model(&house.Resource{}).
-		Scopes(house.ScopeAgentResources).
-		Where("status = ?", house.ResourceStatusOnShelf).
-		Where("expires_at IS NOT NULL AND expires_at <= ?", now).
-		Pluck("id", &ids).Error
-	if err != nil {
+	var candidates []uint
+	if err := global.GVA_DB.Model(&house.Resource{}).Scopes(house.ScopeAgentResources).
+		Where("status = ? AND expires_at IS NOT NULL AND expires_at <= ?", house.ResourceStatusOnShelf, now).
+		Pluck("id", &candidates).Error; err != nil {
 		return 0, err
 	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-
-	// 条件更新：status 再带一次，避免取 ID 和更新之间有人手工下架导致覆盖。
-	result := global.GVA_DB.Model(&house.Resource{}).
-		Where("id IN ?", ids).
-		Where("status = ?", house.ResourceStatusOnShelf).
-		Updates(map[string]interface{}{
-			"status":           house.ResourceStatusOffShelf,
-			"off_shelf_reason": house.OffShelfReasonExpired,
-			// 到期即释放推广位，否则推广额度会被已下架房源长期占住。
-			"is_promoted": false,
+	var changedIDs []uint
+	var firstErr error
+	for _, id := range candidates {
+		changed := false
+		err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+			result := tx.Model(&house.Resource{}).Scopes(house.ScopeAgentResources).
+				Where("id = ? AND status = ? AND expires_at IS NOT NULL AND expires_at <= ?", id, house.ResourceStatusOnShelf, now).
+				Updates(map[string]interface{}{"status": house.ResourceStatusOffShelf, "off_shelf_reason": house.OffShelfReasonExpired, "is_promoted": false})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return nil
+			}
+			if err := (&auditService.RecorderService{}).Record(tx, auditService.Event{
+				EventType: auditModel.EventResourceOffShelf, ObjectType: auditModel.ObjectResource,
+				ObjectID: id, OperatorType: auditModel.OperatorSystem, Source: auditModel.SourceTimer,
+				BeforeState: house.ResourceStatusOnShelf, AfterState: house.ResourceStatusOffShelf,
+				Reason: house.OffShelfReasonExpired, ReasonText: "房源到期自动下架", OccurredAt: now,
+			}); err != nil {
+				return err
+			}
+			changed = true
+			return nil
 		})
-	if result.Error != nil {
-		return 0, result.Error
-	}
-
-	// R-11：到期下架和手工下架是同一个失效语义，虚拟号一样要解绑。
-	// 失败不回滚：房源已经下架了，漏掉的绑定由 VirtualNumberExpiry 任务补。
-	virtual := VirtualNumberService{}
-	for _, id := range ids {
-		if e := virtual.ReleaseByResource(nil, id, "房源到期下架"); e != nil {
-			global.GVA_LOG.Error("到期下架后虚拟号解绑失败，留给定时任务重试")
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if changed {
+			changedIDs = append(changedIDs, id)
 		}
 	}
-
-	// 到期下架同样要释放录入槽位，否则已下架房源会一直占着额度。
-	resourceAlloc := ResourceService{}
-	resourceAlloc.SyncPublishAllocations(ids, membership.ReleaseReasonExpired)
-
-	// 审计（§10.3）。批量写而不是逐条：一轮可能下架上百套房源，
-	// 逐条 INSERT 会让任务耗时被审计写入主导。
-	//
-	// 用 Quietly 而不是挂在事务里：上面的状态更新是一条批量 SQL，
-	// 已经提交了。审计失败只记日志——房源的 status 和 off_shelf_reason
-	// 本身就在业务表里，审计缺一条不影响定位到期下架这件事。
-	recorder := auditService.RecorderService{}
-	events := make([]auditService.Event, 0, len(ids))
-	for _, id := range ids {
-		events = append(events, auditService.Event{
-			EventType:    auditModel.EventResourceOffShelf,
-			ObjectType:   auditModel.ObjectResource,
-			ObjectID:     id,
-			OperatorType: auditModel.OperatorSystem,
-			Source:       auditModel.SourceTimer,
-			BeforeState:  house.ResourceStatusOnShelf,
-			AfterState:   house.ResourceStatusOffShelf,
-			Reason:       house.OffShelfReasonExpired,
-			ReasonText:   "满 15 天未更新自动下架",
-			OccurredAt:   now,
-		})
+	virtual := &VirtualNumberService{}
+	for _, id := range changedIDs {
+		if err := virtual.ReleaseByResource(nil, id, "房源到期下架"); err != nil {
+			global.GVA_LOG.Error("到期下架后虚拟号解绑失败")
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
 	}
-	recorder.RecordBatchQuietly(events)
-
-	// 索引同步失败不回滚数据库：房源确实已经下架了，
-	// 这里只是索引滞后，下一轮任务或后续编辑会把它带上。
-	resourceService := ResourceService{}
-	if err := resourceService.SyncIndexByIDs(ids); err != nil {
-		global.GVA_LOG.Error("到期下架后同步搜索索引失败")
-		return result.RowsAffected, err
+	if len(changedIDs) > 0 && global.Gva_ResourceSearch != nil {
+		if err := (&ResourceService{}).SyncIndexByIDs(changedIDs); err != nil && firstErr == nil {
+			firstErr = err
+		}
 	}
-	return result.RowsAffected, nil
+	return int64(len(changedIDs)), firstErr
 }
 
 // RefreshResource 刷新房源，续一个完整的过期窗口（R-01，原型 04b 的「刷新一次续 15 天」）。
@@ -161,7 +142,7 @@ func (service *ResourceExpiryService) RefreshResource(userID, resourceID uint) (
 	}
 
 	// 归属校验用 CanEditBy，和编辑房源同一套判断，避免两边标准不一致。
-	if !resource.CanEditBy(userID) {
+	if !resource.BelongsToAgent(userID) {
 		return nil, errors.New("无权操作该房源")
 	}
 	if resource.Status != house.ResourceStatusOnShelf {
@@ -178,8 +159,7 @@ func (service *ResourceExpiryService) RefreshResource(userID, resourceID uint) (
 		// 带上状态条件：避免和并发的下架操作互相覆盖。
 		Where("status = ?", house.ResourceStatusOnShelf).
 		Updates(map[string]interface{}{
-			"last_refresh_at": now,
-			"expires_at":      expiresAt,
+			"expires_at": expiresAt,
 			// 刷新也算一次「更新」，同步 updated_last_at，
 			// 否则后台按最后编辑时间排序时刷新过的房源不会往前走。
 			"updated_last_at": now,
@@ -188,7 +168,7 @@ func (service *ResourceExpiryService) RefreshResource(userID, resourceID uint) (
 		return nil, err
 	}
 
-	// 索引里的 last_refresh_at 参与房源排序，必须同步。
+	// 索引里的更新时间参与房源排序，必须同步。
 	// 同步失败不返回错误：数据库已经改了，刷新本身是成功的。
 	resourceService := ResourceService{}
 	if err := resourceService.SyncIndexByIDs([]uint{resourceID}); err != nil {

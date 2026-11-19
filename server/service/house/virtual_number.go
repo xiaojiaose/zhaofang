@@ -127,6 +127,9 @@ func (service *VirtualNumberService) IssueCallToken(callerUserID, resourceID, co
 	if callerUserID == 0 {
 		return "", nil, errors.New("未登录")
 	}
+	if err := ensureCallableResource(resourceID); err != nil {
+		return "", nil, err
+	}
 
 	var binding house.VirtualNumberBinding
 	err := global.GVA_DB.Where("resource_id = ? AND status = ?", resourceID, house.VirtualBindingActive).
@@ -191,6 +194,9 @@ func (service *VirtualNumberService) PlaceCall(callerUserID uint, token string) 
 	if !house.IsCallTokenValid(&record, time.Now()) {
 		return errors.New("呼叫凭证已失效，请重新获取")
 	}
+	if err := ensureCallableResource(record.ResourceID); err != nil {
+		return err
+	}
 
 	var binding house.VirtualNumberBinding
 	if err := global.GVA_DB.Where("id = ?", record.BindingID).First(&binding).Error; err != nil {
@@ -205,6 +211,13 @@ func (service *VirtualNumberService) PlaceCall(callerUserID uint, token string) 
 	if err := global.GVA_DB.Where("id = ?", callerUserID).First(&caller).Error; err != nil {
 		return err
 	}
+	// Claim before calling the provider: checking the token and changing its
+	// state after the network call would allow concurrent duplicate calls.
+	claim := global.GVA_DB.Model(&house.CallRecord{}).
+		Where("id = ? AND status = ? AND expires_at > ?", record.ID, house.CallStatusPending, time.Now()).
+		Updates(map[string]interface{}{"status": house.CallStatusCalling, "started_at": time.Now()})
+	if claim.Error != nil { return claim.Error }
+	if claim.RowsAffected != 1 { return errors.New("呼叫凭证已失效，请重新获取") }
 
 	// 外拨单向：经纪人经虚拟号呼房东，房东侧看到经纪人真实号码。
 	providerRequestID, callErr := currentProvider().PlaceCall(binding.VirtualNumber, caller.Phone)
@@ -216,19 +229,26 @@ func (service *VirtualNumberService) PlaceCall(callerUserID uint, token string) 
 		// 失败也落库：产品要求「呼叫失败可查」。
 		updates["status"] = house.CallStatusFailed
 		updates["fail_reason"] = callErr.Error()
-	} else {
-		now := time.Now()
-		updates["status"] = house.CallStatusCalling
-		updates["started_at"] = now
 	}
 	if err := global.GVA_DB.Model(&house.CallRecord{}).
 		Where("id = ?", record.ID).
 		// 带状态条件，避免并发重复拨打同一个 token。
-		Where("status = ?", house.CallStatusPending).
+		Where("status = ?", house.CallStatusCalling).
 		Updates(updates).Error; err != nil {
 		return err
 	}
 	return callErr
+}
+
+func ensureCallableResource(resourceID uint) error {
+	var resource house.Resource
+	if err := global.GVA_DB.Select("id", "status", "approval_status", "source_type").First(&resource, resourceID).Error; err != nil {
+		return errors.New("该房源联系方式已失效")
+	}
+	if resource.Status != house.ResourceStatusOnShelf || (resource.IsLandlordResource() && resource.ApprovalStatus != house.ResourceApprovalPassed) || resource.ApprovalStatus == house.ResourceApprovalRejected {
+		return errors.New("该房源联系方式已失效")
+	}
+	return nil
 }
 
 // ReleaseByResource 解绑某套房源的虚拟号，并让未使用的 token 立即失效。
@@ -290,7 +310,7 @@ func (service *VirtualNumberService) ReleaseExpiredBindings() (int, error) {
 	var bindings []house.VirtualNumberBinding
 	err := global.GVA_DB.
 		Where("status = ?", house.VirtualBindingActive).
-		Where("expires_at IS NOT NULL AND expires_at <= ?", time.Now()).
+		Where("(expires_at IS NOT NULL AND expires_at <= ?) OR NOT EXISTS (SELECT 1 FROM house_resources r WHERE r.id = house_virtual_number_bindings.resource_id AND r.deleted_at IS NULL AND r.status = ?)", time.Now(), house.ResourceStatusOnShelf).
 		Find(&bindings).Error
 	if err != nil {
 		return 0, err

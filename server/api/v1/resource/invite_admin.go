@@ -3,6 +3,7 @@ package resource
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -12,10 +13,44 @@ import (
 
 type InviteAdminApi struct{}
 
+type InviteQualificationRequest struct {
+	UserID  uint  `json:"userId" binding:"required"`
+	Enabled *bool `json:"enabled" binding:"required"`
+}
+
+// SetQualification
+// @Tags InviteAdmin
+// @Summary [本期新增] 设置经纪人的邀约资格
+// @accept application/json
+// @Produce application/json
+// @Param data body InviteQualificationRequest true "资格设置"
+// @Success 200 {object} response.Response
+// @Router /house/invite/admin/qualification [post]
+func (a *InviteAdminApi) SetQualification(c *gin.Context) {
+	var req InviteQualificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	result := global.GVA_DB.Model(&system.SysUser{}).Where("id = ?", req.UserID).Update("can_invite_landlord", *req.Enabled)
+	if result.Error != nil {
+		response.FailWithMessage("设置失败", c)
+		return
+	}
+	if result.RowsAffected == 0 {
+		var count int64
+		if err := global.GVA_DB.Model(&system.SysUser{}).Where("id = ?", req.UserID).Count(&count).Error; err != nil || count == 0 {
+			response.FailWithMessage("用户不存在", c)
+			return
+		}
+	}
+	response.Ok(c)
+}
+
 // InviteList
 // @Tags      InviteAdmin
-// @Summary   [新增] 邀约列表（后台）
-// @Description [新增接口] 按状态、邀约人、房源和时间区间翻邀约记录，同时返回各状态数量。过期（expired）与角色冲突失败（failed）分开统计，不合并（R-25）。时间区间为半开 [start, end)，日期格式 2006-01-02。
+// @Summary   [本期新增] 邀约列表（后台）
+// @Description 按状态、邀约人、房源和时间区间翻邀约记录，同时返回各状态数量。过期（expired）与角色冲突失败（failed）分开统计，不合并（R-25）。时间区间为半开 [start, end)，日期格式 2006-01-02。
 // @Produce   application/json
 // @Param     status         query  string  false  "状态"
 // @Param     inviterUserId  query  int     false  "邀约人 ID"

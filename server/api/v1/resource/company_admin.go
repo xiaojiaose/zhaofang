@@ -3,7 +3,9 @@ package resource
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	membershipService "github.com/flipped-aurora/gin-vue-admin/server/service/membership"
+	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -14,8 +16,8 @@ type CompanyAdminApi struct{}
 
 // CompanyList
 // @Tags      CompanyAdmin
-// @Summary   [新增] 公司列表（后台）
-// @Description [新增接口] 按公司名和状态翻公司列表，带各公司成员数。status 为空时返回全部状态（含停用）——后台必须能找到停用的公司，不然停用之后就没法重新启用。这一点和经纪人侧的可选公司列表不同，那里只返回启用中的（R-27）。
+// @Summary   [本期新增] 公司列表（后台）
+// @Description 按公司名和状态翻公司列表，带各公司成员数。status 为空时返回全部状态（含停用）——后台必须能找到停用的公司，不然停用之后就没法重新启用。这一点和经纪人侧的可选公司列表不同，那里只返回启用中的（R-27）。
 // @Produce   application/json
 // @Param     keyword   query  string  false  "公司名模糊匹配"
 // @Param     status    query  string  false  "状态，空=全部"
@@ -44,4 +46,147 @@ func (a *CompanyAdminApi) CompanyList(c *gin.Context) {
 		"page":     q.Page,
 		"pageSize": q.PageSize,
 	}, c)
+}
+
+type companyAdminCreateRequest struct {
+	Name        string `json:"name" binding:"required"`
+	OwnerUserID uint   `json:"ownerUserId"`
+	OwnerPhone  string `json:"ownerPhone"`
+}
+
+// CompanyCreate
+// @Tags CompanyAdmin
+// @Summary [本期新增] 后台新增公司
+// @Description 指定已存在的管理员用户 ID 或手机号；管理员自动成为公司成员。
+// @Accept json
+// @Produce json
+// @Param data body companyAdminCreateRequest true "公司名称和管理员"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/create [post]
+func (a *CompanyAdminApi) CompanyCreate(c *gin.Context) {
+	var req companyAdminCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("请填写公司名称和管理员", c)
+		return
+	}
+	ownerID, err := CompanyService.ResolveCompanyUser(req.OwnerUserID, req.OwnerPhone)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	company := membershipModel.Company{Name: req.Name, OwnerUserID: ownerID, Status: membershipModel.CompanyActive}
+	if err := CompanyService.SaveCompany(&company); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(gin.H{"companyId": company.ID}, "创建成功", c)
+}
+
+type companyAdminStatusRequest struct {
+	CompanyID uint   `json:"companyId" binding:"required"`
+	Status    string `json:"status" binding:"required"`
+}
+
+// CompanyStatus
+// @Tags CompanyAdmin
+// @Summary [本期新增] 后台启用或停用公司
+// @Description 状态为 active 或 disabled；停用不影响已有成员。
+// @Accept json
+// @Produce json
+// @Param data body companyAdminStatusRequest true "公司和状态"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/status [post]
+func (a *CompanyAdminApi) CompanyStatus(c *gin.Context) {
+	var req companyAdminStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	if err := CompanyService.SetCompanyStatus(req.CompanyID, req.Status); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.Ok(c)
+}
+
+// CompanyMembers
+// @Tags CompanyAdmin
+// @Summary [本期新增] 后台查看公司成员
+// @Produce json
+// @Param companyId query int true "公司 ID"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/members [get]
+func (a *CompanyAdminApi) CompanyMembers(c *gin.Context) {
+	companyID := uintQuery(c, "companyId")
+	if companyID == 0 {
+		response.FailWithMessage("请指定公司", c)
+		return
+	}
+	list, err := CompanyService.AdminMembers(companyID)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithData(list, c)
+}
+
+type companyAdminMemberRequest struct {
+	CompanyID uint   `json:"companyId" binding:"required"`
+	UserID    uint   `json:"userId"`
+	Phone     string `json:"phone"`
+}
+
+// CompanyInviteMember
+// @Tags CompanyAdmin
+// @Summary [本期新增] 后台发起公司成员邀请
+// @Description 创建待审批邀请，公司管理员审批通过后加入公司。
+// @Accept json
+// @Produce json
+// @Param data body companyAdminMemberRequest true "公司和用户"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/member/invite [post]
+func (a *CompanyAdminApi) CompanyInviteMember(c *gin.Context) {
+	var req companyAdminMemberRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	userID, err := CompanyService.ResolveCompanyUser(req.UserID, req.Phone)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	invitation, err := CompanyService.CreateCompanyInvitation(req.CompanyID, userID, utils.GetUserID(c))
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(gin.H{"invitationId": invitation.ID, "status": invitation.Status}, "邀请已提交，等待公司管理员审批", c)
+}
+
+// CompanyRemoveMember
+// @Tags CompanyAdmin
+// @Summary [本期新增] 后台移除公司成员
+// @Description 指定公司和用户，不能移除公司管理员。
+// @Accept json
+// @Produce json
+// @Param data body companyAdminMemberRequest true "公司和用户"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/member/remove [post]
+func (a *CompanyAdminApi) CompanyRemoveMember(c *gin.Context) {
+	var req companyAdminMemberRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	userID, err := CompanyService.ResolveCompanyUser(req.UserID, req.Phone)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if err := CompanyService.AdminRemoveMember(req.CompanyID, userID); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.Ok(c)
 }

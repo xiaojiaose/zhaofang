@@ -37,8 +37,8 @@ type popupSaveRequest struct {
 
 // PopupSave
 // @Tags      PopupAdmin
-// @Summary   [新增] 保存弹窗版本
-// @Description [新增接口] 每次保存生成新版本，展示次数按版本重新计数（R-23）。启用新版本会自动停用旧版本。
+// @Summary   [本期新增] 保存弹窗版本
+// @Description 每次保存生成新版本，展示次数按版本重新计数（R-23）。启用新版本会自动停用旧版本。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "弹窗配置"
@@ -85,8 +85,8 @@ func (a *PopupAdminApi) PopupSave(c *gin.Context) {
 
 // PopupList
 // @Tags      PopupAdmin
-// @Summary   [新增] 弹窗版本列表
-// @Description [新增接口] 按版本倒序返回历史配置。
+// @Summary   [本期新增] 弹窗版本列表
+// @Description 按版本倒序返回历史配置。
 // @Produce   application/json
 // @Param     page      query  int  false  "页码"
 // @Param     pageSize  query  int  false  "每页条数"
@@ -119,8 +119,8 @@ type popupToggleRequest struct {
 
 // PopupToggle
 // @Tags      PopupAdmin
-// @Summary   [新增] 启用或停用弹窗版本
-// @Description [新增接口] 启用某版本会自动停用其他版本——同一时间只有一个弹窗在投。
+// @Summary   [本期新增] 启用或停用弹窗版本
+// @Description 启用某版本会自动停用其他版本——同一时间只有一个弹窗在投。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      object  true  "id, enabled"

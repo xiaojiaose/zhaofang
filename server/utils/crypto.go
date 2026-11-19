@@ -30,6 +30,9 @@ func DecryptWXData(sessionKey, encryptedData, iv string, v interface{}) error {
 	if err != nil {
 		return err
 	}
+	if len(ivBytes) != block.BlockSize() || len(cipherText) == 0 || len(cipherText)%block.BlockSize() != 0 {
+		return errors.New("invalid encrypted data or IV length")
+	}
 	mode := cipher.NewCBCDecrypter(block, ivBytes)
 	mode.CryptBlocks(cipherText, cipherText)
 
@@ -115,8 +118,13 @@ func PKCS7UnPadding(data []byte) ([]byte, error) {
 		return nil, errors.New("invalid data length")
 	}
 	unPadding := int(data[length-1])
-	if unPadding > length {
+	if unPadding == 0 || unPadding > aes.BlockSize || unPadding > length {
 		return nil, errors.New("invalid padding size")
+	}
+	for _, b := range data[length-unPadding:] {
+		if int(b) != unPadding {
+			return nil, errors.New("invalid padding")
+		}
 	}
 	return data[:(length - unPadding)], nil
 }

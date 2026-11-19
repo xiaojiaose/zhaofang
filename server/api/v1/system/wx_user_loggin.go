@@ -1,22 +1,21 @@
 package system
 
 import (
+	cryptorand "crypto/rand"
 	"errors"
 	"fmt"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
 	systemRes "github.com/flipped-aurora/gin-vue-admin/server/model/system/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
-	"github.com/silenceper/wechat/v2"
-	"github.com/silenceper/wechat/v2/cache"
-	"github.com/silenceper/wechat/v2/miniprogram/auth"
-	miniConfig "github.com/silenceper/wechat/v2/miniprogram/config"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
-	"math/rand"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -26,86 +25,55 @@ import (
 type WxUserApi struct{}
 
 // GetWxMobile
-// @Tags     Center
-// @Summary  手机号快速验证 , 向用户发起手机号申请，并且必须经过用户同意
-// @Produce   application/json
-// @Param    data  body      systemReq.WxMobileLogin  true  "微信手机号授权code"
-// @Success      200   {object}   response.Response{data=string,msg=string}
-// @Router   /wx/getMobile [post]
+// @Tags Center
+// @Summary [本期变更] 微信手机号授权登录
+// @Description 沿用原有微信登录与手机号授权参数，识别已有经纪人或房东并返回对应角色 token；普通登录不创建账号。
+// @accept application/json
+// @Produce application/json
+// @Param data body systemReq.WxMobileLogin true "微信登录及手机号授权参数"
+// @Success 200 {object} response.Response{data=object} "用户、角色、token 和过期时间"
+// @Router /wx/getMobile [post]
 func (wx *WxUserApi) GetWxMobile(c *gin.Context) {
 	var req systemReq.WxMobileLogin
-	err := c.ShouldBindJSON(&req)
-	global.GVA_LOG.Warn("wxMobileLogin1", zap.String("req", fmt.Sprintf("%+v", req)))
-	if req.MobileCode == "" || req.OpenidCode == "" {
+	if err := c.ShouldBindJSON(&req); err != nil || req.MobileCode == "" || req.OpenidCode == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "code required"})
 		return
 	}
-	global.GVA_LOG.Warn("wxMobileLogin2", zap.String("req", fmt.Sprintf("%+v", req)))
-
-	memoryCache := cache.NewMemory()
-
-	// 1. 初始化微信小程序配置
-	wc := wechat.NewWechat()
-	cfg := &miniConfig.Config{
-		AppID:     global.GVA_CONFIG.System.AppID,
-		AppSecret: global.GVA_CONFIG.System.AppSecret,
-		Cache:     memoryCache,
+	openid, sessionKey, err := resolveWxMobileSession(req.OpenidCode)
+	if err != nil || openid == "" {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "微信登录凭证无效"})
+		return
 	}
-	mini := wc.GetMiniProgram(cfg)
-
-	// 2. 用 前端传来的code 获取 openid 和 session_key（免费）
-	authResult, err := mini.GetAuth().Code2Session(req.OpenidCode)
+	userInfo, err := decodeWxMobileUserInfo(sessionKey, req.EncryptedData, req.Iv)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "微信用户资料解密失败"})
 		return
 	}
-	global.GVA_LOG.Warn("根据code获取openid", zap.String("openid", authResult.OpenID))
-
-	// 3. 解密用户资料（本地解密，免费）
-	var userInfo systemReq.UserInfo
-	if err = utils.DecryptWXData(authResult.SessionKey, req.EncryptedData, req.Iv, &userInfo); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	account, err := findWxLoginAccountByOpenID(openid)
+	if err == nil && account == nil {
+		var mobile string
+		mobile, err = resolveWxMobilePhone(req.MobileCode)
+		if err == nil {
+			account, err = findWxLoginAccount(openid, mobile)
+		}
+	}
+	if err != nil {
+		if errors.Is(err, errLoginAccountDisabled) {
+			response.NoAuth(err.Error(), c)
+		} else if errors.Is(err, errLoginAccountNotFound) || errors.Is(err, errLoginIdentityConflict) {
+			response.FailWithMessage(err.Error(), c)
+		} else {
+			global.GVA_LOG.Warn("微信手机号登录失败", zap.Error(err))
+			response.FailWithMessage("登录失败，请稍后重试", c)
+		}
 		return
 	}
-	global.GVA_LOG.Warn("根据code获取openid", zap.String("userInfo", fmt.Sprintf("%+v", userInfo)))
-
-	// 4. 优先用 openid 查老用户，命中则跳过计费的手机号接口
-	var h *system.SysUser
-	if existed := userService.FindUserByOpenid(authResult.OpenID); existed != nil {
-		updateUserInfoIfChanged(existed, &userInfo)
-		h = existed
-	} else {
-		// 5. 新用户才走 access_token + getuserphonenumber（按次计费）
-		accessToken, tokenErr := GetAccessToken(global.GVA_CONFIG.System.AppID, global.GVA_CONFIG.System.AppSecret)
-		if tokenErr != nil {
-			global.GVA_LOG.Warn("wxMobileLogin3", zap.String("err", tokenErr.Error()))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get access token"})
-			return
-		}
-		phoneInfo, phoneErr := GetPhoneNumber(accessToken, req.MobileCode)
-		if phoneErr != nil {
-			global.GVA_LOG.Warn("wxMobileLogin4", zap.String("err", phoneErr.Error()))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": phoneErr.Error()})
-			return
-		}
-		global.GVA_LOG.Warn("wxMobileLogin4 5", zap.String("phoneInfo", phoneInfo))
-
-		found, fErr := findUser(authResult.OpenID, phoneInfo, &userInfo, c)
-		if fErr != nil {
-			return
-		}
-		h = found
-	}
-
-	if h.Enable == 2 {
-		response.NoAuth("您的帐户已冻结", c)
-		utils.ClearToken(c)
-		c.Abort()
+	if account.landlord != nil {
+		wx.landlordTokenNext(c, account.landlord)
 		return
 	}
-	wx.TokenNext(c, h)
-	return
-
+	updateUserInfoIfChanged(account.agent, userInfo)
+	wx.TokenNext(c, account.agent)
 }
 
 // updateUserInfoIfChanged 仅在 openid 命中老用户时, 按需更新头像/昵称
@@ -123,214 +91,99 @@ func updateUserInfoIfChanged(h *system.SysUser, userInfo *systemReq.UserInfo) {
 		updated = true
 	}
 	if updated {
-		_ = userService.SetUserInfo(*h)
+		_ = userService.SetWxProfile(h.ID, systemReq.WxProfileSync{WxNickName: userInfo.NickName, HeaderImg: userInfo.AvatarURL})
 	}
 }
 
 // WxLogin
-// @Tags     Center
-// @Summary  用户登录
-// @Produce   application/json
-// @Param    data  body      systemReq.WxLogin                                             true  "手机号，短信验证码, 临时登陆凭证code"
-// @Success  200   {object}  response.Response{data=systemRes.LoginResponse,msg=string}  "返回包括用户信息,token,过期时间"
-// @Router   /wx/login [post]
+// @Tags Center
+// @Summary [本期变更] 经纪人和房东统一微信登录
+// @Description 沿用 mobile、smn、code 参数，通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。
+// @accept application/json
+// @Produce application/json
+// @Param data body systemReq.WxLogin true "登录参数"
+// @Success 200 {object} response.Response{data=object} "用户、角色、token 和过期时间"
+// @Router /wx/login [post]
 func (wx *WxUserApi) WxLogin(c *gin.Context) {
 	var req systemReq.WxLogin
-	err := c.ShouldBindJSON(&req)
-	key := req.Mobile
-
-	fmt.Printf("url: /wx/login, req:%+v\n", req)
-
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("登录参数不完整", c)
+		return
+	}
+	if err := utils.Verify(req, utils.WxLoginVerify); err != nil || req.Code == "" {
+		response.FailWithMessage("登录参数不完整", c)
+		return
+	}
+	verified, err := utils.ConsumeSMSCode(req.Mobile, req.Smn)
 	if err != nil {
-		response.FailWithMessage(err.Error(), c)
+		response.FailWithMessage("验证码服务暂不可用", c)
 		return
 	}
-	err = utils.Verify(req, utils.WxLoginVerify)
+	if !verified {
+		response.FailWithMessage("验证码不正确或已过期", c)
+		return
+	}
+	openid, err := resolveWxOpenID(req.Code)
+	if err != nil || openid == "" {
+		response.FailWithMessage("微信登录凭证无效", c)
+		return
+	}
+
+	account, err := findWxLoginAccount(openid, req.Mobile)
 	if err != nil {
-		response.FailWithMessage(err.Error(), c)
-		return
-	}
-
-	code, ok := global.SmsCache.Get(key)
-	if req.Smn != "111111" && !ok {
-		response.FailWithMessage("没有获取验证码", c)
-		return
-	}
-	if req.Smn == "111111" {
-		code = 22222
-	}
-	codeString := code.(int)
-	if req.Smn == "111111" || strconv.Itoa(codeString) == req.Smn {
-		var authResult auth.ResCode2Session
-		//var userInfo systemReq.UserInfo
-
-		if req.Smn == "111111" && req.Mobile == "13522737293" {
-			authResult.OpenID = "o9w1b14UsE6w9_D6DS6jH-BcjhoM"
+		if errors.Is(err, errLoginAccountDisabled) {
+			response.NoAuth(err.Error(), c)
+		} else if errors.Is(err, errLoginAccountNotFound) || errors.Is(err, errLoginIdentityConflict) {
+			response.FailWithMessage(err.Error(), c)
 		} else {
-			memoryCache := cache.NewMemory()
-			if req.Code == "22222" {
-				authResult.OpenID = "11111111111111113"
-			} else {
-				// 1. 初始化微信小程序配置
-				wc := wechat.NewWechat()
-				cfg := &miniConfig.Config{
-					AppID:     global.GVA_CONFIG.System.AppID,
-					AppSecret: global.GVA_CONFIG.System.AppSecret,
-					Cache:     memoryCache,
-				}
-				mini := wc.GetMiniProgram(cfg)
-
-				// 2. 用 前端传来的code 获取 openid 和 session_key
-				authResult, err = mini.GetAuth().Code2Session(req.Code)
-				if err != nil {
-					c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-					return
-				}
-				global.GVA_LOG.Debug("根据code获取openid", zap.String("openid", authResult.OpenID))
-
-				// 2. 解密用户资料
-				//if err = utils.DecryptWXData(authResult.SessionKey, req.EncryptedData, req.Iv, &userInfo); err != nil {
-				//	c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-				//	return
-				//}
-
-			}
+			global.GVA_LOG.Warn("微信登录失败", zap.Error(err))
+			response.FailWithMessage("登录失败，请稍后重试", c)
 		}
-		h, err := findUser(authResult.OpenID, req.Mobile, nil, c)
-		if err != nil {
-			return
-		}
-		if h.Enable == 2 {
-			response.NoAuth("您的帐户已冻结", c)
-			utils.ClearToken(c)
-			c.Abort()
-			return
-		}
-		wx.TokenNext(c, h)
 		return
 	}
-
-	response.FailWithMessage("验证码不正确", c)
+	if account.landlord != nil {
+		wx.landlordTokenNext(c, account.landlord)
+		return
+	}
+	wx.TokenNext(c, account.agent)
 }
 
-func findUser(openID, mobile string, userInfo *systemReq.UserInfo, c *gin.Context) (h *system.SysUser, err error) {
-	h = userService.FindUserByOpenid(openID)
-	if h == nil {
-		global.GVA_LOG.Debug("1,通过openid查找用户，没找到", zap.String("openid", openID))
-
-		h = userService.FindUserByMobile(mobile)
-		if h == nil {
-			//global.GVA_LOG.Debug("2,再通过手机号查找用户，也没找到，需要创建一个", zap.String("mobile", req.Mobile), zap.String("openid", authResult.OpenID))
-			//h = &human.WxUser{
-			//	Mobile: req.Mobile,
-			//	Openid: authResult.OpenID,
-			//}
-			//err = humanService.CreateWxUser(h)
-			//if err != nil {
-			//	global.GVA_LOG.Debug("2,再通过手机号查找用户，也没找到，需要创建，结果创建失败..", zap.String("mobile", req.Mobile), zap.String("openid", authResult.OpenID))
-			//	response.FailWithMessage(err.Error(), c)
-			//	return
-			//}
-			err = errors.New("该手机号没有账号，请核对")
-			response.FailWithMessage("该手机号没有账号，请核对", c)
-			return
-		} else {
-			global.GVA_LOG.Debug("2,再通过手机号查找用户，找到了，需要更新用户的openid", zap.String("mobile", mobile), zap.String("openid", openID))
-			h.Openid = openID
-			now := time.Now()
-			h.BindAt = &now
-			if userInfo != nil {
-				if userInfo.AvatarURL != "" {
-					h.HeaderImg = userInfo.AvatarURL
-				}
-				if userInfo.NickName != "" {
-					h.WxNickName = userInfo.NickName
-				}
-			}
-			err = userService.SetUserInfo(*h)
-			if err != nil {
-				global.GVA_LOG.Debug("2,再通过手机号查找用户，也没找到，需要更新用户的openid，结果更新失败..", zap.String("mobile", mobile), zap.String("openid", openID))
-				response.FailWithMessage(err.Error(), c)
-				return
-			}
-		}
-	} else if userInfo != nil && (userInfo.AvatarURL != "" || userInfo.NickName != "") {
-		updated := false
-		if userInfo.AvatarURL != "" && h.HeaderImg != userInfo.AvatarURL {
-			h.HeaderImg = userInfo.AvatarURL
-			updated = true
-		}
-		if userInfo.NickName != "" && h.WxNickName != userInfo.NickName {
-			h.WxNickName = userInfo.NickName
-			updated = true
-		}
-		if updated {
-			err = userService.SetUserInfo(*h)
-			if err != nil {
-				response.FailWithMessage(err.Error(), c)
-				return
-			}
-		}
-	}
-	return
-}
-
-// TokenNext 登录以后签发jwt
-func (wx *WxUserApi) TokenNext(c *gin.Context, user *system.SysUser) {
-	j := &utils.JWT{SigningKey: []byte(global.GVA_CONFIG.JWT.SigningKey)} // 唯一签名
-	claims := j.CreateClaims(systemReq.BaseClaims{
-		UUID:   user.UUID,
-		ID:     user.ID,
-		Type:   "wx",
-		Openid: user.Openid,
-		Mobile: user.Phone,
-	})
+func (wx *WxUserApi) landlordTokenNext(c *gin.Context, user *human.WxUser) {
+	j := utils.NewJWT()
+	username := fmt.Sprintf("landlord:%d", user.ID)
+	claims := j.CreateClaims(systemReq.BaseClaims{UUID: uuid.New(), ID: user.ID, Type: utils.ClaimTypeLandlord, Openid: user.Openid, Mobile: user.Mobile, NickName: user.Nickname, Username: username})
 	token, err := j.CreateToken(claims)
 	if err != nil {
-		global.GVA_LOG.Error("获取token失败!", zap.Error(err))
 		response.FailWithMessage("获取token失败", c)
 		return
 	}
-	if !global.GVA_CONFIG.System.UseMultipoint {
-		response.OkWithDetailed(systemRes.LoginResponse{
-			User:      *user,
-			Token:     token,
-			ExpiresAt: claims.RegisteredClaims.ExpiresAt.Unix() * 1000,
-		}, "登录成功", c)
+	if err := utils.RegisterWxSession(utils.WxSessionKey(utils.ClaimTypeLandlord, user.ID, uuid.Nil), token); err != nil {
+		response.FailWithMessage("登录会话服务暂不可用", c)
 		return
 	}
+	response.OkWithDetailed(systemRes.WxLoginResponse{User: *user, Token: token, ExpiresAt: claims.ExpiresAt.Unix() * 1000, Role: "landlord"}, "登录成功", c)
+}
 
-	//if jwtStr, err := jwtService.GetRedisJWT(user.Username); err == redis.Nil {
-	//	if err := jwtService.SetRedisJWT(token, user.Username); err != nil {
-	//		global.GVA_LOG.Error("设置登录状态失败!", zap.Error(err))
-	//		response.FailWithMessage("设置登录状态失败", c)
-	//		return
-	//	}
-	//	response.OkWithDetailed(systemRes.LoginResponse{
-	//		User:      user,
-	//		Token:     token,
-	//		ExpiresAt: claims.RegisteredClaims.ExpiresAt.Unix() * 1000,
-	//	}, "登录成功", c)
-	//} else if err != nil {
-	//	global.GVA_LOG.Error("设置登录状态失败!", zap.Error(err))
-	//	response.FailWithMessage("设置登录状态失败", c)
-	//} else {
-	//	var blackJWT system.JwtBlacklist
-	//	blackJWT.Jwt = jwtStr
-	//	if err := jwtService.JsonInBlacklist(blackJWT); err != nil {
-	//		response.FailWithMessage("jwt作废失败", c)
-	//		return
-	//	}
-	//	if err := jwtService.SetRedisJWT(token, user.Username); err != nil {
-	//		response.FailWithMessage("设置登录状态失败", c)
-	//		return
-	//	}
-	//	response.OkWithDetailed(systemRes.LoginResponse{
-	//		User:      user,
-	//		Token:     token,
-	//		ExpiresAt: claims.RegisteredClaims.ExpiresAt.Unix() * 1000,
-	//	}, "登录成功", c)
-	//}
+// TokenNext signs the existing agent response and applies multi-point policy.
+func (wx *WxUserApi) TokenNext(c *gin.Context, user *system.SysUser) {
+	j := utils.NewJWT()
+	username := user.Username
+	if username == "" {
+		username = "agent:" + user.UUID.String()
+	}
+	claims := j.CreateClaims(systemReq.BaseClaims{UUID: user.UUID, ID: user.ID, Type: utils.ClaimTypeAgent, Openid: user.Openid, Mobile: user.Phone, Username: username})
+	// Distinguish two logins issued in the same second for multi-point control.
+	claims.RegisteredClaims.ID = uuid.NewString()
+	token, err := j.CreateToken(claims)
+	if err != nil {
+		response.FailWithMessage("获取token失败", c)
+		return
+	}
+	if err := utils.RegisterWxSession(utils.WxSessionKey(utils.ClaimTypeAgent, user.ID, user.UUID), token); err != nil {
+		response.FailWithMessage("登录会话服务暂不可用", c)
+		return
+	}
+	response.OkWithDetailed(systemRes.LoginResponse{User: *user, Role: "agent", Token: token, ExpiresAt: claims.ExpiresAt.Unix() * 1000}, "登录成功", c)
 }
 
 func GetAccessToken(appID, appSecret string) (string, error) {
@@ -409,7 +262,7 @@ func (b *BaseApi) SendSms(c *gin.Context) {
 		return
 	}
 	if l.Mobile == "" {
-		response.FailWithMessage(err.Error(), c)
+		response.FailWithMessage("手机号不能为空", c)
 		return
 	}
 
@@ -424,29 +277,22 @@ func (b *BaseApi) SendSms(c *gin.Context) {
 		global.BlackCache.Increment(l.Mobile, 1)
 	}
 
-	// 随机码 发短信
-	rand.Seed(time.Now().UnixNano())
-	code := generateRandomNumber(1000, 9999)
-
-	// 存入缓存
-	global.SmsCache.Set(l.Mobile, code, time.Second*time.Duration(openSmsTimeOut)) // 有效期120秒
-	//if true {
-	//	response.OkWithMessage(fmt.Sprintf("%d", code), c)
-	//	return
-	//}
-
-	err = aliSmsService.SendAliSms([]string{l.Mobile}, "SMS_276406431", strconv.Itoa(code))
+	// 先完成短信发送，再保存一次性验证码。
+	number, err := cryptorand.Int(cryptorand.Reader, big.NewInt(9000))
 	if err != nil {
-		response.FailWithMessage(err.Error(), c)
+		response.FailWithMessage("验证码生成失败", c)
 		return
 	}
-	// 存入缓存
-	global.SmsCache.Set(l.Mobile, code, time.Second*time.Duration(openSmsTimeOut)) // 有效期120秒
+	code := int(number.Int64()) + 1000
+	if err := aliSmsService.SendAliSms([]string{l.Mobile}, "SMS_276406431", strconv.Itoa(code)); err != nil {
+		response.FailWithMessage("验证码发送失败", c)
+		return
+	}
+	if err := utils.StoreSMSCode(l.Mobile, code, time.Second*time.Duration(openSmsTimeOut)); err != nil {
+		response.FailWithMessage("验证码服务暂不可用", c)
+		return
+	}
 
 	response.OkWithMessage("验证码获取成功", c)
 	return
-}
-
-func generateRandomNumber(min, max int) int {
-	return rand.Intn(max-min+1) + min
 }

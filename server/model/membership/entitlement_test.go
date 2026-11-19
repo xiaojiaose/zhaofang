@@ -10,51 +10,44 @@ import (
 func TestEntitlementLotRemaining(t *testing.T) {
 	cases := []struct {
 		name string
-		lot  EntitlementLot
+		lot  UserMembershipInfo
 		want int
 	}{
 		{
 			name: "全新批次",
-			lot:  EntitlementLot{TotalAmount: 10},
+			lot:  UserMembershipInfo{TotalAmount: 10},
 			want: 10,
 		},
 		{
 			// 消耗型（直租查看）：用掉就没了。
 			name: "消耗型已用3次",
-			lot:  EntitlementLot{TotalAmount: 10, UsedAmount: 3},
+			lot:  UserMembershipInfo{TotalAmount: 10, UsedAmount: 3},
 			want: 7,
 		},
 		{
 			// 槽位型（录入/推广）：占用中，释放后会还回来。
 			name: "槽位型占用4个",
-			lot:  EntitlementLot{TotalAmount: 10, AllocatedAmount: 4},
+			lot:  UserMembershipInfo{TotalAmount: 10, AllocatedAmount: 4},
 			want: 6,
 		},
 		{
 			// 两个减项同时有值。理论上不会出现（一种权益只用一个），
 			// 但公式必须都减掉——漏掉一项会让额度凭空多出来。
 			name: "两种都有",
-			lot:  EntitlementLot{TotalAmount: 10, UsedAmount: 3, AllocatedAmount: 4},
+			lot:  UserMembershipInfo{TotalAmount: 10, UsedAmount: 3, AllocatedAmount: 4},
 			want: 3,
 		},
 		{
 			name: "刚好用完",
-			lot:  EntitlementLot{TotalAmount: 5, UsedAmount: 5},
+			lot:  UserMembershipInfo{TotalAmount: 5, UsedAmount: 5},
 			want: 0,
 		},
 		{
 			// 负数必须夹到 0。返回负数会让上层求和时悄悄出错：
 			// 一个 -2 的批次会把另一个批次的 5 抹掉 2。
 			name: "数据异常为负",
-			lot:  EntitlementLot{TotalAmount: 5, UsedAmount: 8},
+			lot:  UserMembershipInfo{TotalAmount: 5, UsedAmount: 8},
 			want: 0,
-		},
-		{
-			// ReservedAmount 本期不参与计算（产品确认不做预占）。
-			// 如果哪天把它加进公式，这个用例会失败，提醒改的人确认口径。
-			name: "预占字段不参与计算",
-			lot:  EntitlementLot{TotalAmount: 10, ReservedAmount: 5},
-			want: 10,
 		},
 	}
 	for _, c := range cases {
@@ -74,55 +67,55 @@ func TestEntitlementLotIsUsable(t *testing.T) {
 
 	cases := []struct {
 		name string
-		lot  EntitlementLot
+		lot  UserMembershipInfo
 		want bool
 	}{
 		{
 			name: "生效中有额度",
-			lot:  EntitlementLot{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &future},
+			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &future},
 			want: true,
 		},
 		{
 			name: "永不过期",
-			lot:  EntitlementLot{Status: LotStatusActive, TotalAmount: 5, StartsAt: past},
+			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past},
 			want: true,
 		},
 		{
 			name: "已到期",
-			lot:  EntitlementLot{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &past},
+			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &past},
 			want: false,
 		},
 		{
 			// 到期时间正好等于当前时刻：算到期。
 			// 左闭右开，和项目里其他时间窗口口径一致。
 			name: "到期时间等于当前",
-			lot:  EntitlementLot{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &now},
+			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: past, ExpiresAt: &now},
 			want: false,
 		},
 		{
 			name: "尚未生效",
-			lot:  EntitlementLot{Status: LotStatusActive, TotalAmount: 5, StartsAt: future},
+			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, StartsAt: future},
 			want: false,
 		},
 		{
 			name: "额度已用尽",
-			lot:  EntitlementLot{Status: LotStatusActive, TotalAmount: 5, UsedAmount: 5, StartsAt: past},
+			lot:  UserMembershipInfo{Status: LotStatusActive, TotalAmount: 5, UsedAmount: 5, StartsAt: past},
 			want: false,
 		},
 		{
 			name: "已过期状态",
-			lot:  EntitlementLot{Status: LotStatusExpired, TotalAmount: 5, StartsAt: past},
+			lot:  UserMembershipInfo{Status: LotStatusExpired, TotalAmount: 5, StartsAt: past},
 			want: false,
 		},
 		{
 			name: "已作废",
-			lot:  EntitlementLot{Status: LotStatusCancelled, TotalAmount: 5, StartsAt: past},
+			lot:  UserMembershipInfo{Status: LotStatusCancelled, TotalAmount: 5, StartsAt: past},
 			want: false,
 		},
 		{
 			// 退款处理中不能消费：还允许消费的话退款金额算不清。
 			name: "退款处理中",
-			lot:  EntitlementLot{Status: LotStatusRefunding, TotalAmount: 5, StartsAt: past},
+			lot:  UserMembershipInfo{Status: LotStatusRefunding, TotalAmount: 5, StartsAt: past},
 			want: false,
 		},
 	}
@@ -179,26 +172,6 @@ func TestIsValidEntitlementType(t *testing.T) {
 		if IsValidEntitlementType(et) {
 			t.Errorf("IsValidEntitlementType(%q) = true, 期望 false", et)
 		}
-	}
-}
-
-// 到期动作不能用同一种：publish_slot 到期要下架房源，
-// landlord_contact 到期只是不能再看。用错会把本来不该下架的房源下掉。
-func TestDefaultExpireAction(t *testing.T) {
-	cases := map[string]string{
-		EntitlementPublishSlot:         ExpireActionOffShelf,
-		EntitlementPromotionSlot:       ExpireActionReleasePromotion,
-		EntitlementLandlordContact:     ExpireActionDisableConsume,
-		EntitlementInviteQualification: ExpireActionDisableConsume,
-	}
-	for et, want := range cases {
-		if got := DefaultExpireAction(et); got != want {
-			t.Errorf("DefaultExpireAction(%q) = %q, 期望 %q", et, got, want)
-		}
-	}
-	// 直租查看包到期不下架房源——它不拥有房源槽位。
-	if DefaultExpireAction(EntitlementLandlordContact) == ExpireActionOffShelf {
-		t.Error("直租查看包到期不应该下架房源")
 	}
 }
 
