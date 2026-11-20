@@ -487,7 +487,7 @@ featureEnabled(feature)             全局功能开关
 - 真房源承诺已勾选。
 - 房源字段校验通过。
 
-提交只创建邀约，不创建可公开上架的房源，或创建为 pending_owner_auth 的私有草稿。
+提交只创建邀约，房源信息保存在邀约中；房东授权提交时才创建房源并进入待审核。
 
 #### 08b 分享给业主弹层
 
@@ -865,7 +865,7 @@ membership_usage_logs
 | R-07 | 后台审核详情 | 新增 ReviewDetailService，一次批量查询房源、图片、邀约、授权、房东、经纪人、公司和承诺快照 | 使用预加载/批量查询避免 N+1；审核详情查看写审计但不计公开浏览 | 一次接口包含全部审核材料和提交快照；手机号和证件脱敏 |
 | R-08 | 后台驳回 | 固定 reason_code 字典和 reason_text；新增 RejectResource 方法 | 校验待审核状态、原因码和 other 的说明；写审核历史后更新状态；历史保存文本快照 | 缺原因或非法原因拒绝；经纪人可看到驳回原因 |
 | R-09 | 经纪人、房东、后台下架 | 增加 rental_period、off_shelf_reason；统一 OffShelfResourceService | rented 原因必须带签约周期；写操作人、来源、时间和手机号快照；保留 3 年 | 缺周期不能下架；周期不对外返回；后台可统计 |
-| R-10 | 经纪人创建邀约、房东授权页 | 增加 invite token hash、授权人和授权快照；新增 InviteAuthorizationService | 经纪人只建邀约和私有草稿；授权接口校验 token、状态、有效期和微信手机号；客服代办单独记录来源 | 经纪人不能替授权；旧 token 不能复用；授权前不可见 |
+| R-10 | 经纪人创建邀约、房东授权页 | 邀约保存房源信息、token hash、授权人和授权快照 | 经纪人只建邀约；授权接口校验 token、状态、有效期和微信手机号，提交时创建房源；客服代办单独记录来源 | 经纪人不能替授权；旧 token 不能复用；授权前不创建房源 |
 | R-11 | 授权完成、点击拨打、房源下架 | 增加 public_phone 密文、virtual_number_bindings、call_records；抽象 VirtualCallProvider | 授权后分配虚拟号；发放短期 call_token；下架/到期解绑；保存供应商请求号和重试 | 不返回真实号码；下架后 token 失效；呼叫失败可查 |
 | R-12 | 邀约创建、授权、每分钟过期任务 | 增加 expires_at 和 invite status；新增 InviteExpiryTask | 创建时加 48 小时；授权前条件判断；任务只更新 pending_owner_auth 且过期记录；关闭分享 token | 边界时间正确；任务幂等；重新发起产生新邀约 |
 | R-13 | 房东授权和房东编辑 | 增加 commission_enabled、commission_amount、commission_snapshot | 金额校验非负；授权时保存经纪人和佣金快照；修改生成新版本；平台不自动结算 | 无佣金不展示金额；佣金归邀约经纪人；历史快照不被覆盖 |
@@ -877,7 +877,7 @@ membership_usage_logs
 | R-19 | 后台线下收款登记 | 新增 offline_payments；金额用 decimal 或分 | 不接线上支付回调；作废采用状态和原因；统计只读有效记录 | 金额精度正确；作废不计入；重复登记有幂等键 |
 | R-20 | 收款开通和续费 | 套餐保存 duration_days；会员保存 starts_at、expires_at | 统一 Asia/Shanghai；明确顺延或从当天生效；判断 now >= expires_at | 跨月跨年正确；任务和接口到期判断一致 |
 | R-21 | 收款完成后开通权益 | 新增 MembershipService 和 membership_usage_logs | 一个事务写收款、会员、权益和授予流水；幂等键防重复；失败全部回滚 | 收款成功立即可用；重复不重复加额度；失败无半开通 |
-| R-21A | 后台登记会员包或独立权益包 | 使用商品配置、membership_user_plans、membership_user_benefits、membership_user_benefit_records；按购买时保存商品快照 | 收款、发放、流水和汇总在一个事务；幂等键防重复；配置修改不影响历史实例 | 初级/高级会员、录房包、直租查看包额度分别准确到账；重复登记不重复发放 |
+| R-21A | 后台登记会员包或独立权益包 | 使用商品配置、membership_user_level_packages、membership_user_benefits、membership_user_benefit_records；按购买时保存商品快照 | 收款、发放、流水和汇总在一个事务；幂等键防重复；配置修改不影响历史实例 | 初级/高级会员、录房包、直租查看包额度分别准确到账；重复登记不重复发放 |
 | R-21B | 多个权益包叠加和消费 | 使用 membership_user_benefits 和 membership_user_benefit_records；直租查看按批次扣减，录房和推广按总容量核算 | 会员包额度优先，用尽后再用独立包；同类型内部按最早到期优先；录房和推广按房源实际数量核算；直租查看单次扣 1；事务加锁防止超额 | 会员包和多个独立包聚合正确；消费来源可追溯；到期、退款和释放不影响其他批次 |
 | R-21C | 权益到期联动房源 | 定时任务按用户核算有效总容量与实际在架、推广数 | 超额时优先下架最近上架房源、取消最近推广房源；不迁移批次占用 | 数量不超额则保持；超额处理并写审计、同步索引；直租查看包只禁用新消费；失败可重试 |
 
@@ -1096,7 +1096,7 @@ identity_verifications
 建议拆成商品配置、用户购买实例和消费流水三层：
 
 ~~~text
-membership_plans
+membership_level_packages
   code, name, plan_type, duration_days
   rent_contact_quota, publish_quota, promotion_quota
   price, enabled
@@ -1105,7 +1105,7 @@ membership_benefit_packages
   code, name, package_type, quantity
   duration_days, price, enabled, purchase_condition
 
-membership_user_plans
+membership_user_level_packages
   user_id, plan_id, starts_at, expires_at, status
   plan_snapshot_json, payment_id
 
@@ -1128,7 +1128,7 @@ offline_payments
   code, name, duration_days, rent_contact_quota
   publish_quota, promotion_quota, enabled
 
-membership_user_plans
+membership_user_level_packages
   user_id, plan_id, starts_at, expires_at, status
 
 user_quota_snapshots
@@ -1265,7 +1265,7 @@ PROMOTION_QUOTA_INSUFFICIENT
 
 1. 查看直租电话：锁用户额度 → 检查 24 小时事件 → 扣减额度 → 写事件 → 返回呼叫 token。
 2. 会员收款：写收款 → 写会员实例 → 写权益授予流水 → 更新用户汇总，全部成功后提交。
-3. 房东授权：校验 token → 写授权快照 → 创建或更新房源草稿 → 进入待审核，不能直接上架。
+3. 房东授权：校验 token → 创建房源并写授权快照 → 进入待审核，不能直接上架。
 4. 审核通过：写审核记录 → 更新房源公开状态 → 同步搜索索引 → 更新统计事件。
 5. 推广切换：锁定用户权益 → 释放旧房源或占用新房源 → 写使用流水 → 同步索引。
 

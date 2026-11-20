@@ -1,6 +1,7 @@
 package center
 
 import (
+	"encoding/json"
 	"errors"
 
 	systemAPI "github.com/flipped-aurora/gin-vue-admin/server/api/v1/system"
@@ -23,14 +24,14 @@ type LandlordInviteApi struct{}
 
 // InviteCreateReq 经纪人创建邀约。
 type InviteCreateReq struct {
-	ResourceID uint `json:"resourceId"` // 可选：已有未上架草稿
+	InviteID uint `json:"inviteId"` // 可选：基于本人之前的邀约重新发起
 	houseService.InviteDraftRequest
 }
 
 // Create
 // @Tags      Center
 // @Summary   [本期新增] 经纪人创建房东邀约
-// @Description 经纪人需实名且具备邀约资格；可传资源 ID 或提交房源草稿，分享 token 有效期 48 小时。
+// @Description 经纪人需实名且具备邀约资格；提交房源信息或传已有邀约 ID 重新发起，分享 token 有效期 48 小时。房东授权后创建房源。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      InviteCreateReq  true  "参数"
@@ -54,8 +55,8 @@ func (a *LandlordInviteApi) Create(c *gin.Context) {
 	var invite *house.LandlordInvite
 	var token string
 	var err error
-	if req.ResourceID != 0 {
-		invite, token, err = InviteService.CreateInvite(inviterID, req.ResourceID, req.PromiseAccepted)
+	if req.InviteID != 0 {
+		invite, token, err = InviteService.Reinvite(inviterID, req.InviteID, req.PromiseAccepted)
 	} else {
 		invite, token, err = InviteService.CreateDraftInvite(inviterID, req.InviteDraftRequest)
 	}
@@ -67,7 +68,6 @@ func (a *LandlordInviteApi) Create(c *gin.Context) {
 	response.OkWithDetailed(gin.H{
 		"inviteNo":   invite.InviteNo,
 		"inviteId":   invite.ID,
-		"resourceId": invite.ResourceID,
 		"shareToken": token, // 只在这次返回，库里存哈希
 		"expiresAt":  invite.ExpiresAt,
 	}, "创建成功", c)
@@ -116,8 +116,8 @@ func (a *LandlordInviteApi) Public(c *gin.Context) {
 		return
 	}
 
-	resource, err := ResourceService.GetInfo(invite.ResourceID)
-	if err != nil {
+	var resource house.Resource
+	if invite.DraftResource == "" || json.Unmarshal([]byte(invite.DraftResource), &resource) != nil {
 		response.FailWithMessage("房源信息不存在", c)
 		return
 	}
@@ -131,7 +131,6 @@ func (a *LandlordInviteApi) Public(c *gin.Context) {
 		"expiresAt":    invite.ExpiresAt,
 		"canAuthorize": houseService.CanAuthorizeInvite(invite),
 		"resource": gin.H{
-			"id":          resource.ID,
 			"xiaoqu":      resource.Xiaoqu,
 			"doorNo":      resource.DoorNo,
 			"houseType":   resource.HouseType,
@@ -143,24 +142,30 @@ func (a *LandlordInviteApi) Public(c *gin.Context) {
 	}, "获取成功", c)
 }
 
-// Authorize
+type InvitePhoneAuthReq struct {
+	ShareToken string `json:"shareToken" binding:"required"`
+	OpenidCode string `json:"openidCode" binding:"required"`
+	MobileCode string `json:"mobileCode" binding:"required"`
+}
+
+// PhoneAuth
 // @Tags      Center
-// @Summary   [本期新增] 房东授权房源
-// @Description 凭分享 token、openidCode 和 mobileCode 完成微信授权；attachments 可提交原图片或本邀约上传的图片，未传沿用，空对象清空，目前最多 9 张。授权后待审核。
+// @Summary   [本期新增] 邀约房东手机号授权并登录
+// @Description 校验邀约并通过微信授权获取手机号，识别或创建房东账号，返回脱敏手机号和房东登录 token；此时不发布房源。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      houseService.AuthorizeRequest  true  "房东授权参数"
-// @Success   200   {object}  response.Response{data=object}  "授权结果和房东token"
-// @Router    /center/invite/authorize [post]
-func (a *LandlordInviteApi) Authorize(c *gin.Context) {
-	var req houseService.AuthorizeRequest
+// @Param     data body InvitePhoneAuthReq true "邀约和微信授权参数"
+// @Success   200 {object} response.Response{data=object} "脱敏手机号和房东token"
+// @Router    /center/invite/phone [post]
+func (a *LandlordInviteApi) PhoneAuth(c *gin.Context) {
+	var req InvitePhoneAuthReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.FailWithMessage(err.Error(), c)
+		response.FailWithMessage("请先完成微信登录和手机号授权", c)
 		return
 	}
-
-	if req.OpenidCode == "" || req.MobileCode == "" {
-		response.FailWithMessage("请先完成微信登录和手机号授权", c)
+	invite, err := InviteService.FindByShareToken(req.ShareToken)
+	if err != nil || !houseService.CanAuthorizeInvite(invite) {
+		response.FailWithMessage("邀约已失效", c)
 		return
 	}
 	openid, mobile, err := resolveLandlordWxIdentity(req.OpenidCode, req.MobileCode)
@@ -169,7 +174,52 @@ func (a *LandlordInviteApi) Authorize(c *gin.Context) {
 		response.FailWithMessage("微信授权失败，请重试", c)
 		return
 	}
-	req.Openid, req.Mobile = openid, mobile
+	landlord, err := (&humanService.LandlordAccountService{}).EnsureLandlord(openid, mobile, "", "", 0)
+	if err != nil {
+		if errors.Is(err, humanService.ErrRoleConflictAgent) {
+			if markErr := InviteService.MarkFailed(invite.ID, house.InviteFailRoleConflict); markErr != nil {
+				global.GVA_LOG.Error("邀约置失败状态出错", zap.Error(markErr))
+			}
+		}
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	invite, err = InviteService.FindByShareToken(req.ShareToken)
+	if err != nil || !houseService.CanAuthorizeInvite(invite) {
+		response.FailWithMessage("邀约已失效", c)
+		return
+	}
+	token, err := issueLandlordToken(landlord.ID, openid, mobile, landlord.Nickname)
+	if err != nil {
+		global.GVA_LOG.Error("房东token签发失败", zap.Error(err))
+		response.FailWithMessage("登录失败，请重试", c)
+		return
+	}
+	response.OkWithDetailed(gin.H{"maskedPhone": house.MaskPhone(mobile), "token": token}, "手机号授权成功", c)
+}
+
+// Authorize
+// @Tags      Center
+// @Summary   [本期新增] 房东授权房源
+// @Description 使用手机号授权登录的房东 token 和邀约分享 token 提交；attachments 可提交原图片或本邀约上传的图片，未传沿用，空对象清空，目前最多 9 张。授权后待审核。
+// @Security  ApiKeyAuth
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      houseService.AuthorizeRequest  true  "房东授权参数"
+// @Success   200   {object}  response.Response{data=object}  "授权结果"
+// @Router    /center/invite/authorize [post]
+func (a *LandlordInviteApi) Authorize(c *gin.Context) {
+	var req houseService.AuthorizeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	req.LandlordUserID = utils.GetLandlordUserID(c)
+	if req.LandlordUserID == 0 {
+		response.NoAuth("请以业主身份登录", c)
+		return
+	}
 	result, err := AuthorizationService.Authorize(req)
 	if err != nil {
 		// 角色冲突是预期的业务拒绝，不记 error 日志。
@@ -180,19 +230,7 @@ func (a *LandlordInviteApi) Authorize(c *gin.Context) {
 		return
 	}
 
-	// 签发房东 token，让他能直接进「我的房源」。
-	token, err := issueLandlordToken(result.LandlordUserID, req.Openid, req.Mobile, req.Nickname)
-	if err != nil {
-		global.GVA_LOG.Error("房东token签发失败!", zap.Error(err))
-		// 授权已经成功，token 失败不该让房东以为授权没成。
-		// 让他重新登录即可。
-		response.OkWithDetailed(gin.H{"result": result}, "授权成功，请重新登录查看房源", c)
-		return
-	}
-	response.OkWithDetailed(gin.H{
-		"result": result,
-		"token":  token,
-	}, "授权成功", c)
+	response.OkWithDetailed(gin.H{"result": result}, "授权成功", c)
 }
 
 // resolveLandlordWxIdentity exchanges both one-time codes with WeChat. Never

@@ -60,11 +60,12 @@ type LandlordInvite struct {
 	// 不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。
 	InviteNo string `json:"inviteNo" gorm:"uniqueIndex;comment:邀约编号"`
 
-	// ResourceID 关联的房源草稿。
-	//
-	// 不对「小区+门牌」建唯一约束（R-14）：同一门牌允许多条房源，
-	// 产品明确不做查重。所有关系都按 resource_id 走。
+	// ResourceID 在房东确认授权、创建房源后才有值。
 	ResourceID uint `json:"resourceId" gorm:"index;comment:房源ID"`
+	// 同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。
+	InviteGroupID  uint   `json:"inviteGroupId" gorm:"index;comment:邀约组ID"`
+	DraftResource  string `json:"-" gorm:"type:text;comment:邀约房源信息"`
+	UploadedImages string `json:"-" gorm:"type:text;comment:本邀约上传的图片地址"`
 
 	// InviterUserID 发起邀约的经纪人，指向 sys_users.id。
 	InviterUserID  uint       `json:"inviterUserId" gorm:"index;comment:邀约人(sys_users.id)"`

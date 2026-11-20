@@ -197,14 +197,14 @@ func TestUserMembershipIsActive(t *testing.T) {
 
 	cases := []struct {
 		name string
-		m    MembershipUserPlan
+		m    MembershipUserLevelPackage
 		want bool
 	}{
-		{"生效中", MembershipUserPlan{Status: MembershipActive, ExpiresAt: &future}, true},
-		{"永久会员", MembershipUserPlan{Status: MembershipActive}, true},
-		{"时间已过但状态未更新", MembershipUserPlan{Status: MembershipActive, ExpiresAt: &past}, false},
-		{"已作废但时间未到", MembershipUserPlan{Status: MembershipCancelled, ExpiresAt: &future}, false},
-		{"已过期", MembershipUserPlan{Status: MembershipExpired, ExpiresAt: &past}, false},
+		{"生效中", MembershipUserLevelPackage{Status: MembershipActive, ExpiresAt: &future}, true},
+		{"永久会员", MembershipUserLevelPackage{Status: MembershipActive}, true},
+		{"时间已过但状态未更新", MembershipUserLevelPackage{Status: MembershipActive, ExpiresAt: &past}, false},
+		{"已作废但时间未到", MembershipUserLevelPackage{Status: MembershipCancelled, ExpiresAt: &future}, false},
+		{"已过期", MembershipUserLevelPackage{Status: MembershipExpired, ExpiresAt: &past}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -228,10 +228,10 @@ func TestOfflinePaymentIsEffective(t *testing.T) {
 
 // 永久套餐（注册会员）的 DurationDays 是 0，不能算成"0 天后到期"。
 func TestMembershipPlanIsPermanent(t *testing.T) {
-	if !(MembershipPlan{DurationDays: 0}).IsPermanent() {
+	if !(MembershipLevelPackage{DurationDays: 0}).IsPermanent() {
 		t.Error("DurationDays=0 应该是永久套餐")
 	}
-	if (MembershipPlan{DurationDays: 30}).IsPermanent() {
+	if (MembershipLevelPackage{DurationDays: 30}).IsPermanent() {
 		t.Error("30 天套餐不是永久套餐")
 	}
 }

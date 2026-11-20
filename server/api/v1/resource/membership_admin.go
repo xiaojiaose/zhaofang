@@ -211,11 +211,11 @@ func (a *MembershipAdminApi) ProductList(c *gin.Context) {
 // @Description 按编码新增或更新。改配置只影响新购买实例，已购买的用户读自己的套餐快照。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      membership.MembershipPlan  true  "套餐配置"
+// @Param     data  body      membership.MembershipLevelPackage  true  "套餐配置"
 // @Success   200
 // @Router    /house/membership/plan/save [post]
 func (a *MembershipAdminApi) PlanSave(c *gin.Context) {
-	var plan membershipModel.MembershipPlan
+	var plan membershipModel.MembershipLevelPackage
 	if err := c.ShouldBindJSON(&plan); err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return

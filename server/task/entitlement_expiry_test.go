@@ -31,7 +31,7 @@ func TestExpiryReconcilesTotalCapacityNewestFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserPlan{}, &membership.MembershipUserBenefit{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &audit.AuditEvent{}, &searchModel.ResourceIndexSync{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserLevelPackage{}, &membership.MembershipUserBenefit{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &audit.AuditEvent{}, &searchModel.ResourceIndexSync{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
@@ -108,7 +108,7 @@ func TestExpiryRetriesAfterTransactionFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserPlan{}, &membership.MembershipUserBenefit{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &searchModel.ResourceIndexSync{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &membership.MembershipUserLevelPackage{}, &membership.MembershipUserBenefit{}, &house.Resource{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &searchModel.ResourceIndexSync{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG

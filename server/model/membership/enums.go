@@ -116,7 +116,7 @@ func IsLotConsumable(status string) bool {
 	return status == LotStatusActive
 }
 
-// 会员状态（membership_user_plans.status）。
+// 会员状态（membership_user_level_packages.status）。
 const (
 	MembershipPending   = "pending"
 	MembershipActive    = "active"
@@ -124,7 +124,7 @@ const (
 	MembershipCancelled = "cancelled"
 )
 
-// 商品类型（membership_plans.plan_type / membership_benefit_packages.package_type）。
+// 商品类型（membership_level_packages.plan_type / membership_benefit_packages.package_type）。
 const (
 	PlanTypeFree   = "free"    // 注册会员，永久，无任何额度
 	PlanTypePaid   = "paid"    // 付费会员套餐

@@ -6,23 +6,14 @@
 
 1. 先备份数据库及现有 ZincSearch 索引，确认恢复方式。
 2. 在生产数据副本上演练 AutoMigrate、已有权益批次和统一流水；核对迁移前后房源数、在架数、用户额度与流水。房源占用按实际状态计算，不再回填批次分配记录。旧价格、返佣和房源到期时间不自动回填。
-3. 权益表切换需要先停止所有旧版本写入，再启动新版本；旧分配表不自动删除；切换后不得直接回滚到继续写旧表的版本，回滚需先制定数据同步方案。
+3. 权益相关表为新表，启动时由 AutoMigrate 按当前模型创建。
 4. 当前启动流程会运行 `RegisterTables()`、来源回填、商品种子、存量额度回填和功能开关种子。旧价格和返佣的回填当前已停用；是否需要处理任何存量数据，应根据实际部署数据确认。
 5. 对已有房源数超过额度、历史房东来源以及重复手机号/OpenID 等异常，先导出清单并人工确认。
 6. 迁移日志存在错误时应停止切流并排查。重点核对有效总容量、在架和推广数量、权益流水数量与金额，不能仅凭进程启动成功判断迁移完成。
 
 当前不会自动回填存量房源的到期时间；缺少 `expires_at` 的在架房源不会被 15 天到期任务选中。是否处理这些房源需按实际存量数据确认。
 
-权益表名称调整如下，启动时在 AutoMigrate 前重命名，保留原表数据和 ID；数据库用户需要重命名表的权限：
-
-| 原表名 | 新表名 | 用途 |
-| --- | --- | --- |
-| `entitlement_packages` / `benefit_packages` | `membership_benefit_packages` | 权益包配置 |
-| `user_memberships` | `membership_user_plans` | 用户会员开通和续费记录 |
-| `entitlement_lots` / `user_benefit_batches` / `membership_user_benefit_batches` / `user_memberships_info` | `membership_user_benefits` | 用户权益批次 |
-| `entitlement_ledgers` / `benefit_records` / `membership_benefit_records` | `membership_user_benefit_records` | 权益发放、作废和消费记录 |
-
-如一组新旧表同时存在，启动会报错停止；应先核对两表数据并确定处理方式，不能直接覆盖或删除。中途改名失败后，可修复原因并重启继续；不要在新旧版本同时运行时执行切换。
+会员和权益表的用途及关系见 [会员和权益表关系](membership-table-relations.md)。
 
 ## ZincSearch 存量重建
 

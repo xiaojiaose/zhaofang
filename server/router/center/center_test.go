@@ -17,6 +17,29 @@ func TestInviteImageRouteRegisteredPublicly(t *testing.T) {
 	t.Fatal("missing public invitation image upload route")
 }
 
+func TestInvitePhoneIsPublicAndPublishRequiresLandlordAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	phone, publish := false, false
+	for _, route := range router.Routes() {
+		if route.Method != "POST" {
+			continue
+		}
+		switch route.Path {
+		case "/center/invite/phone":
+			phone = true
+		case "/authenticated/center/invite/authorize":
+			publish = true
+		case "/center/invite/authorize":
+			t.Fatal("发布接口不应开放匿名访问")
+		}
+	}
+	if !phone || !publish {
+		t.Fatalf("邀约路由不完整: phone=%v publish=%v", phone, publish)
+	}
+}
+
 func TestLandlordLogoutRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

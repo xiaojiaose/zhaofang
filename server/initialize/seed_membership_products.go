@@ -26,7 +26,7 @@ func SeedMembershipProducts() {
 
 	// 价格单位是分。19.8 元写成 1980，不写 19.8——
 	// 金额用浮点数存，累加几千条收款就会差出几分钱，和运营的流水对不上。
-	plans := []membership.MembershipPlan{
+	plans := []membership.MembershipLevelPackage{
 		{
 			Code:     "free",
 			Name:     "注册会员",
@@ -111,8 +111,8 @@ func SeedMembershipProducts() {
 }
 
 // seedPlan 套餐不存在时插入，存在则跳过。
-func seedPlan(db *gorm.DB, plan *membership.MembershipPlan) {
-	var existing membership.MembershipPlan
+func seedPlan(db *gorm.DB, plan *membership.MembershipLevelPackage) {
+	var existing membership.MembershipLevelPackage
 	err := db.Where("code = ?", plan.Code).First(&existing).Error
 	if err == nil {
 		// 已存在。不更新——后台改过的配置不能被覆盖。

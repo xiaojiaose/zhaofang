@@ -36,6 +36,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 	// 和经纪人侧物理隔开：经纪人 token 到这里会被中间件拒掉，
 	// 不依赖每个 handler 自己判身份。
 	landlordRouter := Router.Group("landlord").Use(middleware.LandlordAuth())
+	landlordCenterRouter := Router.Group("center").Use(middleware.LandlordAuth())
 	fileUploadApi := v1.ApiGroupApp.ExampleApiGroup.FileUploadAndDownloadApi
 
 	{
@@ -83,7 +84,8 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		// 授权页是公开的：房东点分享卡片进来时还没有账号，
 		// 不能要求先登录。身份校验靠分享 token 本身。
 		public.GET("invite/public", inviteApi.Public)
-		public.POST("invite/authorize", inviteApi.Authorize)
+		public.POST("invite/phone", inviteApi.PhoneAuth)
+		landlordCenterRouter.POST("invite/authorize", inviteApi.Authorize)
 		public.POST("invite/image", inviteApi.UploadImage)
 
 		// 原型 17 / 17c / 17d：房东端房源管理。

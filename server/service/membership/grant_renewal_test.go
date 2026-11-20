@@ -18,7 +18,7 @@ func TestRenewalDoesNotExpireCurrentMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipPlan{}, &model.MembershipUserPlan{}, &model.MembershipUserBenefit{}, &model.OfflinePayment{}, &model.MembershipUserBenefitRecord{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipLevelPackage{}, &model.MembershipUserLevelPackage{}, &model.MembershipUserBenefit{}, &model.OfflinePayment{}, &model.MembershipUserBenefitRecord{}); err != nil {
 		t.Fatal(err)
 	}
 	old := global.GVA_DB
@@ -28,13 +28,13 @@ func TestRenewalDoesNotExpireCurrentMembership(t *testing.T) {
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	plan := model.MembershipPlan{Code: "basic-renew", Name: "basic", PlanType: model.PlanTypePaid, DurationDays: 30, PublishQuota: 20, Enabled: true}
+	plan := model.MembershipLevelPackage{Code: "basic-renew", Name: "basic", PlanType: model.PlanTypePaid, DurationDays: 30, PublishQuota: 20, Enabled: true}
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
 	end := now.Add(7 * 24 * time.Hour)
-	current := model.MembershipUserPlan{UserID: user.ID, PlanID: plan.ID, PlanCode: plan.Code, StartsAt: now.Add(-time.Hour), ExpiresAt: &end, Status: model.MembershipActive}
+	current := model.MembershipUserLevelPackage{UserID: user.ID, PlanID: plan.ID, PlanCode: plan.Code, StartsAt: now.Add(-time.Hour), ExpiresAt: &end, Status: model.MembershipActive}
 	if err := db.Create(&current).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestCancelUnusedContactPackageWritesUnifiedLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipUserBenefit{}, &model.OfflinePayment{}, &model.MembershipUserBenefitRecord{}, &model.MembershipUserPlan{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &model.MembershipUserBenefit{}, &model.OfflinePayment{}, &model.MembershipUserBenefitRecord{}, &model.MembershipUserLevelPackage{}); err != nil {
 		t.Fatal(err)
 	}
 	old := global.GVA_DB

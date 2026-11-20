@@ -39,7 +39,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		&membership.MembershipUserBenefit{},
 
 		&membership.MembershipUserBenefitRecord{},
-		&membership.MembershipUserPlan{},
+		&membership.MembershipUserLevelPackage{},
 	)
 	if err != nil {
 		t.Fatalf("建表失败: %v", err)
@@ -466,20 +466,20 @@ func TestExpireMemberships(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	future := time.Now().Add(30 * 24 * time.Hour)
 
-	overdue := membership.MembershipUserPlan{
+	overdue := membership.MembershipUserLevelPackage{
 		UserID: 1, PlanCode: "basic", StartsAt: past.Add(-24 * time.Hour),
 		ExpiresAt: &past, Status: membership.MembershipActive,
 	}
-	living := membership.MembershipUserPlan{
+	living := membership.MembershipUserLevelPackage{
 		UserID: 2, PlanCode: "basic", StartsAt: past,
 		ExpiresAt: &future, Status: membership.MembershipActive,
 	}
 	// 永久会员（注册会员）：expires_at 为空，永远不该被翻。
-	permanent := membership.MembershipUserPlan{
+	permanent := membership.MembershipUserLevelPackage{
 		UserID: 3, PlanCode: "free", StartsAt: past,
 		Status: membership.MembershipActive,
 	}
-	for _, m := range []*membership.MembershipUserPlan{&overdue, &living, &permanent} {
+	for _, m := range []*membership.MembershipUserLevelPackage{&overdue, &living, &permanent} {
 		if err := db.Create(m).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -494,7 +494,7 @@ func TestExpireMemberships(t *testing.T) {
 	}
 
 	assertStatus := func(id uint, want string, label string) {
-		var m membership.MembershipUserPlan
+		var m membership.MembershipUserLevelPackage
 		if err := db.Where("id = ?", id).First(&m).Error; err != nil {
 			t.Fatal(err)
 		}

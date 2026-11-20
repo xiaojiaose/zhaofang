@@ -200,7 +200,7 @@
 
 | 新增 JSON 字段 | 类型 | 含义和前端处理 |
 | --- | --- | --- |
-| `source_type` | string | 房源来源：`agent`、`landlord_direct`；历史记录也可能为空，`invite_draft` 是邀约草稿。 |
+| `source_type` | string | 房源来源：`agent`、`landlord_direct`；历史记录可能为空或为 `invite_draft`。新邀约不在房源表创建草稿。 |
 | `landlord_user_id` | number | 房东用户 ID；普通经纪人房源通常为 0，不能与经纪人 ID 混用。 |
 | `short_price` | number | 短租价格，0 也会序列化返回。 |
 | `short_commission` | number | 短租返佣，0 也会序列化返回。 |
@@ -310,7 +310,7 @@
 
 ### 3.1 经纪人发起邀约
 
-`POST /center/invite/create`，经纪人 token。需实名、后台开通邀约资格、邀约开关开启，且勾选承诺。新建草稿示例：
+`POST /center/invite/create`，经纪人 token。需实名、后台开通邀约资格、邀约开关开启，且勾选承诺。首次发起示例：
 
 ```json
 {
@@ -328,13 +328,13 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `resourceId` | number | 二选一 | 已有本人未上架草稿 ID；传入时使用该草稿。 |
-| `xiaoquId` | number | 新草稿必填 | 已存在的小区 ID。 |
-| `doorNo` | string | 新草稿必填 | 房源门牌号。 |
-| `houseType` | string | 新草稿必填 | 户型。 |
+| `inviteId` | number | 重新发起时必填 | 本人之前的邀约 ID，用于复用邀约房源信息。 |
+| `xiaoquId` | number | 首次发起必填 | 已存在的小区 ID。 |
+| `doorNo` | string | 首次发起必填 | 房源门牌号。 |
+| `houseType` | string | 首次发起必填 | 户型。 |
 | `rentType` | string | 否 | 出租方式；未传默认整租。 |
-| `price` | number | 新草稿必填 | 租金，必须大于 0。 |
-| `attachments` | object | 否 | 草稿图片，总数最多 9 张。 |
+| `price` | number | 首次发起必填 | 租金，必须大于 0。 |
+| `attachments` | object | 否 | 邀约房源图片，总数最多 9 张。 |
 | `promiseAccepted` | boolean | 是 | 必须为 `true`。 |
 
 创建成功响应 `data` 字段：
@@ -342,28 +342,27 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `inviteNo` | string | 邀约编号。 |
-| `inviteId` | number | 邀约 ID，可用于取消。 |
-| `resourceId` | number | 草稿房源 ID。 |
+| `inviteId` | number | 邀约 ID，可用于取消或重新发起。 |
 | `shareToken` | string | 授权页使用的邀约凭证，仅创建成功时返回。 |
 | `expiresAt` | string | 邀约到期时间。 |
 
-`xiaoquId`、`doorNo`、`houseType`、大于 0 的 `price` 和 `promiseAccepted=true` 为当前草稿校验所需；图片选填、总数最多 9 张，`rentType` 未填默认为整租。也可传本人未上架草稿的 `resourceId` 和 `promiseAccepted`，两种模式择一。
+首次发起需传 `xiaoquId`、`doorNo`、`houseType`、大于 0 的 `price` 和 `promiseAccepted=true`；图片选填、总数最多 9 张，`rentType` 未填默认为整租。重新发起时传本人原邀约的 `inviteId` 和 `promiseAccepted=true`，沿用原邀约房源信息。
 
-成功返回 `inviteNo`、`inviteId`、`resourceId`、`shareToken`、`expiresAt`。`shareToken` 只在创建成功时返回；分享卡片需携带该 token，不能用 `inviteId` 代替。默认 48 小时有效，未过期也可重新发起；对同一草稿重新发起会取消旧的待授权邀约。
+成功返回 `inviteNo`、`inviteId`、`shareToken`、`expiresAt`。`shareToken` 只在创建成功时返回；分享卡片需携带该 token，不能用 `inviteId` 代替。默认 48 小时有效，未过期也可重新发起；同组旧的待授权邀约会被取消。发起邀约时不创建房源，房东授权成功后才创建房源并返回 `resourceId`。
 
-`POST /center/invite/cancel` 请求 `{"id":邀约ID}`，仅发起人可取消。草稿授权前不应出现在公开找房结果中。
+`POST /center/invite/cancel` 请求 `{"id":邀约ID}`，仅发起人可取消。授权前邀约房源信息不进入房源表，也不出现在公开找房结果中。
 
 ### 3.2 房东查看、上传图片并授权
 
 1. `GET /center/invite/public?token=<shareToken>`：无需登录；返回 `inviteNo`、`status`、`expiresAt`、`canAuthorize` 和 `resource`（含房源要素与 `attachments`）。`canAuthorize=false` 时不要提交授权。
 2. 如需换图，`POST /center/invite/image`，`multipart/form-data` 字段 `token`、`file`；返回 `data.url`。仅接受有效邀约、JPEG/PNG/WebP，单张不超过 10 MB。上传后在 `attachments.house` 中组装 `{name,url}`。已回显的原邀约图片也可保留；不能引用其他邀约上传的图片。
-3. 小程序分别获取 `wx.login` 的 `code` 和微信手机号授权 `code`，提交 `POST /center/invite/authorize`：
+3. 小程序先调用 `POST /center/invite/phone` 完成手机号授权和房东登录，再携带返回的房东 JWT 调用 `POST /center/invite/authorize` 发布房源：
+
+第一步请求 `POST /center/invite/phone`，提交 `shareToken`、`openidCode`、`mobileCode`，成功返回 `data.maskedPhone` 和 `data.token`。此时只完成房东账号识别或创建及登录，不创建房源。
 
 ```json
 {
   "shareToken": "创建邀约返回的token",
-  "openidCode": "wx.login返回的code",
-  "mobileCode": "微信手机号授权返回的code",
   "price": 1500,
   "publicPhone": "13800000000",
   "commissionEnabled": true,
@@ -373,13 +372,13 @@
 }
 ```
 
+第二步请求头携带第一步返回的房东 JWT（`x-token`），请求体提交以下字段：
+
 授权请求字段：
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `shareToken` | string | 是 | 经纪人创建邀约时返回的凭证。 |
-| `openidCode` | string | 是 | `wx.login` 临时凭证。 |
-| `mobileCode` | string | 是 | 微信手机号授权凭证。 |
 | `promiseAccepted` | boolean | 是 | 必须同意承诺。 |
 | `price` | number | 否 | 大于 0 时更新租金，0 表示不改。 |
 | `publicPhone` | string | 否 | 对外电话；未填写时使用微信授权手机号。 |
@@ -396,15 +395,17 @@
 | `data.result.authorizedAt` | string | 授权时间，格式 `YYYY-MM-DD HH:mm:ss`。 |
 | `data.result.maskedPhone` | string | 脱敏授权手机号。 |
 | `data.result.virtualNumber` | string | 虚拟号；未开通时为空。 |
-| `data.token` | string | 房东登录 token；签发失败时可能缺失。 |
+| `data.token` | string | 第一步返回的房东登录 token。 |
 
-`shareToken`、两个微信 code、承诺勾选为对接必要字段；`publicPhone` 未填时使用微信授权手机号，选择有佣金时金额需大于 0。`attachments` 不传沿用原图，传 `{}` 清空；当前上限 9 张。不要提交 `openid` 和 `mobile` 来冒充身份，服务端会忽略。
+第二步的 `shareToken` 和承诺勾选为必要字段；`publicPhone` 未填时使用第一步授权手机号，选择有佣金时金额需大于 0。`attachments` 不传沿用原图，传 `{}` 清空；当前上限 9 张。不要提交 `openid` 和 `mobile` 来冒充身份，服务端从房东 JWT 读取身份。
 
-成功返回 `data.result`（`inviteNo`、`resourceId`、`authorizedAt`、`maskedPhone`、`virtualNumber`）及可能的 `data.token`。如果 token 签发失败，接口仍可能以成功返回 `result`，同时 `msg` 提示重新登录，**不能因缺少 token 重复提交授权**。如没有返回 token，可使用 `/wx/login` 重新登录；不要重复提交授权。成功授权后房源进入待审核，不能展示为已上架。
+第一步 `/center/invite/phone` 成功返回 `data.maskedPhone` 和 `data.token`，此时邀约仍是待授权状态，不创建房源。第二步请求头携带该 token，提交 `shareToken`、承诺和房源信息；成功返回 `data.result`（`inviteNo`、`resourceId`、`authorizedAt`、`maskedPhone`、`virtualNumber`）。成功授权后房源进入待审核，不能展示为已上架。
 
 邀约状态：`pending_owner_auth` 待授权、`authorized` 已授权、`expired` 已过期、`failed` 失败、`cancelled` 已取消。以 `canAuthorize` 和服务端响应为准，客户端倒计时只作展示。
 
 ### 3.3 房东我的房源
+
+第一步 `/center/invite/phone` 返回的 `data.token` 是后续房东端的统一登录凭证。前端应保存它，并在房东发布、房源管理、实名、弹窗和退出等操作请求中放入请求头 `x-token: <data.token>`；不要继续使用经纪人 token，也不要把 `shareToken` 当作登录 token。`/center/invite/public` 和 `/center/invite/image` 仍是授权前的公开邀约接口，只使用 `shareToken`。房东退出登录后清除本地 token；token 过期或失效时，使用 `/wx/login` 重新获取房东 token，不需要重复提交已完成的邀约授权。
 
 均使用房东 token：
 
@@ -424,7 +425,7 @@
 
 ### 4.1 入口和展示
 
-后台数据表使用 `membership_plans`（会员套餐配置）、`membership_benefit_packages`（权益包配置）、`membership_user_plans`（用户会员记录）、`membership_user_benefits`（用户权益批次）和 `membership_user_benefit_records`（权益变动记录）。这是数据库表名调整，下面的接口路径和 JSON 字段不因此改变。
+后台数据表使用 `membership_level_packages`（会员套餐配置）、`membership_benefit_packages`（权益包配置）、`membership_user_level_packages`（用户会员记录）、`membership_user_benefits`（用户权益批次）和 `membership_user_benefit_records`（权益变动记录）。
 
 经纪人 token：
 
@@ -630,6 +631,7 @@
 | POST | `/center/invite/create` | 新增 | 经纪人创建房东邀约 |
 | POST | `/center/invite/image` | 新增 | 房东通过有效邀约上传房源图片 |
 | GET | `/center/invite/public` | 新增 | 按分享token获取授权页数据 |
+| POST | `/center/invite/phone` | 新增 | 邀约场景手机号授权、房东账号登录并返回房东 JWT |
 | GET | `/center/membership/center` | 新增 | 会员中心 |
 | GET | `/center/membership/feature` | 新增 | 获取会员中心入口状态 |
 | GET | `/center/membership/usage` | 新增 | 会员权益剩余量 |

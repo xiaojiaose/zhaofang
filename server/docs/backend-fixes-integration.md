@@ -2,13 +2,13 @@
 
 ## 房东授权
 
-`POST /center/invite/authorize` 现在需要提供微信登录凭证 `openidCode` 和手机号授权凭证 `mobileCode`。服务端向微信换取 OpenID 和手机号；请求中直接提供的 `openid`、`mobile` 不作为身份依据。联调需要真实微信小程序配置及可用的微信授权环境。
+邀约授权分两步：`POST /center/invite/phone` 提供微信登录凭证 `openidCode` 和手机号授权凭证 `mobileCode`，服务端换取手机号、识别或创建房东并返回房东 JWT 和脱敏手机号；`POST /center/invite/authorize` 使用该 JWT 和 `shareToken` 提交发布。请求中直接提供的手机号和 OpenID 不作为身份依据。联调需要真实微信小程序配置及可用的微信授权环境。
 
-`POST /center/invite/create` 支持提交小区 ID、门牌、户型、租金、图片和 `promiseAccepted` 创建未上架草稿，也支持对已有未上架草稿传 `resourceId` 再发起邀约。经纪人必须实名、已开通邀约资格，且邀约功能开关开启。后台通过 `POST /house/invite/admin/qualification` 设置 `userId` 和布尔值 `enabled`；该新路由需在部署环境的 API/Casbin 权限中配置。
+`POST /center/invite/create` 支持提交小区 ID、门牌、户型、租金、图片和 `promiseAccepted` 创建邀约；重新发起时传原 `inviteId` 和 `promiseAccepted`。房源信息保存在邀约中，房东授权提交成功后才创建房源。经纪人必须实名、已开通邀约资格，且邀约功能开关开启。后台通过 `POST /house/invite/admin/qualification` 设置 `userId` 和布尔值 `enabled`；该新路由需在部署环境的 API/Casbin 权限中配置。
 
 ## 录房、推广和权益到期
 
-- 新建、重新上架和审核上架时，普通经纪人房源和录房槽位在同一事务中分配；批量上架额度不足时整批回滚。待审核邀约草稿不预占录房槽位。
+- 新建、重新上架和审核上架时，普通经纪人房源在同一事务中核算录房额度；批量上架额度不足时整批回滚。邀约及授权后待审核的房东房源不占经纪人录房额度。
 - `POST /center/house/promote` 接收房源 `id`、布尔值 `enabled` 和可选 `replaceId`；替换在同一事务中释放旧推广位并占用新推广位。
 - 批次到期任务先尝试将房源分配迁移到其他有效同类型批次；没有空余才下架或取消推广。租约和未完成分配用于重试中断的处理。
 - 会员续费顺延时，当前会员继续有效，未来会员在开始时间后生效；独立权益包要求当前有有效付费会员。

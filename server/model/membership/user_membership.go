@@ -12,12 +12,12 @@ import (
 // 房东不买会员（房东发房源不占任何额度，见原型 04e 第 9 条）。
 // 所以这里的 UserID 一律指向 sys_users.id，不会出现 wx_users 的 ID。
 
-// MembershipUserPlan 用户的会员实例。
+// MembershipUserLevelPackage 用户的会员实例。
 //
 // 一个用户同一时间只有一条 active 记录，但历史记录全部保留——
 // 续费、升级都是新增记录，不是改旧记录。改旧记录的话，
 // "这个用户上个月是什么等级"就查不出来了。
-type MembershipUserPlan struct {
+type MembershipUserLevelPackage struct {
 	global.GVA_MODEL
 
 	UserID uint `json:"userId" gorm:"index:idx_membership_user_status,priority:1;comment:用户ID(sys_users.id)"`
@@ -40,15 +40,15 @@ type MembershipUserPlan struct {
 	PaymentID uint `json:"paymentId" gorm:"index;comment:来源收款ID"`
 }
 
-func (MembershipUserPlan) TableName() string {
-	return "membership_user_plans"
+func (MembershipUserLevelPackage) TableName() string {
+	return "membership_user_level_packages"
 }
 
 // IsActive 会员是否在有效期内。
 //
 // 同时判状态和时间：只判状态会把"到期任务还没跑到"的会员算成有效，
 // 只判时间会把已作废（cancelled）的会员算成有效。
-func (m MembershipUserPlan) IsActive(now time.Time) bool {
+func (m MembershipUserLevelPackage) IsActive(now time.Time) bool {
 	if m.Status != MembershipActive && m.Status != MembershipPending {
 		return false
 	}
@@ -77,7 +77,7 @@ type MembershipUserBenefit struct {
 	// SourceKind membership 或 package，决定消费优先级。
 	SourceKind string `json:"sourceKind" gorm:"size:32;comment:批次来源"`
 
-	// SourceProductID 来源商品 ID（membership_plans.id 或 membership_benefit_packages.id）。
+	// SourceProductID 来源商品 ID（membership_level_packages.id 或 membership_benefit_packages.id）。
 	// 具体指哪张表由 SourceKind 决定。
 	SourceProductID   uint   `json:"sourceProductId" gorm:"comment:来源商品ID"`
 	SourceProductCode string `json:"sourceProductCode" gorm:"size:64;comment:来源商品编码"`
@@ -101,7 +101,7 @@ type MembershipUserBenefit struct {
 	ExpiryClaimToken string     `json:"-" gorm:"size:64;comment:到期处理租约"`
 	ExpiryClaimUntil *time.Time `json:"-" gorm:"index;comment:到期处理租约截止时间"`
 	ExpiryReconciled bool       `json:"-" gorm:"default:false;comment:到期容量核算完成"`
-	// ProductSnapshot 购买时的商品快照（JSON），同 MembershipUserPlan.PlanSnapshot。
+	// ProductSnapshot 购买时的商品快照（JSON），同 MembershipUserLevelPackage.PlanSnapshot。
 	ProductSnapshot string `json:"productSnapshot" gorm:"type:text;comment:商品快照"`
 }
 

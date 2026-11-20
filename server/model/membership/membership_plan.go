@@ -13,11 +13,11 @@ import (
 // 后半句是这两张表存在的全部意义——如果不需要快照，
 // 直接把额度写在用户身上就够了。
 
-// MembershipPlan 会员套餐配置。
+// MembershipLevelPackage 会员套餐配置。
 //
 // 原型示例：注册会员（永久，无额度）、初级（30 天，10/20/2）、
 // 高级（30 天，25/80/8）。这些数字是初始配置，不是常量。
-type MembershipPlan struct {
+type MembershipLevelPackage struct {
 	global.GVA_MODEL
 
 	// Code 套餐编码，业务主键。后台登记收款时按它选商品。
@@ -43,12 +43,12 @@ type MembershipPlan struct {
 	Sort    int  `json:"sort" gorm:"default:0;comment:展示顺序"`
 }
 
-func (MembershipPlan) TableName() string {
-	return "membership_plans"
+func (MembershipLevelPackage) TableName() string {
+	return "membership_level_packages"
 }
 
 // IsPermanent 是否永久有效（注册会员）。
-func (p MembershipPlan) IsPermanent() bool {
+func (p MembershipLevelPackage) IsPermanent() bool {
 	return p.DurationDays <= 0
 }
 

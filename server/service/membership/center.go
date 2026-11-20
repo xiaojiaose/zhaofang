@@ -29,7 +29,7 @@ type CenterView struct {
 	// Lots 批次明细。用户要能看出哪些额度快到期了。
 	Lots []LotView `json:"lots"`
 	// Plans 套餐权益对比（原型 13 的套餐表格）。
-	Plans []membership.MembershipPlan `json:"plans"`
+	Plans []membership.MembershipLevelPackage `json:"plans"`
 	// Packages 可独立购买的包。
 	Packages []membership.MembershipBenefitPackage `json:"packages"`
 	// ExpiringSoon 即将到期的批次，7 天内。
@@ -38,7 +38,7 @@ type CenterView struct {
 
 // MembershipView 会员实例的对外视图。
 //
-// 不直接返回 membership.MembershipUserPlan：那个结构体带 PlanSnapshot，
+// 不直接返回 membership.MembershipUserLevelPackage：那个结构体带 PlanSnapshot，
 // 是一整段 JSON 字符串，前端拿到只会困惑——它要的是解析好的字段。
 type MembershipView struct {
 	PlanCode  string     `json:"planCode"`
@@ -83,7 +83,7 @@ func (service *EntitlementService) GetCenterView(userID uint) (*CenterView, erro
 	}
 
 	// 当前会员。
-	var instance membership.MembershipUserPlan
+	var instance membership.MembershipUserLevelPackage
 	err := global.GVA_DB.
 		Where("user_id = ? AND status IN ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", userID, []string{membership.MembershipActive, membership.MembershipPending}, now, now).
 		Order("id desc").First(&instance).Error
@@ -93,7 +93,7 @@ func (service *EntitlementService) GetCenterView(userID uint) (*CenterView, erro
 		// 而不是等定时任务跑完才变。
 		if instance.IsActive(now) {
 			planName := instance.PlanCode
-			var plan membership.MembershipPlan
+			var plan membership.MembershipLevelPackage
 			if e := global.GVA_DB.Where("id = ?", instance.PlanID).First(&plan).Error; e == nil {
 				planName = plan.Name
 			}
@@ -215,7 +215,7 @@ func (service *EntitlementService) ReleaseExpiryClaim(lotID uint, token string) 
 // ExpireMemberships 把已过期的会员实例从 active 翻成 expired。
 //
 // 为什么必须有这一步：批次有自己的到期任务（ExpireLots），
-// 但 membership_user_plans.status 没有任何地方会去改它。
+// 但 membership_user_level_packages.status 没有任何地方会去改它。
 // 不翻的后果是 grantMembership 里那段续期判断会读到一条
 // 「status=active 但 expires_at 已经是上个月」的记录，
 // 于是把新会员从那个过去的日期往后顺延——
@@ -233,7 +233,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 	}
 	now := time.Now()
 
-	var candidates []membership.MembershipUserPlan
+	var candidates []membership.MembershipUserLevelPackage
 	err := global.GVA_DB.
 		Where("status IN ?", []string{membership.MembershipActive, membership.MembershipPending}).
 		Where("expires_at IS NOT NULL AND expires_at <= ?", now).
@@ -248,7 +248,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 	for _, instance := range candidates {
 		// 带状态条件，和 ExpireLots 同样的理由：
 		// 多实例部署时只有一个实例的更新生效。
-		res := global.GVA_DB.Model(&membership.MembershipUserPlan{}).
+		res := global.GVA_DB.Model(&membership.MembershipUserLevelPackage{}).
 			Where("id = ? AND status IN ?", instance.ID, []string{membership.MembershipActive, membership.MembershipPending}).
 			Update("status", membership.MembershipExpired)
 		if res.Error != nil {
@@ -260,7 +260,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 	}
 	// Pending renewals become active at their start time. Reads also check the
 	// timestamps, so a delayed job does not interrupt a paid membership.
-	res := global.GVA_DB.Model(&membership.MembershipUserPlan{}).
+	res := global.GVA_DB.Model(&membership.MembershipUserLevelPackage{}).
 		Where("status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", membership.MembershipPending, now, now).
 		Update("status", membership.MembershipActive)
 	if res.Error != nil {

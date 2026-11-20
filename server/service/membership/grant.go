@@ -46,9 +46,9 @@ type GrantRequest struct {
 
 // GrantResult 发放结果。
 type GrantResult struct {
-	Payment    *membership.OfflinePayment         `json:"payment"`
-	Membership *membership.MembershipUserPlan     `json:"membership"`
-	Lots       []membership.MembershipUserBenefit `json:"lots"`
+	Payment    *membership.OfflinePayment             `json:"payment"`
+	Membership *membership.MembershipUserLevelPackage `json:"membership"`
+	Lots       []membership.MembershipUserBenefit     `json:"lots"`
 	// Replayed 命中幂等键返回的是原结果，不是本次新发放的。
 	// 上层要据此决定提示文案——不区分的话，运营重复点一次会以为又开通了一份。
 	Replayed bool `json:"replayed"`
@@ -126,7 +126,7 @@ func (service *GrantService) grantMembership(
 	startsAt time.Time,
 	result *GrantResult,
 ) error {
-	var plan membership.MembershipPlan
+	var plan membership.MembershipLevelPackage
 	if err := tx.Where("code = ?", req.ProductCode).First(&plan).Error; err != nil {
 		return errors.New("套餐不存在：" + req.ProductCode)
 	}
@@ -143,7 +143,7 @@ func (service *GrantService) grantMembership(
 	// 续费顺延：如果用户当前会员还没到期，新会员从原到期日接上，
 	// 而不是从今天开始——否则用户续费会损失剩余时间。
 	// 规格说这个行为"必须由后台配置，默认顺延"，这里实现默认值。
-	var current membership.MembershipUserPlan
+	var current membership.MembershipUserLevelPackage
 	err := tx.Where("user_id = ? AND status IN ?", req.UserID, []string{membership.MembershipActive, membership.MembershipPending}).
 		Where("expires_at IS NOT NULL AND expires_at > ?", time.Now()).
 		Order("expires_at desc, id desc").First(&current).Error
@@ -173,7 +173,7 @@ func (service *GrantService) grantMembership(
 	if startsAt.After(time.Now()) {
 		status = membership.MembershipPending
 	}
-	instance := membership.MembershipUserPlan{
+	instance := membership.MembershipUserLevelPackage{
 		UserID:       req.UserID,
 		PlanID:       plan.ID,
 		PlanCode:     plan.Code,
@@ -252,7 +252,7 @@ func (service *GrantService) grantPackage(
 	}
 	// Independent packages are available only to an effective paid member.
 	now := time.Now()
-	var current membership.MembershipUserPlan
+	var current membership.MembershipUserLevelPackage
 	if err := tx.Where("user_id = ? AND status IN ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)",
 		req.UserID, []string{membership.MembershipActive, membership.MembershipPending}, now, now).
 		Order("starts_at desc, id desc").First(&current).Error; err != nil {
@@ -261,7 +261,7 @@ func (service *GrantService) grantPackage(
 		}
 		return err
 	}
-	var memberPlan membership.MembershipPlan
+	var memberPlan membership.MembershipLevelPackage
 	if err := tx.First(&memberPlan, current.PlanID).Error; err != nil {
 		return err
 	}
@@ -387,7 +387,7 @@ func (service *GrantService) writeGrantLog(
 // 不能只返回收款单：调用方要知道当初开通了什么，
 // 否则重复提交的响应和首次提交的响应结构不一致，前端得写两套解析。
 func (service *GrantService) loadGrantedByPayment(tx *gorm.DB, paymentID uint, result *GrantResult) error {
-	var instance membership.MembershipUserPlan
+	var instance membership.MembershipUserLevelPackage
 	err := tx.Where("payment_id = ?", paymentID).First(&instance).Error
 	if err == nil {
 		result.Membership = &instance
@@ -516,7 +516,7 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 		}
 
 		// 会员实例跟着作废。
-		return tx.Model(&membership.MembershipUserPlan{}).
+		return tx.Model(&membership.MembershipUserLevelPackage{}).
 			Where("payment_id = ?", paymentID).
 			Update("status", membership.MembershipCancelled).Error
 	})

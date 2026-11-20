@@ -45,10 +45,6 @@ func Gorm() *gorm.DB {
 
 func RegisterTables() {
 	db := global.GVA_DB
-	if err := renameBenefitTables(db); err != nil {
-		global.GVA_LOG.Error("权益表改名失败", zap.Error(err))
-		os.Exit(1)
-	}
 	err := db.AutoMigrate(
 
 		system.SysApi{},
@@ -90,9 +86,9 @@ func RegisterTables() {
 		human.Human{},
 		human.LandlordProfile{},
 		human.IdentityVerification{},
-		membership.MembershipPlan{},
+		membership.MembershipLevelPackage{},
 		membership.MembershipBenefitPackage{},
-		membership.MembershipUserPlan{},
+		membership.MembershipUserLevelPackage{},
 		membership.MembershipUserBenefit{},
 		membership.MembershipUserBenefitRecord{},
 		membership.OfflinePayment{},
@@ -107,7 +103,6 @@ func RegisterTables() {
 		house.ContactEvent{},
 		house.VirtualNumberBinding{},
 		house.LandlordInvite{},
-		house.InviteImage{},
 		house.CallRecord{},
 		house.LandlordContactView{},
 		house.ShareToken{},

@@ -8,9 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
-	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
+	exampleService "github.com/flipped-aurora/gin-vue-admin/server/service/example"
 	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils/upload"
 	"github.com/gin-gonic/gin"
@@ -62,16 +61,15 @@ func (a *LandlordInviteApi) UploadImage(c *gin.Context) {
 		return
 	}
 	header.Filename = hex.EncodeToString(nonce[:]) + ext
-	oss := upload.NewOss()
-	url, key, err := oss.UploadFile(header)
+	fileInfo, err := (&exampleService.FileUploadAndDownloadService{}).UploadFile(header, "1", 0)
 	if err != nil {
 		response.FailWithMessage("图片上传失败", c)
 		return
 	}
-	if err := global.GVA_DB.Create(&house.InviteImage{InviteID: invite.ID, URL: url}).Error; err != nil {
-		_ = oss.DeleteFile(key)
+	if err := InviteService.RecordUploadedImage(invite.ID, fileInfo.Url); err != nil {
+		_ = upload.NewOss().DeleteFile(fileInfo.Key)
 		response.FailWithMessage("图片上传失败", c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"url": url}, "上传成功", c)
+	response.OkWithDetailed(gin.H{"url": fileInfo.Url}, "上传成功", c)
 }

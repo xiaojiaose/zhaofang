@@ -31,9 +31,9 @@ func currentModelsForMySQLAudit() []interface{} {
 		&system.SysApi{}, &system.SysIgnoreApi{}, &system.SysUser{}, &system.SysBaseMenu{}, &system.JwtBlacklist{}, &system.SysAuthority{}, &system.SysDictionary{}, &system.SysOperationRecord{}, &system.SysAutoCodeHistory{}, &system.SysDictionaryDetail{}, &system.SysBaseMenuParameter{}, &system.SysBaseMenuBtn{}, &system.SysAuthorityBtn{}, &system.SysAutoCodePackage{}, &system.SysExportTemplate{}, &system.Condition{}, &system.JoinTemplate{}, &system.SysParams{}, &system.SysVersion{}, &system.XiaoQu{}, &system.Area{}, &system.District{},
 		&example.ExaFile{}, &example.ExaCustomer{}, &example.ExaFileChunk{}, &example.ExaFileUploadAndDownload{}, &example.ExaAttachmentCategory{},
 		&account.IdentityLock{}, &audit.AuditEvent{}, &feature.FeatureSwitch{},
-		&house.Resource{}, &house.ContactEvent{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &house.LandlordInvite{}, &house.InviteImage{},
+		&house.Resource{}, &house.ContactEvent{}, &house.VirtualNumberBinding{}, &house.CallRecord{}, &house.LandlordInvite{},
 		&human.WxUser{}, &human.Human{}, &human.LandlordProfile{}, &human.IdentityVerification{},
-		&membership.MembershipPlan{}, &membership.MembershipBenefitPackage{}, &membership.MembershipUserPlan{}, &membership.MembershipUserBenefit{}, &membership.MembershipUserBenefitRecord{}, &membership.OfflinePayment{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{},
+		&membership.MembershipLevelPackage{}, &membership.MembershipBenefitPackage{}, &membership.MembershipUserLevelPackage{}, &membership.MembershipUserBenefit{}, &membership.MembershipUserBenefitRecord{}, &membership.OfflinePayment{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{},
 		&popup.PopupAd{}, &popup.PopupAdDelivery{}, &appSearch.ResourceIndexSync{}, &appSearch.StatisData{}, &house.Favorite{}, &house.RewardApplication{}, &house.ContactQuotaLog{}, &house.LandlordContactView{}, &house.ShareToken{}, &house.BatchUploadRecord{}, &house.DictHouse{}, &house.DictBuilding{}, &house.DictUnit{}, &appSearch.VisitRecord{}, &appSearch.VisitDaily{},
 	}
 }

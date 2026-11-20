@@ -1,6 +1,7 @@
 package house
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -51,14 +52,27 @@ func TestInviteDraftRequiresQualificationAndRemainsPrivate(t *testing.T) {
 	if err != nil || token == "" {
 		t.Fatalf("create invite: %v", err)
 	}
-	var resource houseModel.Resource
-	if err := db.First(&resource, invite.ResourceID).Error; err != nil {
+	var count int64
+	if err := db.Model(&houseModel.Resource{}).Count(&count).Error; err != nil || count != 0 || invite.ResourceID != 0 {
+		t.Fatalf("创建邀约不应创建房源: count=%d invite=%+v err=%v", count, invite, err)
+	}
+	var draft houseModel.Resource
+	if err := json.Unmarshal([]byte(invite.DraftResource), &draft); err != nil || draft.XiaoquId != xq.ID || draft.Price != 1200 || invite.AgentPromiseAt == nil {
+		t.Fatalf("邀约信息不完整: %+v %v", draft, err)
+	}
+	second, _, err := service.Reinvite(user.ID, invite.ID, true)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if resource.Status != houseModel.ResourceStatusOffShelf || resource.SourceType != houseModel.ResourceSourceInviteDraft || resource.Owner != user.ID || invite.AgentPromiseAt == nil {
-		t.Fatalf("draft was public or promise missing: %+v %+v", resource, invite)
+	third, _, err := service.Reinvite(user.ID, invite.ID, true)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := (&ResourceService{}).SetState([]uint{resource.ID}, houseModel.ResourceStatusOnShelf); err == nil {
-		t.Fatal("unauthorized invite draft was published")
+	if second.InviteGroupID != invite.ID || third.InviteGroupID != invite.ID {
+		t.Fatal("重新发起未关联同一邀约组")
+	}
+	var pending int64
+	if err := db.Model(&houseModel.LandlordInvite{}).Where("invite_group_id = ? AND status = ?", invite.ID, houseModel.InviteStatusPendingAuth).Count(&pending).Error; err != nil || pending != 1 {
+		t.Fatalf("有效邀约数量错误: %d %v", pending, err)
 	}
 }

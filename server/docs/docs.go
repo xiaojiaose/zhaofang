@@ -5307,7 +5307,12 @@ const docTemplate = `{
         },
         "/center/invite/authorize": {
             "post": {
-                "description": "凭分享 token、openidCode 和 mobileCode 完成微信授权；attachments 可提交原图片或本邀约上传的图片，未传沿用，空对象清空，目前最多 9 张。授权后待审核。",
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "使用手机号授权登录的房东 token 和邀约分享 token 提交；attachments 可提交原图片或本邀约上传的图片，未传沿用，空对象清空，目前最多 9 张。授权后待审核。",
                 "consumes": [
                     "application/json"
                 ],
@@ -5331,7 +5336,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "授权结果和房东token",
+                        "description": "授权结果",
                         "schema": {
                             "allOf": [
                                 {
@@ -5372,7 +5377,7 @@ const docTemplate = `{
         },
         "/center/invite/create": {
             "post": {
-                "description": "经纪人需实名且具备邀约资格；可传资源 ID 或提交房源草稿，分享 token 有效期 48 小时。",
+                "description": "经纪人需实名且具备邀约资格；提交房源信息或传已有邀约 ID 重新发起，分享 token 有效期 48 小时。房东授权后创建房源。",
                 "consumes": [
                     "application/json"
                 ],
@@ -5449,6 +5454,52 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/phone": {
+            "post": {
+                "description": "校验邀约并通过微信授权获取手机号，识别或创建房东账号，返回脱敏手机号和房东登录 token；此时不发布房源。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 邀约房东手机号授权并登录",
+                "parameters": [
+                    {
+                        "description": "邀约和微信授权参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.InvitePhoneAuthReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "脱敏手机号和房东token",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -7883,7 +7934,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/membership.MembershipPlan"
+                            "$ref": "#/definitions/membership.MembershipLevelPackage"
                         }
                     }
                 ],
@@ -12851,6 +12902,10 @@ const docTemplate = `{
                 "houseType": {
                     "type": "string"
                 },
+                "inviteId": {
+                    "description": "可选：基于本人之前的邀约重新发起",
+                    "type": "integer"
+                },
                 "price": {
                     "type": "integer"
                 },
@@ -12860,12 +12915,27 @@ const docTemplate = `{
                 "rentType": {
                     "type": "string"
                 },
-                "resourceId": {
-                    "description": "可选：已有未上架草稿",
-                    "type": "integer"
-                },
                 "xiaoquId": {
                     "type": "integer"
+                }
+            }
+        },
+        "center.InvitePhoneAuthReq": {
+            "type": "object",
+            "required": [
+                "mobileCode",
+                "openidCode",
+                "shareToken"
+            ],
+            "properties": {
+                "mobileCode": {
+                    "type": "string"
+                },
+                "openidCode": {
+                    "type": "string"
+                },
+                "shareToken": {
+                    "type": "string"
                 }
             }
         },
@@ -14262,20 +14332,6 @@ const docTemplate = `{
                     "description": "佣金（R-13）",
                     "type": "boolean"
                 },
-                "headimgurl": {
-                    "type": "string"
-                },
-                "mobileCode": {
-                    "description": "微信手机号授权凭证",
-                    "type": "string"
-                },
-                "nickname": {
-                    "type": "string"
-                },
-                "openidCode": {
-                    "description": "wx.login 返回的登录凭证",
-                    "type": "string"
-                },
                 "price": {
                     "description": "房东可改的房源字段",
                     "type": "integer"
@@ -14293,9 +14349,6 @@ const docTemplate = `{
                 "publicPhone": {
                     "description": "PublicPhone 对外联系电话。可以和授权手机号不同——\n房东可能用自己微信授权，但留家人电话接看房咨询。",
                     "type": "string"
-                },
-                "sex": {
-                    "type": "integer"
                 },
                 "shareToken": {
                     "description": "分享 token 明文",
@@ -14726,7 +14779,7 @@ const docTemplate = `{
                 }
             }
         },
-        "membership.MembershipPlan": {
+        "membership.MembershipLevelPackage": {
             "type": "object",
             "properties": {
                 "ID": {

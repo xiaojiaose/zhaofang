@@ -6,10 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
-func TestAuthorizeRejectsClientSuppliedIdentityWithoutWeChatCodes(t *testing.T) {
+func TestAuthorizeRejectsClientSuppliedIdentityWithoutLogin(t *testing.T) {
+	oldLog := global.GVA_LOG
+	global.GVA_LOG = zap.NewNop()
+	t.Cleanup(func() { global.GVA_LOG = oldLog })
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.POST("/authorize", (&LandlordInviteApi{}).Authorize)
@@ -17,7 +22,7 @@ func TestAuthorizeRejectsClientSuppliedIdentityWithoutWeChatCodes(t *testing.T) 
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
-	if !strings.Contains(res.Body.String(), "请先完成微信登录和手机号授权") {
+	if !strings.Contains(res.Body.String(), "请以业主身份登录") {
 		t.Fatalf("unverified identity was not rejected: %s", res.Body.String())
 	}
 }

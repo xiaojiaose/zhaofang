@@ -9,9 +9,9 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
-	humanService "github.com/flipped-aurora/gin-vue-admin/server/service/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // R-10 / R-13：房东授权房源。
@@ -37,14 +37,9 @@ func CanAuthorizeInvite(invite *house.LandlordInvite) bool {
 // AuthorizeRequest 房东在授权页提交的内容。
 type AuthorizeRequest struct {
 	ShareToken string // 分享 token 明文
-	OpenidCode string `json:"openidCode"` // wx.login 返回的登录凭证
-	MobileCode string `json:"mobileCode"` // 微信手机号授权凭证
-	// 由服务端换取，禁止客户端直接指定身份。
-	Openid     string `json:"-"`
-	Mobile     string `json:"-"`
-	Nickname   string
-	Headimgurl string
-	Sex        int
+	// 从房东登录态读取，禁止客户端指定身份或授权手机号。
+	LandlordUserID uint   `json:"-"`
+	Mobile         string `json:"-"`
 	// 房东可改的房源字段
 	Price int // 月租金，0 表示不改
 	// nil keeps the invited images; an empty map clears them.
@@ -94,10 +89,6 @@ func (service *LandlordAuthorizationService) Authorize(req AuthorizeRequest) (*A
 			return nil, errors.New("最多上传 9 张图片")
 		}
 	}
-	if req.PublicPhone == "" {
-		req.PublicPhone = req.Mobile
-	}
-
 	inviteService := LandlordInviteService{}
 	invite, err := inviteService.FindByShareToken(req.ShareToken)
 	if err != nil {
@@ -113,22 +104,22 @@ func (service *LandlordAuthorizationService) Authorize(req AuthorizeRequest) (*A
 		return nil, errors.New("该邀约已失效")
 	}
 
-	// 建号在事务外：它自己有事务，而且角色冲突时要单独把邀约置为 failed，
-	// 放在同一个事务里会被回滚掉。
-	accountService := humanService.LandlordAccountService{}
-	landlord, err := accountService.EnsureLandlord(req.Openid, req.Mobile, req.Nickname, req.Headimgurl, req.Sex)
-	if err != nil {
-		if errors.Is(err, humanService.ErrRoleConflictAgent) {
-			// 角色冲突：邀约置为 failed 而不是 expired。
-			// 数据中心统计「邀约已过期」不能把这种算进去（R-25）。
-			if markErr := inviteService.MarkFailed(invite.ID, house.InviteFailRoleConflict); markErr != nil {
-				global.GVA_LOG.Error("邀约置失败状态出错")
-			}
-		}
-		return nil, err
+	var landlord human.WxUser
+	if req.LandlordUserID == 0 {
+		return nil, errors.New("请先完成手机号授权并登录")
+	}
+	if err := global.GVA_DB.First(&landlord, req.LandlordUserID).Error; err != nil {
+		return nil, errors.New("房东账号不存在")
+	}
+	if landlord.Mobile == "" {
+		return nil, errors.New("房东手机号不存在")
+	}
+	req.Mobile = landlord.Mobile
+	if req.PublicPhone == "" {
+		req.PublicPhone = req.Mobile
 	}
 
-	result, err := service.commit(invite, landlord, req, now)
+	result, err := service.commit(invite, &landlord, req, now)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +127,7 @@ func (service *LandlordAuthorizationService) Authorize(req AuthorizeRequest) (*A
 	// 绑虚拟号放在事务提交后：它要调外部供应商，
 	// 放事务里会让数据库事务等在网络请求上。
 	// 绑定失败不影响授权本身——授权已经生效，虚拟号可以后补。
-	service.bindVirtualNumber(result, invite.ResourceID, landlord.ID, req.PublicPhone)
+	service.bindVirtualNumber(result, result.ResourceID, landlord.ID, req.PublicPhone)
 	return result, nil
 }
 
@@ -173,30 +164,43 @@ func (service *LandlordAuthorizationService) commit(
 
 	result := &AuthorizeResult{
 		InviteNo:       invite.InviteNo,
-		ResourceID:     invite.ResourceID,
 		AuthorizedAt:   now.Format(time.DateTime),
 		MaskedPhone:    house.MaskPhone(req.Mobile),
 		LandlordUserID: landlord.ID,
 	}
 
 	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		groupID := invite.InviteGroupID
+		if groupID == 0 {
+			groupID = invite.ID
+		}
+		var root house.LandlordInvite
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&root, groupID).Error; err != nil {
+			return err
+		}
+		var current house.LandlordInvite
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, invite.ID).Error; err != nil {
+			return err
+		}
+		var draft house.Resource
+		if current.DraftResource == "" || json.Unmarshal([]byte(current.DraftResource), &draft) != nil {
+			return errors.New("邀约房源信息不存在")
+		}
 		if req.Attachments != nil {
-			var existing house.Resource
-			if err := tx.First(&existing, invite.ResourceID).Error; err != nil {
-				return err
-			}
 			allowed := make(map[string]bool)
-			for _, images := range existing.Attachments {
+			for _, images := range draft.Attachments {
 				for _, image := range images {
 					allowed[image.Url] = true
 				}
 			}
-			var uploads []house.InviteImage
-			if err := tx.Where("invite_id = ?", invite.ID).Find(&uploads).Error; err != nil {
-				return err
+			var uploads []string
+			if current.UploadedImages != "" {
+				if err := json.Unmarshal([]byte(current.UploadedImages), &uploads); err != nil {
+					return errors.New("邀约图片信息无效")
+				}
 			}
-			for _, image := range uploads {
-				allowed[image.URL] = true
+			for _, url := range uploads {
+				allowed[url] = true
 			}
 			for _, images := range req.Attachments {
 				for _, image := range images {
@@ -226,54 +230,41 @@ func (service *LandlordAuthorizationService) commit(
 			return errors.New("该邀约已被处理，请勿重复提交")
 		}
 
-		// 房源改归属并转入待审核。
-		//
-		// source_type 置 landlord_direct 是关键：它决定这套房源
-		// 不参与 15 天过期、不占邀约经纪人的任何额度。
-		// expires_at 置空同理。
-		resourceUpdates := map[string]interface{}{
-			"source_type":      house.ResourceSourceLandlordDirect,
-			"landlord_user_id": landlord.ID,
-			// owner 清零：房东提交的房源跟邀约人没有归属关系。
-			"owner": 0,
-			// 转入待审核：approval_status 空串 + 已下架。
-			// 不能直接上架——所有进入公开状态的动作都要过审核（R-06）。
-			"approval_status":  house.ResourceApprovalNone,
-			"status":           house.ResourceStatusOffShelf,
-			"expires_at":       nil,
-			"updated_last_at":  now,
-			"commission_price": 0,
-		}
+		// 授权成功才创建房东房源，和邀约状态更新处于同一事务。
+		draft.ID = 0
+		draft.SourceType = house.ResourceSourceLandlordDirect
+		draft.LandlordUserID = landlord.ID
+		draft.Owner = 0
+		draft.ApprovalStatus = house.ResourceApprovalNone
+		draft.Status = house.ResourceStatusOffShelf
+		draft.ExpiresAt = nil
+		draft.UpdatedLastAt = now
+		draft.CommissionPrice = 0
 		if req.CommissionEnabled {
-			resourceUpdates["commission_price"] = req.CommissionAmount
+			draft.CommissionPrice = req.CommissionAmount
 		}
 		if req.Price > 0 {
-			resourceUpdates["price"] = req.Price
+			draft.Price = req.Price
 		}
 		if req.Attachments != nil {
-			count := 0
-			for _, images := range req.Attachments {
-				count += len(images)
-			}
-			resourceUpdates["attachments"] = req.Attachments
-			resourceUpdates["has_pic"] = count > 0
+			draft.Attachments = req.Attachments
 		}
-		if err := tx.Model(&house.Resource{}).
-			Where("id = ?", invite.ResourceID).
-			Updates(resourceUpdates).Error; err != nil {
+		count := 0
+		for _, images := range draft.Attachments {
+			count += len(images)
+		}
+		draft.HasPic = count > 0
+		if err := tx.Create(&draft).Error; err != nil {
 			return err
 		}
-		var snapshotResource house.Resource
-		if err := tx.First(&snapshotResource, invite.ResourceID).Error; err != nil {
-			return err
-		}
-		snapshot, err := json.Marshal(map[string]interface{}{"price": snapshotResource.Price, "attachments": snapshotResource.Attachments, "commissionEnabled": req.CommissionEnabled, "commissionAmount": req.CommissionAmount})
+		snapshot, err := json.Marshal(map[string]interface{}{"price": draft.Price, "attachments": draft.Attachments, "commissionEnabled": req.CommissionEnabled, "commissionAmount": req.CommissionAmount})
 		if err != nil {
 			return err
 		}
-		if err := tx.Model(&house.LandlordInvite{}).Where("id = ?", invite.ID).Update("authorization_resource_snapshot", string(snapshot)).Error; err != nil {
+		if err := tx.Model(&house.LandlordInvite{}).Where("id = ?", invite.ID).Updates(map[string]interface{}{"resource_id": draft.ID, "authorization_resource_snapshot": string(snapshot)}).Error; err != nil {
 			return err
 		}
+		result.ResourceID = draft.ID
 
 		// 房东档案：首次授权时建，之后只补对外电话。
 		return service.upsertProfile(tx, landlord.ID, publicCipher, req.PublicPhone, now)

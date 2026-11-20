@@ -19,12 +19,12 @@ type ProductService struct{}
 //
 // onlyEnabled 给小程序会员中心用（只看在售的），
 // 后台管理传 false 看全部——下架的套餐仍然要能编辑。
-func (service *ProductService) ListPlans(onlyEnabled bool) ([]membership.MembershipPlan, error) {
-	db := global.GVA_DB.Model(&membership.MembershipPlan{})
+func (service *ProductService) ListPlans(onlyEnabled bool) ([]membership.MembershipLevelPackage, error) {
+	db := global.GVA_DB.Model(&membership.MembershipLevelPackage{})
 	if onlyEnabled {
 		db = db.Where("enabled = ?", true)
 	}
-	var list []membership.MembershipPlan
+	var list []membership.MembershipLevelPackage
 	err := db.Order("sort asc, id asc").Find(&list).Error
 	return list, err
 }
@@ -44,7 +44,7 @@ func (service *ProductService) ListPackages(onlyEnabled bool) ([]membership.Memb
 //
 // 按 Code 判断新增还是更新，不按 ID：后台表单可能只填了编码。
 // 更新时不动已购买实例——它们读自己的 PlanSnapshot。
-func (service *ProductService) SavePlan(plan *membership.MembershipPlan) error {
+func (service *ProductService) SavePlan(plan *membership.MembershipLevelPackage) error {
 	if plan.Code == "" {
 		return errors.New("套餐编码不能为空")
 	}
@@ -61,7 +61,7 @@ func (service *ProductService) SavePlan(plan *membership.MembershipPlan) error {
 		return errors.New("套餐类型不合法")
 	}
 
-	var existing membership.MembershipPlan
+	var existing membership.MembershipLevelPackage
 	err := global.GVA_DB.Where("code = ?", plan.Code).First(&existing).Error
 	if err == nil {
 		plan.ID = existing.ID
@@ -106,7 +106,7 @@ func (service *ProductService) SetPlanEnabled(code string, enabled bool) error {
 	if code == "" {
 		return errors.New("请指定套餐编码")
 	}
-	return global.GVA_DB.Model(&membership.MembershipPlan{}).
+	return global.GVA_DB.Model(&membership.MembershipLevelPackage{}).
 		Where("code = ?", code).
 		Update("enabled", enabled).Error
 }
