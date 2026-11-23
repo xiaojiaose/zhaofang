@@ -40,6 +40,18 @@ func TestInvitePhoneIsPublicAndPublishRequiresLandlordAuth(t *testing.T) {
 	}
 }
 
+func TestPromotionAggregationRouteRegistered(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	for _, route := range router.Routes() {
+		if route.Method == "POST" && route.Path == "/authenticated/center/house/xiaoquPromotionAgg" {
+			return
+		}
+	}
+	t.Fatal("missing xiaoqu promotion aggregation route")
+}
+
 func TestLandlordLogoutRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

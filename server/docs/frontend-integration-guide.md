@@ -287,12 +287,20 @@
 | --- | --- | --- |
 | `GET /center/house/view?id=101` | query `id` | **新增入参：无**；**新增出参**：`data` 中新增 [房源新增字段](#房源对象的本期新增出参)；`follow`、`latitude`、`longitude` 是已有字段。已下架、驳回或无权查看的房源拒绝，隐私字段按服务端规则过滤。 |
 | `POST /center/house/xiaoquAgg` | `xiaoquIds`、`houseType`、`rentType`、`price`、`feature`、`houseSource` | **新增入参和出参：无**；上述参数均已存在。返回小区聚合数组；`houseSource` 可传 `commission`、`landlord`、`team`，多项用逗号分隔。 |
+| `POST /center/house/xiaoquPromotionAgg` | 与 `xiaoquAgg` 相同 | **新增接口**；只统计推广/急租房源，小区聚合结果中的 `num` 表示急租数量。 |
 | `POST /center/house/xiaoquAggList` | 与上面相同，另含 `page`、`pageSize` | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。增加隐私过滤并按推广排序；响应页码的已知差异见下文。 |
 | `POST /center/house/listByXiaoqu` | `{"xiaoquId":100,"page":1,"pageSize":10}` | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。可传已有 `orderKey`、`desc`；当前实际优先按推广和更新时间排序，并进行隐私过滤。 |
 | `POST /center/house/share/map` | 搜索条件加 `token` | **新增入参：无**；**新增出参**：`data.userInfo.canInviteLandlord`（boolean），地图点位字段无新增。分享人电话等信息做清理。 |
 | `POST /center/house/share/list` | 分享条件加 `token`、`xiaoquId`、分页 | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。公开列表执行隐私过滤；团队房源分享规则待确认。 |
 | `GET /center/house/mobile?id=101` | 经纪人 token | **新增入参和出参：无**；`mobile`、`contactViewQuotaTotal` 原来已有。房东直租现在先检查虚拟号再扣次，成功返回脱敏号码；普通房源返回经纪人联系方式。 |
 | `POST /center/favorite/list` | `{"page":1,"pageSize":10}` | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。 |
+
+地图页面需要分别调用两个小区聚合接口，再按 `id` 合并：
+
+1. `POST /center/house/xiaoquAgg`：使用地图当前筛选条件，返回小区总房源数量，结果中的 `num` 是总数。
+2. `POST /center/house/xiaoquPromotionAgg`：使用完全相同的筛选条件，返回小区推广/急租数量，结果中的 `num` 是急租数。
+3. 前端按小区 `id` 合并两份结果。例如第一接口返回 `{id:100,name:"紫林湾",num:3}`，第二接口返回 `{id:100,name:"紫林湾",num:2}`，页面显示“紫林湾｜3套，含2套急租”。第二接口只统计 `is_promoted = true` 的房源，两个接口都走 ZincSearch。
+4. 用户点击小区后调用 `POST /center/house/xiaoquAggList` 获取房源列表。列表中的 `is_promoted` 用于显示“急租”，`feature` 拆分后显示“包物业、近地铁、可做饭”等标签，`commission_price > 0` 显示返佣，`source_type = landlord_direct` 或房源类型为房东房源时显示“直租”。
 
 地图查询的 `xiaoquIds` 是整数数组；`price` 是价格选项编号，省略或 0 表示不限，1～7 对应 `/center/options` 的价格选项，**不是租金金额**。当前服务对超范围正数没有安全校验，前端应只传 0～7；该后端问题仍待修复。`feature` 多项以逗号分隔；`houseSource` 多项当前按条件同时叠加，不应当成“满足任一来源”。`xiaoquAggList` 请求页码按 1 起，但当前响应 `data.page` 是减 1 后的值；搜索异常也可能被返回为空列表，均需后端修复，联调时应关注。
 
@@ -623,6 +631,7 @@
 | POST | `/center/house/state` | 变更 | 房源上下架 可批量 |
 | GET | `/center/house/view` | 变更 | 查看房源详情（房东房源隐藏门牌号） |
 | POST | `/center/house/xiaoquAgg` | 变更 | 地图聚合查询房源小区列表 |
+| POST | `/center/house/xiaoquPromotionAgg` | 新增 | 地图聚合查询小区急租数量 |
 | POST | `/center/house/xiaoquAggList` | 变更 | 地图查询指定条件房源列表 |
 | GET | `/center/identity/profile` | 新增 | 查看实名档案（经纪人） |
 | POST | `/center/identity/verify` | 新增 | 提交实名核验（经纪人） |

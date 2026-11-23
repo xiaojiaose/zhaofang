@@ -12,7 +12,10 @@ import (
 func Timer() {
 	go func() {
 		var option []cron.Option
-		option = append(option, cron.WithSeconds())
+		option = append(option,
+			cron.WithSeconds(),
+			cron.WithChain(cron.SkipIfStillRunning(cron.DefaultLogger)),
+		)
 		// 清理DB定时任务
 		_, err := global.GVA_Timer.AddTaskByFunc("ClearDB", "@daily", func() {
 			err := task.ClearTable(global.GVA_DB) // 定时任务方法定在task文件包中
@@ -81,9 +84,8 @@ func Timer() {
 		}
 
 		// 权益批次到期：按有效总容量核算，超额时下架或取消推广。
-		// 每 5 分钟一次。和房源到期同一个量级的频率——批次到期是按天算的，
-		// 几分钟延迟对业务无影响，但这个任务要逐套房源处理，跑太频繁会叠加。
-		_, err = global.GVA_Timer.AddTaskByFunc("EntitlementExpiry", "0 */5 * * * *", func() {
+		// 每天两次（00:00、12:00）。权益有效期按天计算，不需要高频扫描。
+		_, err = global.GVA_Timer.AddTaskByFunc("EntitlementExpiry", "0 0 */12 * * *", func() {
 			if err := task.EntitlementExpiry(global.GVA_DB); err != nil {
 				fmt.Println("timer EntitlementExpiry error:", err)
 			}
@@ -92,10 +94,9 @@ func Timer() {
 			fmt.Println("add EntitlementExpiry error:", err)
 		}
 
-		// R-01：到期房源自动下架。每 5 分钟一次。
-		// 频率不需要更高——窗口是按天算的，5 分钟的延迟对业务无影响，
-		// 但每分钟跑一次会在房源量大时反复扫表。
-		_, err = global.GVA_Timer.AddTaskByFunc("ResourceExpiry", "0 */5 * * * *", func() {
+		// R-01：到期房源自动下架。每天两次（00:00、12:00）。
+		// 到期窗口按天计算，不需要高频扫描。
+		_, err = global.GVA_Timer.AddTaskByFunc("ResourceExpiry", "0 0 */12 * * *", func() {
 			if err := task.ResourceExpiry(global.GVA_DB); err != nil {
 				fmt.Println("timer ResourceExpiry error:", err)
 			}

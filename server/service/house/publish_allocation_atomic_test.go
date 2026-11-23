@@ -23,7 +23,7 @@ func TestCreateResourceRollsBackWhenSlotUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.MembershipUserBenefit{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}, &human.IdentityVerification{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.MembershipUserBenefit{}, &membership.MembershipUserBenefitRecord{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}, &human.IdentityVerification{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
@@ -124,7 +124,7 @@ func TestPromotionSlotCanBeReplacedWithoutExceedingQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.MembershipUserBenefit{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &houseModel.Resource{}, &membership.MembershipUserBenefit{}, &membership.MembershipUserBenefitRecord{}, &houseModel.VirtualNumberBinding{}, &houseModel.CallRecord{}, &audit.AuditEvent{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldIndex, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG

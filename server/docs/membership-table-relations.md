@@ -137,3 +137,5 @@ ORDER BY id;
 - 直租查看权益到期后停止使用该批次的剩余次数。
 
 因此，单个录房批次到期并不直接决定某套房源下架；只要其他有效批次提供的总容量足够，房源仍可保持在架。
+
+推广操作和权益到期处理会写入 `membership_user_benefit_records`，但不绑定具体的 `membership_user_benefits` 批次：推广是按用户维度的并发总容量核算。推广时记录 `action = consume`、`change_amount = -1`；取消推广或权益到期释放时记录 `action = release`、`change_amount = 1`。

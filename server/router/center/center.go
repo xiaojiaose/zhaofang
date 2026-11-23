@@ -64,6 +64,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		public.POST("/house/share/list", resourceApi.SharedMapList)
 		houseRouterRecord.POST("house/share", resourceApi.CreateShare)
 		houseRouter.POST("house/xiaoquAgg", resourceApi.ListByXiaoquAgg)
+		houseRouter.POST("house/xiaoquPromotionAgg", resourceApi.ListByXiaoquPromotionAgg)
 		houseRouter.POST("house/xiaoquAggList", resourceApi.ListByXiaoquAggList)
 		houseRouterRecord.POST("house/listByXiaoqu", resourceApi.ListByXiaoquId)
 		houseRouterRecord.POST("house/my", resourceApi.ListByUserId)

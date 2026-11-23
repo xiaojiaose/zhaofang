@@ -17,41 +17,47 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const expireBatchSize = 100
+const expireBatchSize = 1000
 
 // EntitlementExpiry reconciles resources against total active capacity.
 func EntitlementExpiry(db *gorm.DB) error {
-	entitlement := membershipService.EntitlementService{}
-	if _, err := entitlement.ExpireMemberships(expireBatchSize); err != nil {
-		global.GVA_LOG.Error("会员到期状态更新失败", zap.Error(err))
+	if db == nil {
+		return errors.New("数据库未初始化")
 	}
-	lots, err := entitlement.ClaimExpiredLots(expireBatchSize)
-	if err != nil {
+	entitlement := membershipService.EntitlementService{}
+	if _, err := entitlement.ExpireMembershipsWithDB(db, expireBatchSize); err != nil {
+		global.GVA_LOG.Error("会员到期状态更新失败", zap.Error(err))
 		return err
 	}
-	var firstErr error
-	for _, lot := range lots {
-		changed, err := reconcileExpiredLot(db, lot)
-		if releaseErr := entitlement.ReleaseExpiryClaim(lot.ID, lot.ExpiryClaimToken); releaseErr != nil && err == nil {
-			err = releaseErr
-		}
+	for {
+		lots, err := entitlement.ClaimExpiredLotsWithDB(db, expireBatchSize)
 		if err != nil {
-			global.GVA_LOG.Error("权益到期核算失败，将重试", zap.Uint("lotID", lot.ID), zap.Error(err))
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
+			return err
 		}
-		if len(changed) > 0 && global.Gva_ResourceSearch != nil {
-			if err := (&houseService.ResourceService{}).SyncIndexByIDs(changed); err != nil {
-				global.GVA_LOG.Error("权益到期索引同步失败", zap.Error(err))
+		if len(lots) == 0 {
+			return nil
+		}
+		for _, lot := range lots {
+			changed, reconcileErr := reconcileExpiredLot(db, lot)
+			if releaseErr := entitlement.ReleaseExpiryClaimWithDB(db, lot.ID, lot.ExpiryClaimToken); releaseErr != nil && reconcileErr == nil {
+				reconcileErr = releaseErr
+			}
+			if reconcileErr != nil {
+				global.GVA_LOG.Error("权益到期核算失败，将重试", zap.Uint("lotID", lot.ID), zap.Error(reconcileErr))
+				return reconcileErr
+			}
+			if len(changed) > 0 && global.Gva_ResourceSearch != nil {
+				if syncErr := (&houseService.ResourceService{}).SyncIndexByIDs(changed); syncErr != nil {
+					global.GVA_LOG.Error("权益到期索引同步失败", zap.Error(syncErr))
+				}
 			}
 		}
 	}
-	return firstErr
 }
 
 func reconcileExpiredLot(db *gorm.DB, lot membershipModel.MembershipUserBenefit) ([]uint, error) {
+	// lot 只用于标识本次到期触发器；录房和推广房源不归属于任何权益批次。
+	// 这里按用户当前所有有效同类型权益的总容量核算实际房源数量。
 	var changed []uint
 	err := db.Transaction(func(tx *gorm.DB) error {
 		var user system.SysUser
@@ -91,6 +97,11 @@ func reconcileExpiredLot(db *gorm.DB, lot membershipModel.MembershipUserBenefit)
 				if err := tx.Model(&houseModel.Resource{}).Where("id = ?", resource.ID).Updates(map[string]interface{}{"status": houseModel.ResourceStatusOffShelf, "off_shelf_reason": houseModel.OffShelfReasonEntitlementExpired, "off_shelf_source": "system", "updated_last_at": now, "is_promoted": false}).Error; err != nil {
 					return err
 				}
+				if resource.IsPromoted {
+					if err := houseService.WritePromotionLedgerTx(tx, lot.UserID, resource.ID, "release", 1, "权益到期下架释放推广位"); err != nil {
+						return err
+					}
+				}
 				if err := (&houseService.VirtualNumberService{}).ReleaseByResource(tx, resource.ID, "权益到期下架"); err != nil {
 					return err
 				}
@@ -107,6 +118,9 @@ func reconcileExpiredLot(db *gorm.DB, lot membershipModel.MembershipUserBenefit)
 			for i := int64(0); i < excess; i++ {
 				resource := promoted[i]
 				if err := tx.Model(&houseModel.Resource{}).Where("id = ?", resource.ID).Updates(map[string]interface{}{"is_promoted": false, "updated_last_at": now}).Error; err != nil {
+					return err
+				}
+				if err := houseService.WritePromotionLedgerTx(tx, lot.UserID, resource.ID, "release", 1, "推广权益到期释放推广位"); err != nil {
 					return err
 				}
 				if err := (&auditService.RecorderService{}).Record(tx, auditService.Event{EventType: auditModel.EventEntitlementExpired, ObjectType: auditModel.ObjectResource, ObjectID: resource.ID, OperatorType: auditModel.OperatorSystem, Source: auditModel.SourceTimer, BeforeState: "promoted", AfterState: "not_promoted", Reason: "promotion_entitlement_expired", ReasonText: "有效推广额度不足，按最近推广时间取消"}); err != nil {

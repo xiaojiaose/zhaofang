@@ -1251,10 +1251,10 @@ PROMOTION_QUOTA_INSUFFICIENT
 
 | 任务 | 频率 | 处理 |
 | --- | --- | --- |
-| ResourceExpiry | 每分钟或每 5 分钟 | 普通房源到期下架，释放推广位 |
+| ResourceExpiry | 每日 2 次 | 普通房源到期下架，释放推广位 |
 | InviteExpiry | 每分钟 | 48 小时未授权邀约置为过期 |
-| MembershipExpiry | 每分钟或每小时 | 标记会员及独立权益到期；按有效总容量核算房源 |
-| EntitlementResourceExpiry | 每分钟 | 扫描过期权益批次；容量不足时按最近上架或推广顺序处理 |
+| MembershipExpiry | 每日 2 次 | 标记会员及独立权益到期；按有效总容量核算房源 |
+| EntitlementExpiry | 每日 2 次 | 扫描过期权益批次；按用户有效总容量核算，容量不足时按最近上架或推广顺序处理 |
 | VirtualNumberExpiry | 每分钟 | 下架房源虚拟号解绑 |
 | StatisticsAggregate | 每日 | 生成数据中心日汇总 |
 | PopupCleanup | 每日 | 清理超出保留期的投放记录 |

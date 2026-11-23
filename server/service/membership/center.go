@@ -176,12 +176,19 @@ func (service *EntitlementService) GetCenterView(userID uint) (*CenterView, erro
 // ClaimExpiredLots also reclaims expired lots with unfinished reconciliation.
 // A lease lets another worker resume if the process stops mid-batch.
 func (service *EntitlementService) ClaimExpiredLots(limit int) ([]membership.MembershipUserBenefit, error) {
+	return service.ClaimExpiredLotsWithDB(global.GVA_DB, limit)
+}
+
+func (service *EntitlementService) ClaimExpiredLotsWithDB(db *gorm.DB, limit int) ([]membership.MembershipUserBenefit, error) {
+	if db == nil {
+		return nil, errors.New("数据库未初始化")
+	}
 	if limit <= 0 {
 		limit = 100
 	}
 	now := time.Now()
 	var candidates []membership.MembershipUserBenefit
-	err := global.GVA_DB.Where("expires_at IS NOT NULL AND expires_at <= ?", now).
+	err := db.Where("expires_at IS NOT NULL AND expires_at <= ?", now).
 		Where("expiry_claim_until IS NULL OR expiry_claim_until <= ?", now).
 		Where("status = ? OR (status = ? AND expiry_reconciled = ?)",
 			membership.LotStatusActive, membership.LotStatusExpired, false).
@@ -192,7 +199,7 @@ func (service *EntitlementService) ClaimExpiredLots(limit int) ([]membership.Mem
 	claimed := make([]membership.MembershipUserBenefit, 0, len(candidates))
 	for _, lot := range candidates {
 		token, until := uuid.NewString(), now.Add(30*time.Minute)
-		result := global.GVA_DB.Model(&membership.MembershipUserBenefit{}).
+		result := db.Model(&membership.MembershipUserBenefit{}).
 			Where("id = ? AND status IN ? AND (expiry_claim_until IS NULL OR expiry_claim_until <= ?)", lot.ID, []string{membership.LotStatusActive, membership.LotStatusExpired}, now).
 			Updates(map[string]interface{}{"status": membership.LotStatusExpired, "expiry_claim_token": token, "expiry_claim_until": until})
 		if result.Error != nil {
@@ -207,7 +214,14 @@ func (service *EntitlementService) ClaimExpiredLots(limit int) ([]membership.Mem
 }
 
 func (service *EntitlementService) ReleaseExpiryClaim(lotID uint, token string) error {
-	return global.GVA_DB.Model(&membership.MembershipUserBenefit{}).
+	return service.ReleaseExpiryClaimWithDB(global.GVA_DB, lotID, token)
+}
+
+func (service *EntitlementService) ReleaseExpiryClaimWithDB(db *gorm.DB, lotID uint, token string) error {
+	if db == nil {
+		return errors.New("数据库未初始化")
+	}
+	return db.Model(&membership.MembershipUserBenefit{}).
 		Where("id = ? AND expiry_claim_token = ?", lotID, token).
 		Updates(map[string]interface{}{"expiry_claim_token": "", "expiry_claim_until": nil}).Error
 }
@@ -228,13 +242,20 @@ func (service *EntitlementService) ReleaseExpiryClaim(lotID uint, token string) 
 //
 // 返回翻转的条数。
 func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
+	return service.ExpireMembershipsWithDB(global.GVA_DB, limit)
+}
+
+func (service *EntitlementService) ExpireMembershipsWithDB(db *gorm.DB, limit int) (int, error) {
+	if db == nil {
+		return 0, errors.New("数据库未初始化")
+	}
 	if limit <= 0 {
 		limit = 100
 	}
 	now := time.Now()
 
 	var candidates []membership.MembershipUserLevelPackage
-	err := global.GVA_DB.
+	err := db.
 		Where("status IN ?", []string{membership.MembershipActive, membership.MembershipPending}).
 		Where("expires_at IS NOT NULL AND expires_at <= ?", now).
 		Order("expires_at asc, id asc").
@@ -248,7 +269,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 	for _, instance := range candidates {
 		// 带状态条件，和 ExpireLots 同样的理由：
 		// 多实例部署时只有一个实例的更新生效。
-		res := global.GVA_DB.Model(&membership.MembershipUserLevelPackage{}).
+		res := db.Model(&membership.MembershipUserLevelPackage{}).
 			Where("id = ? AND status IN ?", instance.ID, []string{membership.MembershipActive, membership.MembershipPending}).
 			Update("status", membership.MembershipExpired)
 		if res.Error != nil {
@@ -260,7 +281,7 @@ func (service *EntitlementService) ExpireMemberships(limit int) (int, error) {
 	}
 	// Pending renewals become active at their start time. Reads also check the
 	// timestamps, so a delayed job does not interrupt a paid membership.
-	res := global.GVA_DB.Model(&membership.MembershipUserLevelPackage{}).
+	res := db.Model(&membership.MembershipUserLevelPackage{}).
 		Where("status = ? AND starts_at <= ? AND (expires_at IS NULL OR expires_at > ?)", membership.MembershipPending, now, now).
 		Update("status", membership.MembershipActive)
 	if res.Error != nil {

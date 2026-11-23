@@ -378,146 +378,145 @@ func applyHouseSourceCondition(condition *searchx.Condition, houseSource string,
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.ResourceSearch   true  "查询条件"
-// @Success   200   {object}  response.Response{data=[]response.XiaoquRsp}  "返回小区列表 包含每个小区的房源数量（聚合）"
+// @Success  200   {object}  response.Response{data=[]response.XiaoquRsp}  "返回小区列表，num 为房源数量"
 // @Router    /center/house/xiaoquAgg [post]
 func (h *HouseResourceApi) ListByXiaoquAgg(c *gin.Context) {
 	var req request.ResourceSearch
-	err := c.ShouldBindJSON(&req)
-	if err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
 	global.GVA_LOG.Info("xiaoquAgg 参数", zap.String("req", fmt.Sprintf("%+v", req)))
-
-	condition := searchx.Condition{
-		Terms: []searchx.Term{
-			{Field: "status", Value: house.ResourceStatusOnShelf},
-		},
-		Ors: []searchx.Condition{
-			{
-				Terms: []searchx.Term{},
-			},
-		},
-		Nots: []searchx.Condition{
-			{
-				Terms: []searchx.Term{},
-			},
-		},
-		Aggs: []searchx.Agg{
-			{Field: "xiaoqu_id"},
-		},
+	xiaoquAgg, err := aggregateXiaoqu(c, req, false)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
 	}
+	response.OkWithDetailed(buildXiaoquAggResponse(xiaoquAgg), "获取成功", c)
+}
 
+// @Tags      Center
+// @Summary   [本期新增] 地图聚合查询小区急租数量
+// @Description 使用与 xiaoquAgg 相同的筛选条件，仅统计推广房源数量；返回字段 num 表示急租数量。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      request.ResourceSearch   true  "查询条件"
+// @Success  200   {object}  response.Response{data=[]response.XiaoquRsp}  "返回小区急租数量"
+// @Router    /center/house/xiaoquPromotionAgg [post]
+func (h *HouseResourceApi) ListByXiaoquPromotionAgg(c *gin.Context) {
+	var req request.ResourceSearch
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	xiaoquAgg, err := aggregateXiaoqu(c, req, true)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(buildXiaoquAggResponse(xiaoquAgg), "获取成功", c)
+}
+
+func buildXiaoquAggResponse(agg map[string]int) []response.XiaoquRsp {
+	list := make([]response.XiaoquRsp, 0, len(agg))
+	for id, num := range agg {
+		xID, _ := strconv.Atoi(id)
+		name := ""
+		if xiaoqu, err := XiaoQuService.GetInfo(uint(xID)); err == nil {
+			name = xiaoqu.Name
+		}
+		list = append(list, response.XiaoquRsp{Id: xID, Name: name, Num: num})
+	}
+	return list
+}
+
+func aggregateXiaoqu(c *gin.Context, req request.ResourceSearch, promotedOnly bool) (map[string]int, error) {
+	condition := searchx.Condition{
+		Terms: []searchx.Term{{Field: "status", Value: house.ResourceStatusOnShelf}},
+		Ors:   []searchx.Condition{{Terms: []searchx.Term{}}},
+		Nots:  []searchx.Condition{{Terms: []searchx.Term{}}},
+		Aggs:  []searchx.Agg{{Field: "xiaoqu_id"}},
+	}
+	if promotedOnly {
+		condition.Terms = append(condition.Terms, searchx.Term{Field: "is_promoted", Value: "1"})
+	}
 	if len(req.Feature) > 0 {
-		for _, f := range strings.Split(req.Feature, ",") {
-			condition.Terms = append(condition.Terms, searchx.Term{Field: "feature", Value: "*" + f + "*"})
+		for _, feature := range strings.Split(req.Feature, ",") {
+			condition.Terms = append(condition.Terms, searchx.Term{Field: "feature", Value: "*" + feature + "*"})
 		}
 	}
 	if len(req.HouseType) > 0 {
-		for _, v := range houseType {
-			if strings.Contains(req.HouseType, v) {
-				continue
+		for _, value := range houseType {
+			if !strings.Contains(req.HouseType, value) {
+				condition.Nots[0].Terms = append(condition.Nots[0].Terms, searchx.Term{Field: "house_type", Value: value})
 			}
-			condition.Nots[0].Terms = append(condition.Nots[0].Terms, searchx.Term{Field: "house_type", Value: v})
 		}
 	}
-	// 临时需求：搜索整租 要求 房东房源也返回
 	if rentType := strings.TrimSpace(req.RentType); rentType != "" {
 		if rentType == "整租" {
-			// 当前出租类型只有：整租、分整租、合租、房东房源。
-			// 前台选“整租”时，业务上要同时包含“房东房源”，所以排除另外两类即可保持一次 Zinc 查询。
 			condition.Nots[0].Terms = append(condition.Nots[0].Terms,
 				searchx.Term{Field: "rent_type", Value: "分整租*"},
-				searchx.Term{Field: "rent_type", Value: "合租*"},
-			)
+				searchx.Term{Field: "rent_type", Value: "合租*"})
 		} else {
 			condition.Terms = append(condition.Terms, searchx.Term{Field: "rent_type", Value: rentType + "*"})
 		}
 	}
-	if !userHasTeamPermission(utils.GetUserID(c)) {
-		// 普通用户即使前端手工构造参数，也不能看到团队房源，这里做后端兜底过滤。
+	canSeeTeam := userHasTeamPermission(utils.GetUserID(c))
+	if !canSeeTeam {
 		condition.Terms = append(condition.Terms, searchx.Term{Field: "is_team_house", Value: "0"})
 	}
-
 	if len(req.HouseSource) > 0 {
-		applyHouseSourceCondition(&condition, req.HouseSource, userHasTeamPermission(utils.GetUserID(c)))
+		applyHouseSourceCondition(&condition, req.HouseSource, canSeeTeam)
 	}
-
 	if req.Price > 0 {
 		priceOption := ResourceService.GetPriceByOption(strconv.Itoa(req.Price))
-		g := priceOption[0]
-		l := priceOption[1]
-		condition.Ranges = append(condition.Ranges, searchx.Range{Field: "price", GreatEqual: fmt.Sprintf("%d", g), LessEqual: fmt.Sprintf("%d", l)})
+		if len(priceOption) >= 2 {
+			condition.Ranges = append(condition.Ranges, searchx.Range{Field: "price", GreatEqual: fmt.Sprintf("%d", priceOption[0]), LessEqual: fmt.Sprintf("%d", priceOption[1])})
+		}
 	}
 
-	xiaoquAgg := map[string]int{}
+	result := map[string]int{}
 	searchAgg := func(searchCondition searchx.Condition) error {
-		_, _, agg, searchErr := global.Gva_ResourceSearch.SearchAgg(context.Background(), searchCondition, searchx.QueryParams{
+		_, _, agg, err := global.Gva_ResourceSearch.SearchAgg(context.Background(), searchCondition, searchx.QueryParams{
 			Fields: []string{"id", "xiaoqu", "xiaoqu_id"},
 			Size:   0,
 		})
-		if searchErr != nil {
-			return searchErr
+		if err != nil {
+			return err
 		}
 		for id, num := range agg["xiaoqu_id"] {
-			xiaoquAgg[id] += num
+			result[id] += num
 		}
 		return nil
 	}
-
-	if len(req.XiaoquId) > 0 {
-		xiaoquIds := make([]int, 0, len(req.XiaoquId))
-		seenXiaoquIds := map[int]struct{}{}
-		for _, id := range req.XiaoquId {
-			if _, ok := seenXiaoquIds[id]; ok {
-				continue
-			}
-			seenXiaoquIds[id] = struct{}{}
-			xiaoquIds = append(xiaoquIds, id)
+	if len(req.XiaoquId) == 0 {
+		return result, searchAgg(condition)
+	}
+	seen := map[int]struct{}{}
+	ids := make([]int, 0, len(req.XiaoquId))
+	for _, id := range req.XiaoquId {
+		if _, ok := seen[id]; ok {
+			continue
 		}
-
-		const xiaoquAggChunkSize = 30
-		for start := 0; start < len(xiaoquIds); start += xiaoquAggChunkSize {
-			end := start + xiaoquAggChunkSize
-			if end > len(xiaoquIds) {
-				end = len(xiaoquIds)
-			}
-
-			chunkCondition := condition
-			chunkCondition.Ors = []searchx.Condition{{Terms: []searchx.Term{}}}
-			for _, i := range xiaoquIds[start:end] {
-				chunkCondition.Ors[0].Terms = append(chunkCondition.Ors[0].Terms, searchx.Term{Field: "xiaoqu_id", Value: strconv.Itoa(i)})
-			}
-			err = searchAgg(chunkCondition)
-			if err != nil {
-				response.FailWithMessage(err.Error(), c)
-				return
-			}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	const chunkSize = 30
+	for start := 0; start < len(ids); start += chunkSize {
+		end := start + chunkSize
+		if end > len(ids) {
+			end = len(ids)
 		}
-	} else {
-		err = searchAgg(condition)
-		if err != nil {
-			response.FailWithMessage(err.Error(), c)
-			return
+		chunk := condition
+		chunk.Ors = []searchx.Condition{{Terms: []searchx.Term{}}}
+		for _, id := range ids[start:end] {
+			chunk.Ors[0].Terms = append(chunk.Ors[0].Terms, searchx.Term{Field: "xiaoqu_id", Value: strconv.Itoa(id)})
+		}
+		if err := searchAgg(chunk); err != nil {
+			return nil, err
 		}
 	}
-
-	var list []response.XiaoquRsp
-	for id, num := range xiaoquAgg {
-		xId, _ := strconv.Atoi(id)
-		var name string
-		xiaoq, e := XiaoQuService.GetInfo(uint(xId))
-		if e == nil {
-			name = xiaoq.Name
-		}
-
-		list = append(list, response.XiaoquRsp{
-			Id:   xId,
-			Name: name,
-			Num:  num,
-		})
-	}
-	response.OkWithDetailed(list, "获取成功", c)
+	return result, nil
 }
 
 // @Tags      Center

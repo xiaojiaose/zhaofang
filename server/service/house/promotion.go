@@ -2,6 +2,7 @@ package house
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -10,9 +11,26 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	featureService "github.com/flipped-aurora/gin-vue-admin/server/service/feature"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// WritePromotionLedgerTx records a promotion slot occupancy or release.
+// Promotion slots are aggregate capacity and are intentionally not assigned
+// to a specific benefit batch, so EntitlementLotID remains zero.
+func WritePromotionLedgerTx(tx *gorm.DB, userID, resourceID uint, action string, changeAmount int, remark string) error {
+	return tx.Create(&membership.MembershipUserBenefitRecord{
+		UserID:          userID,
+		EntitlementType: membership.EntitlementPromotionSlot,
+		Action:          action,
+		ChangeAmount:    changeAmount,
+		SourceType:      "promotion",
+		ResourceID:      resourceID,
+		IdempotencyKey:  fmt.Sprintf("promotion:%s:%d:%s", action, resourceID, uuid.NewString()),
+		Remark:          remark,
+	}).Error
+}
 
 // SetPromotion occupies or releases one promotion slot. If replaceID is set,
 // releasing the old listing and occupying the new one happen atomically.
@@ -48,6 +66,9 @@ func (service *ResourceService) SetPromotion(userID, resourceID uint, enabled bo
 			if err := tx.Model(&resource).Update("is_promoted", false).Error; err != nil {
 				return err
 			}
+			if err := WritePromotionLedgerTx(tx, userID, resource.ID, "release", 1, "取消推广"); err != nil {
+				return err
+			}
 			changed = append(changed, resource.ID)
 			return nil
 		}
@@ -68,6 +89,9 @@ func (service *ResourceService) SetPromotion(userID, resourceID uint, enabled bo
 			if err := tx.Model(&previous).Update("is_promoted", false).Error; err != nil {
 				return err
 			}
+			if err := WritePromotionLedgerTx(tx, userID, previous.ID, "release", 1, "替换房源释放推广位"); err != nil {
+				return err
+			}
 			changed = append(changed, previous.ID)
 		}
 		now := time.Now()
@@ -83,6 +107,9 @@ func (service *ResourceService) SetPromotion(userID, resourceID uint, enabled bo
 		}
 
 		if err := tx.Model(&resource).Updates(map[string]interface{}{"is_promoted": true, "promoted_at": time.Now()}).Error; err != nil {
+			return err
+		}
+		if err := WritePromotionLedgerTx(tx, userID, resource.ID, "consume", -1, "推广占用推广位"); err != nil {
 			return err
 		}
 		changed = append(changed, resource.ID)

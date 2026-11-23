@@ -5103,7 +5103,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "返回小区列表 包含每个小区的房源数量（聚合）",
+                        "description": "返回小区列表，num 为房源数量",
                         "schema": {
                             "allOf": [
                                 {
@@ -5181,6 +5181,55 @@ const docTemplate = `{
                                         },
                                         "msg": {
                                             "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/xiaoquPromotionAgg": {
+            "post": {
+                "description": "使用与 xiaoquAgg 相同的筛选条件，仅统计推广房源数量；返回字段 num 表示急租数量。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 地图聚合查询小区急租数量",
+                "parameters": [
+                    {
+                        "description": "查询条件",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.ResourceSearch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "返回小区急租数量",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/response.XiaoquRsp"
+                                            }
                                         }
                                     }
                                 }
