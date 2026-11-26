@@ -6,9 +6,9 @@ import service from '@/utils/request'
 // @Router /verification/list [post]
 export const getVerificationList = (data) => {
   return service({
-    url: '/verification/list',
-    method: 'post',
-    data: data
+    url: '/house/identity/admin/list',
+    method: 'get',
+    params: data
   })
 }
 
