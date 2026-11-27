@@ -9,11 +9,11 @@ import (
 // 实名认证记录（原型 10a / 10b，R-17 / R-18）。
 //
 // 这张表的核心约束是「不保存身份证原文」：
-//   - 姓名存密文（运营要核对，必须可解）。
+//   - 姓名按产品要求明文保存，接口仍只返回脱敏姓名。
 //   - 证件号只存脱敏值，原文不落库、不进日志、不返回前端。
 //     证件号原文只在调用第三方核验时存在于内存里，核验完就丢。
 //
-// 为什么证件号连密文都不存：姓名要给运营核对，证件号不需要——
+// 为什么证件号只存脱敏值：证件号不需要回显——
 // 核验结论已经由第三方给出，保留原文只增加泄露面，不增加任何能力。
 
 // IdentityType 实名记录的身份类型。
@@ -50,8 +50,8 @@ type IdentityVerification struct {
 	UserID       uint   `json:"userId" gorm:"index:idx_identity_user,priority:2;comment:用户ID"`
 	IdentityType string `json:"identityType" gorm:"size:32;index:idx_identity_user,priority:1;comment:身份类型"`
 
-	// RealNameCipher 真实姓名密文。运营在后台核对时需要解密，所以不能只存脱敏。
-	RealNameCipher string `json:"-" gorm:"type:text;comment:真实姓名密文"`
+	// RealName 真实姓名，按当前产品要求明文保存。
+	RealName string `json:"-" gorm:"type:text;comment:真实姓名"`
 	// RealNameMasked 脱敏姓名（张*、欧阳*），列表直接展示，不用解密。
 	RealNameMasked string `json:"realNameMasked" gorm:"size:64;comment:姓名脱敏"`
 	// MaskedIDNumber 脱敏证件号（110101********34）。原文不存，所以这是唯一留痕。

@@ -16,9 +16,8 @@ type IdentityAdminQuery struct {
 	Result       string
 	// Keyword 按脱敏姓名模糊匹配。
 	//
-	// 只能匹配脱敏值（"张*"），匹配不了全名——姓名是加密存的，
-	// 密文没法做 LIKE。这是加密存储的必然代价，不是缺陷：
-	// 要支持全名搜索就得把姓名明文存一份，那等于没加密。
+	// 只能匹配脱敏值（"张*"），列表按脱敏姓名查询。
+	// 真实姓名按明文保存，但不直接返回给前端。
 	Keyword string
 
 	// Start / End 创建时间区间，半开 [Start, End)。
@@ -31,8 +30,8 @@ type IdentityAdminQuery struct {
 
 // AdminList 后台翻实名记录。
 //
-// 返回的是模型本身，而模型上的 RealNameCipher 带 json:"-"，
-// 所以密文不会进响应体。脱敏姓名和脱敏证件号会返回——
+// 返回的是模型本身，而模型上的 RealName 带 json:"-"，
+// 所以真实姓名不会进响应体。脱敏姓名和脱敏证件号会返回——
 // 运营要靠它们核对身份，而脱敏值本身不构成泄露。
 func (service *IdentityService) AdminList(q IdentityAdminQuery) ([]human.IdentityVerification, int64, error) {
 	if q.Page <= 0 {

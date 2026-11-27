@@ -28,21 +28,11 @@ type LandlordProfile struct {
 	// WxUserID 指向 wx_users.id。唯一索引：一个房东只有一份档案。
 	WxUserID uint `json:"wxUserId" gorm:"uniqueIndex;comment:房东用户ID(wx_users.id)"`
 
-	// AuthorizedPhoneCipher 微信一键授权拿到的手机号密文。
-	//
-	// 和 wx_users.mobile 的区别：那个是登录标识（明文，要用来查账号），
-	// 这个是授权留档（密文，证明"这个号在某一刻完成了授权"）。
-	// 两者通常相同，但授权是一次性事实，不该随账号手机号变更而改写。
-	AuthorizedPhoneCipher string `json:"-" gorm:"type:text;comment:授权手机号密文"`
+	// AuthorizedPhone 微信一键授权拿到的手机号，按当前产品要求明文保存。
+	AuthorizedPhone string `json:"-" gorm:"size:32;comment:授权手机号"`
 
-	// PublicPhoneCipher 房东填写的对外联系电话密文（R-11）。
-	//
-	// 这是虚拟号绑定的真实号码来源，可以和授权手机号不同——
-	// 房东可能用自己的微信授权，但留家人的电话接看房咨询。
-	//
-	// 三条硬约束同 house.VirtualNumberBinding.RealPhoneCipher：
-	// 不进日志、不返回前端、只在调用供应商绑定时解密一次。
-	PublicPhoneCipher string `json:"-" gorm:"type:text;comment:对外联系电话密文"`
+	// PublicPhone 房东填写的对外联系电话，按当前产品要求明文保存。
+	PublicPhone string `json:"-" gorm:"size:32;comment:对外联系电话"`
 	// PublicPhoneMasked 脱敏后的对外电话，给房东自己核对用（138****8000）。
 	PublicPhoneMasked string `json:"publicPhoneMasked" gorm:"comment:对外电话脱敏"`
 

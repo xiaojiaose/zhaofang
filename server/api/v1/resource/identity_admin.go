@@ -17,7 +17,7 @@ type IdentityAdminApi struct{}
 // IdentityList
 // @Tags      IdentityAdmin
 // @Summary   [本期新增] 实名记录列表（后台）
-// @Description 按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，姓名密文带 json:"-" 不会外泄，证件号明文从未入库。keyword 按脱敏姓名前缀匹配（姓名是加密存的，匹配不了全名）。
+// @Description 按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，真实姓名字段不会返回，证件号明文从未入库。
 // @Produce   application/json
 // @Param     userId        query  string  false  "用户 ID"
 // @Param     identityType  query  string  false  "身份类型：agent/landlord"

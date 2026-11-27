@@ -12,7 +12,6 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
-	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"gorm.io/gorm"
 )
 
@@ -50,16 +49,6 @@ func (service *VirtualNumberService) IsEnabled() bool {
 	return parseFeatureEnabled(param.Value)
 }
 
-// encryptKey 取加密密钥，顺带校验长度。
-// 密钥不合法时不降级成明文存储，直接拒绝绑定。
-func encryptKey() (string, error) {
-	key := global.GVA_CONFIG.VirtualCall.PhoneEncryptKey
-	if len(key) != 32 {
-		return "", errors.New("虚拟号加密密钥未配置或长度不是32字节")
-	}
-	return key, nil
-}
-
 // BindResource 为房源绑定虚拟号。房东授权完成后调用。
 //
 // 幂等：已有 active 绑定时直接返回它，不会重复向供应商申请号码——
@@ -80,15 +69,6 @@ func (service *VirtualNumberService) BindResource(resourceID, landlordUserID uin
 		return nil, err
 	}
 
-	key, err := encryptKey()
-	if err != nil {
-		return nil, err
-	}
-	cipherText, err := utils.EncryptPhone(key, realPhone)
-	if err != nil {
-		return nil, err
-	}
-
 	// 向供应商申请号码。失败就不写绑定记录——
 	// 写一条没有虚拟号的 active 绑定会让后续发 token 以为能拨。
 	provider := currentProvider()
@@ -100,7 +80,7 @@ func (service *VirtualNumberService) BindResource(resourceID, landlordUserID uin
 	binding := house.VirtualNumberBinding{
 		ResourceID:        resourceID,
 		LandlordUserID:    landlordUserID,
-		RealPhoneCipher:   cipherText,
+		RealPhone:         realPhone,
 		MaskedPhone:       house.MaskPhone(realPhone),
 		VirtualNumber:     virtualNumber,
 		Provider:          provider.Name(),
@@ -216,8 +196,12 @@ func (service *VirtualNumberService) PlaceCall(callerUserID uint, token string) 
 	claim := global.GVA_DB.Model(&house.CallRecord{}).
 		Where("id = ? AND status = ? AND expires_at > ?", record.ID, house.CallStatusPending, time.Now()).
 		Updates(map[string]interface{}{"status": house.CallStatusCalling, "started_at": time.Now()})
-	if claim.Error != nil { return claim.Error }
-	if claim.RowsAffected != 1 { return errors.New("呼叫凭证已失效，请重新获取") }
+	if claim.Error != nil {
+		return claim.Error
+	}
+	if claim.RowsAffected != 1 {
+		return errors.New("呼叫凭证已失效，请重新获取")
+	}
 
 	// 外拨单向：经纪人经虚拟号呼房东，房东侧看到经纪人真实号码。
 	providerRequestID, callErr := currentProvider().PlaceCall(binding.VirtualNumber, caller.Phone)

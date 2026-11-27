@@ -8,9 +8,6 @@ package config
 type VirtualCall struct {
 	// Provider 供应商标识，空值表示未对接，走空实现。
 	Provider string `mapstructure:"provider" json:"provider" yaml:"provider"`
-	// PhoneEncryptKey 房东真实号码的加密密钥，必须是 32 字节（AES-256）。
-	// 留空时绑定会直接拒绝——宁可功能不可用，也不要把号码明文写进库。
-	PhoneEncryptKey string `mapstructure:"phone-encrypt-key" json:"phone-encrypt-key" yaml:"phone-encrypt-key"`
 	// AppKey / AppSecret 供应商凭证，到位后填。
 	AppKey    string `mapstructure:"app-key" json:"app-key" yaml:"app-key"`
 	AppSecret string `mapstructure:"app-secret" json:"app-secret" yaml:"app-secret"`

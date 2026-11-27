@@ -105,7 +105,7 @@ func MaskIDNumber(id string) string {
 // 按 rune 处理，不能按 byte——中文名按 byte 切会切出乱码。
 // 复姓（欧阳、司马）这里只保留第一个字，没有去猜复姓：
 // 猜错比少露一个字更糟，而且脱敏姓名只是给运营做粗核对，
-// 真要核对姓名有解密后的密文字段。
+// 核验姓名按明文留存，身份证号只保留脱敏值。
 func MaskRealName(name string) string {
 	name = strings.TrimSpace(name)
 	runes := []rune(name)

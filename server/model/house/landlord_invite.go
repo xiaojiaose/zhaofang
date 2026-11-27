@@ -82,10 +82,10 @@ type LandlordInvite struct {
 	ExpiresAt    time.Time  `json:"expiresAt" gorm:"index:idx_invite_status_expires,priority:2;comment:邀约到期时间"`
 	AuthorizedAt *time.Time `json:"authorizedAt" gorm:"comment:授权时间"`
 
-	// AuthorizedPhoneCipher 授权时的手机号密文，授权事实的留档。
-	AuthorizedPhoneCipher string `json:"-" gorm:"type:text;comment:授权手机号密文"`
-	// PublicPhoneCipher 房东填的对外电话密文，虚拟号绑定的来源。
-	PublicPhoneCipher string `json:"-" gorm:"type:text;comment:对外电话密文"`
+	// AuthorizedPhone 授权时的手机号，按当前产品要求明文保存。
+	AuthorizedPhone string `json:"-" gorm:"size:32;comment:授权手机号"`
+	// PublicPhone 房东填的对外电话，按当前产品要求明文保存。
+	PublicPhone string `json:"-" gorm:"size:32;comment:对外电话"`
 
 	// CommissionEnabled 房东是否给经纪人佣金（R-13）。
 	// 单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，

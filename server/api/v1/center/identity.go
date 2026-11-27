@@ -107,7 +107,7 @@ func (a *IdentityApi) submit(c *gin.Context, userID uint, identityType string) {
 		return
 	}
 
-	// 只回脱敏值。record 上的 RealNameCipher 打了 json:"-"，
+	// 只回脱敏值。record 上的 RealName 打了 json:"-"，
 	// 这里仍然显式挑字段，不把整个结构体丢出去。
 	response.OkWithDetailed(gin.H{
 		"verified":       record.IsVerified(),

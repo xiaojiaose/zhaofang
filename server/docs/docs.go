@@ -7620,7 +7620,7 @@ const docTemplate = `{
         },
         "/house/identity/admin/list": {
             "get": {
-                "description": "按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，姓名密文带 json:\"-\" 不会外泄，证件号明文从未入库。keyword 按脱敏姓名前缀匹配（姓名是加密存的，匹配不了全名）。",
+                "description": "按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，真实姓名字段不会返回，证件号明文从未入库。",
                 "produces": [
                     "application/json"
                 ],
@@ -9086,7 +9086,7 @@ const docTemplate = `{
         },
         "/landlord/profile": {
             "get": {
-                "description": "返回实名状态和脱敏后的对外电话。不返回任何明文号码或密文。",
+                "description": "返回实名状态和脱敏后的对外电话，不返回对外电话明文。",
                 "produces": [
                     "application/json"
                 ],
@@ -14067,10 +14067,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "app-secret": {
-                    "type": "string"
-                },
-                "phone-encrypt-key": {
-                    "description": "PhoneEncryptKey 房东真实号码的加密密钥，必须是 32 字节（AES-256）。\n留空时绑定会直接拒绝——宁可功能不可用，也不要把号码明文写进库。",
                     "type": "string"
                 },
                 "provider": {

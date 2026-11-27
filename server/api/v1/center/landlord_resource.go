@@ -115,7 +115,7 @@ func (a *LandlordResourceApi) OffShelf(c *gin.Context) {
 // Profile
 // @Tags      Landlord
 // @Summary   [本期新增] 房东查看自己的档案
-// @Description 返回实名状态和脱敏后的对外电话。不返回任何明文号码或密文。
+// @Description 返回实名状态和脱敏后的对外电话，不返回对外电话明文。
 // @Produce   application/json
 // @Success   200   {object}  response.Response{data=object}  "房东档案"
 // @Router    /landlord/profile [get]
@@ -132,7 +132,7 @@ func (a *LandlordResourceApi) Profile(c *gin.Context) {
 		response.FailWithMessage("获取失败", c)
 		return
 	}
-	// 只回脱敏值和状态。密文字段在 model 上已经是 json:"-"，
+	// 只回脱敏值和状态。明文字段在 model 上已经是 json:"-"，
 	// 这里再显式挑字段返回，双重保险。
 	response.OkWithDetailed(gin.H{
 		"identityStatus":    profile.IdentityStatus,

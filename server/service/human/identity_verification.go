@@ -7,7 +7,6 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
-	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"gorm.io/gorm"
 )
 
@@ -16,28 +15,10 @@ import (
 // 四条硬约束，顺序就是代码里的顺序：
 //  1. 格式校验不过不调第三方（原型 10a 明确要求）。
 //  2. 第三方核验失败不能变成已实名。
-//  3. 不保存身份证原文——只存脱敏值，连密文都不存。
+//  3. 不保存身份证原文——只存脱敏值。
 //  4. 档案不可由用户编辑。
 
 type IdentityService struct{}
-
-// identityEncryptKey 姓名密文的加密密钥。
-//
-// 复用虚拟号那把密钥（config: virtual-call.phone-encrypt-key）。
-// 配置段的名字比实际用途窄了，这是个已知的命名问题，但没有改：
-// config.yaml 不在 git 里，改 key 名会让所有已部署环境在运维手动改配置前
-// 静默取不到密钥。要改的话得连发布流程一起安排，不能顺手改。
-//
-// 共用一把密钥的后果是密钥轮换的影响面变大（虚拟号和实名的密文一起失效），
-// 但轮换本来就会让已有密文全部解不开，多一个使用方不改变这个事实，
-// 只会多一个需要重新采集的字段。
-func identityEncryptKey() (string, error) {
-	key := global.GVA_CONFIG.VirtualCall.PhoneEncryptKey
-	if len(key) != 32 {
-		return "", errors.New("敏感信息加密密钥未配置或长度不是32字节")
-	}
-	return key, nil
-}
 
 // SubmitRequest 用户提交实名核验。
 //
@@ -87,15 +68,6 @@ func (service *IdentityService) Submit(req SubmitRequest) (*human.IdentityVerifi
 		return existing, nil
 	}
 
-	key, err := identityEncryptKey()
-	if err != nil {
-		return nil, err
-	}
-	nameCipher, err := utils.EncryptSensitive(key, name)
-	if err != nil {
-		return nil, errors.New("姓名加密失败")
-	}
-
 	// ===== 调用第三方 =====
 	provider := currentIdentityProvider()
 	requestID, passed, failReason, err := provider.Verify(name, idNumber)
@@ -113,7 +85,7 @@ func (service *IdentityService) Submit(req SubmitRequest) (*human.IdentityVerifi
 	record := human.IdentityVerification{
 		UserID:            req.UserID,
 		IdentityType:      req.IdentityType,
-		RealNameCipher:    nameCipher,
+		RealName:          name,
 		RealNameMasked:    human.MaskRealName(name),
 		MaskedIDNumber:    human.MaskIDNumber(idNumber),
 		Provider:          provider.Name(),
@@ -187,20 +159,11 @@ func (service *IdentityService) VerifyManually(req VerifyManuallyRequest) (*huma
 		return nil, errors.New("身份证号格式不正确")
 	}
 
-	key, err := identityEncryptKey()
-	if err != nil {
-		return nil, err
-	}
-	nameCipher, err := utils.EncryptSensitive(key, name)
-	if err != nil {
-		return nil, errors.New("姓名加密失败")
-	}
-
 	now := time.Now()
 	record := human.IdentityVerification{
 		UserID:         req.UserID,
 		IdentityType:   req.IdentityType,
-		RealNameCipher: nameCipher,
+		RealName:       name,
 		RealNameMasked: human.MaskRealName(name),
 		MaskedIDNumber: human.MaskIDNumber(idNumber),
 		Result:         human.IdentityVerified,
@@ -210,7 +173,7 @@ func (service *IdentityService) VerifyManually(req VerifyManuallyRequest) (*huma
 		FailReason:     req.Remark,
 	}
 
-	err = global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&record).Error; err != nil {
 			return err
 		}
@@ -224,7 +187,7 @@ func (service *IdentityService) VerifyManually(req VerifyManuallyRequest) (*huma
 
 // IdentityProfile 实名档案，对外展示用（原型 10b）。
 //
-// 不直接返回 human.IdentityVerification：那个结构体带 RealNameCipher，
+// 不直接返回 human.IdentityVerification：那个结构体带 RealName，
 // 虽然打了 json:"-"，但依赖一个 tag 来保证不泄露太脆弱——
 // 这里显式挑字段，多一道保险。
 type IdentityProfile struct {

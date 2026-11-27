@@ -12,7 +12,7 @@ import (
 // 外呼是单向的：经纪人经虚拟号呼房东，房东侧看到的是经纪人真实号码，
 // 来电显示「找房集市」。房东不能反向通过虚拟号呼经纪人。
 //
-// 真实号码只在授权域内保存（密文），外部任何接口都只能拿到呼叫 token。
+// 真实号码只在授权域内保存，外部任何接口都只能拿到呼叫 token。
 const (
 	// VirtualNumberParamKey 功能开关的配置键，存 sys_params。
 	// 供应商到位前默认关闭——开关打开但没有供应商会让用户点了拨打没反应，
@@ -58,13 +58,8 @@ type VirtualNumberBinding struct {
 	ResourceID     uint `json:"resourceId" gorm:"index:idx_binding_resource_status,priority:1;comment:房源ID"`
 	LandlordUserID uint `json:"landlordUserId" gorm:"index;comment:房东用户ID"`
 
-	// RealPhoneCipher 房东真实号码的密文。
-	//
-	// 这个字段是整张表最敏感的东西，三条硬约束：
-	//   1. 不进日志（日志里只允许出现 masked_phone）。
-	//   2. 不返回前端，任何响应体都不带它。
-	//   3. 只在调用供应商绑定接口时解密一次，用完即弃。
-	RealPhoneCipher string `json:"-" gorm:"type:text;comment:真实号码密文"`
+	// RealPhone 房东真实号码，按当前产品要求明文保存；不返回前端。
+	RealPhone string `json:"-" gorm:"size:32;comment:真实号码"`
 	// MaskedPhone 脱敏号码，给后台和日志用，例如 138****8000。
 	MaskedPhone string `json:"maskedPhone" gorm:"comment:脱敏号码"`
 

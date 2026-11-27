@@ -142,7 +142,7 @@ featureEnabled(feature)             全局功能开关
 
 落地要求：
 
-1. `wx_users` 现有字段只有 `mobile`、`openid`、`nickname`、`headimgurl`、`sex`，房东功能需要补的字段（授权手机号、对外电话密文、实名状态、虚拟号绑定引用等）放独立的房东档案表，按 `wx_user_id` 关联，不要堆在 `wx_users` 上。
+1. `wx_users` 现有字段只有 `mobile`、`openid`、`nickname`、`headimgurl`、`sex`，房东功能需要补的字段（授权手机号、对外电话、实名状态、虚拟号绑定引用等）放独立的房东档案表，按 `wx_user_id` 关联，不要堆在 `wx_users` 上。
 2. `wx_users` 的 `mobile` 和 `openid` 要加唯一索引。表是空的，不需要排重和并账。
 3. 房东端的所有接口都不挂在后台路由组上，和经纪人端物理隔开。
 
@@ -203,7 +203,7 @@ featureEnabled(feature)             全局功能开关
 #### 其他落地要求
 
 1. 房东在 `wx_users`，经纪人在 `sys_users`，分表即分角色，不需要在房东侧做角色字段。
-2. 房东特有字段（授权手机号、对外电话密文、实名状态、虚拟号绑定引用）放在独立的房东档案表，按 `wx_user_id` 关联，不要堆在 `wx_users` 上——那张表保持"微信身份"的最小集合。
+2. 房东特有字段（授权手机号、对外电话、实名状态、虚拟号绑定引用）放在独立的房东档案表，按 `wx_user_id` 关联，不要堆在 `wx_users` 上——那张表保持"微信身份"的最小集合。
 3. `wx_users` 不是死代码，是房东功能的落地表。要清理的是 `service/human/human.go`（153 行里 63 行是注释，唯一存活的 `GetUserPage` 零调用方）和 `model/human/request/` 下那两个无人引用的结构体，这些要重写而不是复用。
 4. 房源表的 `landlord_user_id` 指向 `wx_users.id`，不是 `sys_users.id`。`model/house/resource.go` 的字段注释要同步改掉，`resource_ownership.go` 里 `BelongsToLandlord` 的语义也要相应说明——它比较的是房东侧的 ID，和 `Owner`（经纪人，`sys_users.id`）来自不同的表，两者数值可能相同但含义无关。
 
@@ -866,7 +866,7 @@ membership_usage_logs
 | R-08 | 后台驳回 | 固定 reason_code 字典和 reason_text；新增 RejectResource 方法 | 校验待审核状态、原因码和 other 的说明；写审核历史后更新状态；历史保存文本快照 | 缺原因或非法原因拒绝；经纪人可看到驳回原因 |
 | R-09 | 经纪人、房东、后台下架 | 增加 rental_period、off_shelf_reason；统一 OffShelfResourceService | rented 原因必须带签约周期；写操作人、来源、时间和手机号快照；保留 3 年 | 缺周期不能下架；周期不对外返回；后台可统计 |
 | R-10 | 经纪人创建邀约、房东授权页 | 邀约保存房源信息、token hash、授权人和授权快照 | 经纪人只建邀约；授权接口校验 token、状态、有效期和微信手机号，提交时创建房源；客服代办单独记录来源 | 经纪人不能替授权；旧 token 不能复用；授权前不创建房源 |
-| R-11 | 授权完成、点击拨打、房源下架 | 增加 public_phone 密文、virtual_number_bindings、call_records；抽象 VirtualCallProvider | 授权后分配虚拟号；发放短期 call_token；下架/到期解绑；保存供应商请求号和重试 | 不返回真实号码；下架后 token 失效；呼叫失败可查 |
+| R-11 | 授权完成、点击拨打、房源下架 | 增加 public_phone 明文、virtual_number_bindings、call_records；抽象 VirtualCallProvider | 授权后分配虚拟号；发放短期 call_token；下架/到期解绑；保存供应商请求号和重试 | 不返回真实号码；下架后 token 失效；呼叫失败可查 |
 | R-12 | 邀约创建、授权、每分钟过期任务 | 增加 expires_at 和 invite status；新增 InviteExpiryTask | 创建时加 48 小时；授权前条件判断；任务只更新 pending_owner_auth 且过期记录；关闭分享 token | 边界时间正确；任务幂等；重新发起产生新邀约 |
 | R-13 | 房东授权和房东编辑 | 增加 commission_enabled、commission_amount、commission_snapshot | 金额校验非负；授权时保存经纪人和佣金快照；修改生成新版本；平台不自动结算 | 无佣金不展示金额；佣金归邀约经纪人；历史快照不被覆盖 |
 | R-14 | 邀约、录入、导入和查询 | 不建立小区+门牌唯一索引；所有关系使用资源 ID | 重复门牌只提示不阻断；额度、联系方式和上下架均按资源 ID；后台支持重复门牌查询 | 同门牌多条房源可并存；一条下架不影响其他条 |
@@ -990,7 +990,7 @@ member/admin -> left
 
 注意 `is_promoted` 就是「置顶」，两者是同一个概念，不要再加 `is_top` 字段。
 
-**`public_phone` 不放在房源表上。** 一个房东可能有多套房源，号码存成每套一份会出现同一房东不同房源号码不一致；而房东在「我的房源」里改对外电话时，预期是全部房源一起生效。正确做法是放在房东档案表上按 `user_id` 挂一份（密文），房源表只通过 `virtual_number_id` 引用绑定关系。
+**`public_phone` 不放在房源表上。** 一个房东可能有多套房源，号码存成每套一份会出现同一房东不同房源号码不一致；而房东在「我的房源」里改对外电话时，预期是全部房源一起生效。正确做法是放在房东档案表上按 `user_id` 挂一份，房源表只通过 `virtual_number_id` 引用绑定关系。
 
 长租价格和返佣直接使用现有 `price`、`commission_price`，不增加重复的长租字段，也不进行旧价格、返佣回填。
 
@@ -1075,7 +1075,7 @@ created_at
 
 建议使用“房源 + 查看用户 + 事件类型 + 有效窗口”的业务幂等策略，并在事务中锁定用户额度。不能只用前端按钮防重复。
 
-virtual_number_bindings：保存房源、真实号码密文、虚拟号码、供应商、有效期和失效时间。
+virtual_number_bindings：保存房源、真实号码、虚拟号码、供应商、有效期和失效时间。
 
 call_records：保存呼叫 token、发起人、房源、供应商请求号、状态、开始和结束时间。
 
@@ -1308,7 +1308,7 @@ xiaoqu_id
 
 ### 10.3 隐私和日志
 
-- 身份证号、授权手机号、房东对外电话和真实号码加密或脱敏保存。
+- 身份证号只保存脱敏值；授权手机号、房东对外电话和虚拟号绑定真实号码按当前产品要求明文保存，接口只返回脱敏值。
 - 日志不得打印身份证原文、完整手机号或虚拟号供应商密钥。
 - 普通房源响应不能包含私有房东电话。
 - 房东真实号码只用于虚拟号绑定，不返回给经纪人。

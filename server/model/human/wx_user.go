@@ -17,7 +17,7 @@ import "github.com/flipped-aurora/gin-vue-admin/server/global"
 // 不要把两边的 ID 放进同一个变量传递（见 model/house/resource.go 的
 // Owner / LandlordUserID 注释）。
 //
-// 房东的扩展字段（授权手机号、对外电话密文、实名状态等）不往这里堆，
+	// 房东的扩展字段（授权手机号、对外电话、实名状态等）不往这里堆，
 // 放 LandlordProfile，按 wx_user_id 关联。这张表只保留微信身份的最小集合。
 type WxUser struct {
 	global.GVA_MODEL

@@ -9,7 +9,6 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
-	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -138,23 +137,6 @@ func (service *LandlordAuthorizationService) commit(
 	req AuthorizeRequest,
 	now time.Time,
 ) (*AuthorizeResult, error) {
-	key, keyErr := encryptKey()
-	// 密钥没配好时不写明文：授权手机号宁可不存，也不能明文落库。
-	// 这不阻断授权——授权事实靠邀约状态和时间记录，密文只是留档。
-	var authorizedCipher, publicCipher string
-	if keyErr == nil {
-		if c, err := utils.EncryptPhone(key, req.Mobile); err == nil {
-			authorizedCipher = c
-		}
-		if req.PublicPhone != "" {
-			if c, err := utils.EncryptPhone(key, req.PublicPhone); err == nil {
-				publicCipher = c
-			}
-		}
-	} else {
-		global.GVA_LOG.Error("虚拟号加密密钥未配置，授权手机号不落密文")
-	}
-
 	promise, _ := json.Marshal(map[string]interface{}{
 		"accepted":   req.PromiseAccepted,
 		"version":    req.PromiseVersion,
@@ -214,14 +196,14 @@ func (service *LandlordAuthorizationService) commit(
 		inviteUpdate := tx.Model(&house.LandlordInvite{}).
 			Where("id = ? AND status = ? AND expires_at > ?", invite.ID, house.InviteStatusPendingAuth, time.Now()).
 			Updates(map[string]interface{}{
-				"status":                  house.InviteStatusAuthorized,
-				"landlord_user_id":        landlord.ID,
-				"authorized_at":           now,
-				"authorized_phone_cipher": authorizedCipher,
-				"public_phone_cipher":     publicCipher,
-				"commission_enabled":      req.CommissionEnabled,
-				"commission_amount":       req.CommissionAmount,
-				"promise_snapshot":        string(promise),
+				"status":             house.InviteStatusAuthorized,
+				"landlord_user_id":   landlord.ID,
+				"authorized_at":      now,
+				"authorized_phone":   req.Mobile,
+				"public_phone":       req.PublicPhone,
+				"commission_enabled": req.CommissionEnabled,
+				"commission_amount":  req.CommissionAmount,
+				"promise_snapshot":   string(promise),
 			})
 		if inviteUpdate.Error != nil {
 			return inviteUpdate.Error
@@ -267,7 +249,7 @@ func (service *LandlordAuthorizationService) commit(
 		result.ResourceID = draft.ID
 
 		// 房东档案：首次授权时建，之后只补对外电话。
-		return service.upsertProfile(tx, landlord.ID, publicCipher, req.PublicPhone, now)
+		return service.upsertProfile(tx, landlord.ID, req.PublicPhone, now)
 	})
 	if err != nil {
 		return nil, err
@@ -277,14 +259,14 @@ func (service *LandlordAuthorizationService) commit(
 
 // upsertProfile 建或更新房东档案。
 func (service *LandlordAuthorizationService) upsertProfile(
-	tx *gorm.DB, wxUserID uint, publicCipher, publicPhone string, now time.Time,
+	tx *gorm.DB, wxUserID uint, publicPhone string, now time.Time,
 ) error {
 	var profile human.LandlordProfile
 	err := tx.Where("wx_user_id = ?", wxUserID).First(&profile).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return tx.Create(&human.LandlordProfile{
 			WxUserID:          wxUserID,
-			PublicPhoneCipher: publicCipher,
+			PublicPhone:       publicPhone,
 			PublicPhoneMasked: house.MaskPhone(publicPhone),
 			IdentityStatus:    human.IdentityNone,
 			FirstAuthorizedAt: &now,
@@ -300,7 +282,7 @@ func (service *LandlordAuthorizationService) upsertProfile(
 	return tx.Model(&human.LandlordProfile{}).
 		Where("id = ?", profile.ID).
 		Updates(map[string]interface{}{
-			"public_phone_cipher": publicCipher,
+			"public_phone":        publicPhone,
 			"public_phone_masked": house.MaskPhone(publicPhone),
 		}).Error
 }
