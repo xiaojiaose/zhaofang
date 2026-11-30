@@ -2,6 +2,8 @@ package membership
 
 import (
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -12,6 +14,59 @@ import (
 )
 
 const CompanyInvitationSource = "admin_invite"
+const CompanyApplicationSource = "agent_apply"
+
+var companyApplicationPhonePattern = regexp.MustCompile(`^1[0-9]{10}$`)
+
+// ApplyToCompany creates a request for an existing, enabled company.
+func (service *CompanyService) ApplyToCompany(companyID, userID uint, name, phone, remark string) (*model.CompanyJoinRequest, error) {
+	if companyID == 0 || userID == 0 {
+		return nil, errors.New("请选择公司并登录")
+	}
+	name, phone, remark = strings.TrimSpace(name), strings.TrimSpace(phone), strings.TrimSpace(remark)
+	if name == "" || len([]rune(name)) > 32 {
+		return nil, errors.New("请填写真实姓名，最多32字")
+	}
+	if !companyApplicationPhonePattern.MatchString(phone) {
+		return nil, errors.New("请输入11位手机号")
+	}
+	if len([]rune(remark)) > 255 {
+		return nil, errors.New("备注不能超过255字")
+	}
+	var application model.CompanyJoinRequest
+	err := global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var company model.Company
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&company, companyID).Error; err != nil {
+			return err
+		}
+		if !company.IsSelectable() {
+			return ErrCompanyDisabled
+		}
+		var user system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Model(&model.CompanyMember{}).Where("user_id = ?", userID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrAlreadyJoined
+		}
+		if err := tx.Model(&model.CompanyJoinRequest{}).Where("company_id = ? AND user_id = ? AND status = ? AND source IN ?", companyID, userID, model.JoinPending, []string{CompanyInvitationSource, CompanyApplicationSource}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return errors.New("该公司已有待审核申请或邀请")
+		}
+		application = model.CompanyJoinRequest{CompanyID: company.ID, UserID: user.ID, CompanyName: company.Name, ApplicantName: name, ApplicantPhone: phone, Source: CompanyApplicationSource, Status: model.JoinPending, Remark: remark}
+		return tx.Create(&application).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &application, nil
+}
 
 type CompanyInvitationView struct {
 	model.CompanyJoinRequest
@@ -45,7 +100,7 @@ func (service *CompanyService) CreateCompanyInvitation(companyID, userID, operat
 		if count > 0 {
 			return ErrAlreadyJoined
 		}
-		if err := tx.Model(&model.CompanyJoinRequest{}).Where("company_id = ? AND user_id = ? AND source = ? AND status = ?", companyID, userID, CompanyInvitationSource, model.JoinPending).Count(&count).Error; err != nil {
+		if err := tx.Model(&model.CompanyJoinRequest{}).Where("company_id = ? AND user_id = ? AND source IN ? AND status = ?", companyID, userID, []string{CompanyInvitationSource, CompanyApplicationSource}, model.JoinPending).Count(&count).Error; err != nil {
 			return err
 		}
 		if count > 0 {
@@ -70,7 +125,7 @@ func (service *CompanyService) CompanyInvitations(companyID uint, status string,
 	if pageSize <= 0 || pageSize > 100 {
 		pageSize = 10
 	}
-	q := global.GVA_DB.Model(&model.CompanyJoinRequest{}).Where("company_id = ? AND source = ?", companyID, CompanyInvitationSource)
+	q := global.GVA_DB.Model(&model.CompanyJoinRequest{}).Where("company_id = ? AND source IN ?", companyID, []string{CompanyInvitationSource, CompanyApplicationSource})
 	if status != "" {
 		q = q.Where("status = ?", status)
 	}
@@ -117,7 +172,7 @@ func (service *CompanyService) ReviewCompanyInvitation(requestID, reviewerID uin
 	}
 	// Read identifiers before locking; recheck them under lock in the transaction.
 	var initial model.CompanyJoinRequest
-	if err := global.GVA_DB.Where("id = ? AND source = ?", requestID, CompanyInvitationSource).First(&initial).Error; err != nil {
+	if err := global.GVA_DB.Where("id = ? AND source IN ?", requestID, []string{CompanyInvitationSource, CompanyApplicationSource}).First(&initial).Error; err != nil {
 		return errors.New("邀请不存在")
 	}
 	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
@@ -130,7 +185,7 @@ func (service *CompanyService) ReviewCompanyInvitation(requestID, reviewerID uin
 			return err
 		}
 		var invitation model.CompanyJoinRequest
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND company_id = ? AND user_id = ? AND source = ?", requestID, company.ID, user.ID, CompanyInvitationSource).First(&invitation).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND company_id = ? AND user_id = ? AND source IN ?", requestID, company.ID, user.ID, []string{CompanyInvitationSource, CompanyApplicationSource}).First(&invitation).Error; err != nil {
 			return err
 		}
 		if err := service.assertReviewerIsAdmin(tx, reviewerID, company.ID); err != nil {

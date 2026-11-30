@@ -32,7 +32,7 @@ var ErrCompanyDisabled = errors.New("该公司已停用，无法加入")
 
 // ListSelectable 可选择的公司列表（R-27：停用的不出现）。
 //
-// 仅返回启用中的公司；加入公司由后台操作。
+// 仅返回启用中的公司，支持名称模糊搜索。
 func (service *CompanyService) ListSelectable(keyword string) ([]membership.Company, error) {
 	db := global.GVA_DB.Model(&membership.Company{}).
 		Where("status = ?", membership.CompanyActive)

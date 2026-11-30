@@ -14,10 +14,40 @@ import (
 
 type CompanyApi struct{}
 
+type companyApplyRequest struct {
+	CompanyID uint   `json:"companyId" binding:"required"`
+	Name      string `json:"name" binding:"required"`
+	Phone     string `json:"phone" binding:"required"`
+	Remark    string `json:"remark" binding:"max=255"`
+}
+
+// Apply
+// @Tags Company
+// @Summary [本期新增] 经纪人申请加入公司
+// @Description 选择启用中的公司提交申请，公司管理员审核通过后加入。
+// @Accept json
+// @Produce json
+// @Param data body companyApplyRequest true "公司ID和申请备注"
+// @Success 200 {object} response.Response{data=object}
+// @Router /center/company/apply [post]
+func (a *CompanyApi) Apply(c *gin.Context) {
+	var req companyApplyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("请选择公司，备注不能超过255字", c)
+		return
+	}
+	application, err := CompanyService.ApplyToCompany(req.CompanyID, utils.GetAgentUserID(c), req.Name, req.Phone, req.Remark)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(gin.H{"requestId": application.ID, "status": application.Status}, "申请已提交", c)
+}
+
 // JoinRequests
 // @Tags Company
-// @Summary [本期新增] 公司管理员查看后台邀请
-// @Description 只返回本公司后台发起的邀请。
+// @Summary [本期变更] 公司管理员查看加入申请和后台邀请
+// @Description 只返回本公司的经纪人申请和后台邀请。
 // @Accept json
 // @Produce json
 // @Param data body companyInvitationListRequest true "分页和状态"
@@ -54,7 +84,7 @@ func (a *CompanyApi) JoinRequests(c *gin.Context) {
 
 // Review
 // @Tags Company
-// @Summary [本期新增] 公司管理员审批后台邀请
+// @Summary [本期变更] 公司管理员审批加入申请和后台邀请
 // @Description approve 为 true 时加入公司，false 时拒绝。
 // @Accept json
 // @Produce json

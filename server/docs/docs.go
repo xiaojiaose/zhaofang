@@ -3900,9 +3900,9 @@ const docTemplate = `{
                 }
             }
         },
-        "/center/company/joinRequests": {
+        "/center/company/apply": {
             "post": {
-                "description": "只返回本公司后台发起的邀请。",
+                "description": "选择启用中的公司提交申请，公司管理员审核通过后加入。",
                 "consumes": [
                     "application/json"
                 ],
@@ -3912,7 +3912,53 @@ const docTemplate = `{
                 "tags": [
                     "Company"
                 ],
-                "summary": "[本期新增] 公司管理员查看后台邀请",
+                "summary": "[本期新增] 经纪人申请加入公司",
+                "parameters": [
+                    {
+                        "description": "公司ID和申请备注",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyApplyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/joinRequests": {
+            "post": {
+                "description": "只返回本公司的经纪人申请和后台邀请。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期变更] 公司管理员查看加入申请和后台邀请",
                 "parameters": [
                     {
                         "description": "分页和状态",
@@ -4081,7 +4127,7 @@ const docTemplate = `{
                 "tags": [
                     "Company"
                 ],
-                "summary": "[本期新增] 公司管理员审批后台邀请",
+                "summary": "[本期变更] 公司管理员审批加入申请和后台邀请",
                 "parameters": [
                     {
                         "description": "邀请审批",
@@ -7318,6 +7364,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/house/company/admin/joinRequests": {
+            "post": {
+                "description": "仅查看当前公司管理员所属公司的申请和邀请。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 公司管理员查看加入申请和邀请",
+                "parameters": [
+                    {
+                        "description": "分页和状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminJoinListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/house/company/admin/list": {
             "get": {
                 "description": "按公司名和状态翻公司列表，带各公司成员数。status 为空时返回全部状态（含停用）——后台必须能找到停用的公司，不然停用之后就没法重新启用。这一点和经纪人侧的可选公司列表不同，那里只返回启用中的（R-27）。",
@@ -7460,6 +7540,40 @@ const docTemplate = `{
                         "name": "companyId",
                         "in": "query",
                         "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/review": {
+            "post": {
+                "description": "仅公司管理员可审核本公司的申请；通过后加入公司。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 公司管理员审核加入申请和邀请",
+                "parameters": [
+                    {
+                        "description": "申请ID和审核结果",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminReviewRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -12988,6 +13102,29 @@ const docTemplate = `{
                 }
             }
         },
+        "center.companyApplyRequest": {
+            "type": "object",
+            "required": [
+                "companyId",
+                "name",
+                "phone"
+            ],
+            "properties": {
+                "companyId": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
         "center.companyInvitationListRequest": {
             "type": "object",
             "properties": {
@@ -16605,6 +16742,20 @@ const docTemplate = `{
                 }
             }
         },
+        "resource.companyAdminJoinListRequest": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.companyAdminMemberRequest": {
             "type": "object",
             "required": [
@@ -16618,6 +16769,24 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "userId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.companyAdminReviewRequest": {
+            "type": "object",
+            "required": [
+                "approve",
+                "requestId"
+            ],
+            "properties": {
+                "approve": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "requestId": {
                     "type": "integer"
                 }
             }

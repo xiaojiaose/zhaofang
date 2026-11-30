@@ -14,6 +14,78 @@ import (
 
 type CompanyAdminApi struct{}
 
+type companyAdminJoinListRequest struct {
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+	Status   string `json:"status"`
+}
+
+// CompanyJoinRequests
+// @Tags CompanyAdmin
+// @Summary [本期新增] 公司管理员查看加入申请和邀请
+// @Description 仅查看当前公司管理员所属公司的申请和邀请。
+// @Accept json
+// @Produce json
+// @Param data body companyAdminJoinListRequest true "分页和状态"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/joinRequests [post]
+func (a *CompanyAdminApi) CompanyJoinRequests(c *gin.Context) {
+	var req companyAdminJoinListRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	_, member, err := CompanyService.MyCompany(utils.GetUserID(c))
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if member == nil || !member.IsAdmin() {
+		response.FailWithMessage("只有公司管理员可以查看申请", c)
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 || req.PageSize > 100 {
+		req.PageSize = 10
+	}
+	list, total, err := CompanyService.CompanyInvitations(member.CompanyID, req.Status, req.Page, req.PageSize)
+	if err != nil {
+		response.FailWithMessage("查询失败", c)
+		return
+	}
+	response.OkWithDetailed(response.PageResult{List: list, Total: total, Page: req.Page, PageSize: req.PageSize}, "获取成功", c)
+}
+
+type companyAdminReviewRequest struct {
+	RequestID uint   `json:"requestId" binding:"required"`
+	Approve   *bool  `json:"approve" binding:"required"`
+	Reason    string `json:"reason"`
+}
+
+// CompanyReviewRequest
+// @Tags CompanyAdmin
+// @Summary [本期新增] 公司管理员审核加入申请和邀请
+// @Description 仅公司管理员可审核本公司的申请；通过后加入公司。
+// @Accept json
+// @Produce json
+// @Param data body companyAdminReviewRequest true "申请ID和审核结果"
+// @Success 200 {object} response.Response
+// @Router /house/company/admin/review [post]
+func (a *CompanyAdminApi) CompanyReviewRequest(c *gin.Context) {
+	var req companyAdminReviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	if err := CompanyService.ReviewCompanyInvitation(req.RequestID, utils.GetUserID(c), *req.Approve, req.Reason); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.Ok(c)
+}
+
 // CompanyList
 // @Tags      CompanyAdmin
 // @Summary   [本期新增] 公司列表（后台）

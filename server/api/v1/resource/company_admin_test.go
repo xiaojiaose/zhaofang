@@ -36,6 +36,7 @@ func TestCompanyAdminWorkflow(t *testing.T) {
 	users := []system.SysUser{
 		{UUID: uuid.New(), Username: "company-owner", NickName: "管理员", Phone: "13800000001"},
 		{UUID: uuid.New(), Username: "company-member", NickName: "成员", Phone: "13800000002"},
+		{UUID: uuid.New(), Username: "company-applicant", Phone: "13800000003"},
 	}
 	for i := range users {
 		if err := db.Create(&users[i]).Error; err != nil {
@@ -54,6 +55,8 @@ func TestCompanyAdminWorkflow(t *testing.T) {
 	router.GET("/members", api.CompanyMembers)
 	router.POST("/add", api.CompanyInviteMember)
 	router.POST("/remove", api.CompanyRemoveMember)
+	router.POST("/requests", api.CompanyJoinRequests)
+	router.POST("/review", api.CompanyReviewRequest)
 	call := func(method, path, body string) map[string]json.RawMessage {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -110,9 +113,34 @@ func TestCompanyAdminWorkflow(t *testing.T) {
 		t.Fatalf("invitation created member before approval: %d %v", before, err)
 	}
 	expectCode(call(http.MethodPost, "/add", fmt.Sprintf(`{"companyId":%d,"userId":%d}`, id, users[1].ID)), 7)
-	if err := CompanyService.ReviewCompanyInvitation(invitation.ID, users[0].ID, true, ""); err != nil {
+	application, err := CompanyService.ApplyToCompany(id, users[2].ID, "申请人", "13800000003", "")
+	if err != nil {
 		t.Fatal(err)
 	}
+	requests := call(http.MethodPost, "/requests", `{"status":"pending"}`)
+	expectCode(requests, 0)
+	var requestPage struct {
+		Total int `json:"total"`
+		List  []struct {
+			ID             uint   `json:"ID"`
+			ApplicantName  string `json:"applicantName"`
+			ApplicantPhone string `json:"applicantPhone"`
+		} `json:"list"`
+	}
+	if err := json.Unmarshal(requests["data"], &requestPage); err != nil || requestPage.Total != 2 {
+		t.Fatalf("后台审核列表错误: %s %v", requests["data"], err)
+	}
+	foundApplication := false
+	for _, row := range requestPage.List {
+		if row.ID == application.ID && row.ApplicantName == "申请人" && row.ApplicantPhone == "13800000003" {
+			foundApplication = true
+		}
+	}
+	if !foundApplication {
+		t.Fatalf("后台审核列表缺少申请人填写的信息: %s", requests["data"])
+	}
+	expectCode(call(http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":false}`, application.ID)), 0)
+	expectCode(call(http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, invitation.ID)), 0)
 	members := call(http.MethodGet, fmt.Sprintf("/members?companyId=%d", id), "")
 	expectCode(members, 0)
 	var rows []struct {

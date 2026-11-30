@@ -119,6 +119,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 
 		// 公司查询及成员管理；加入公司由运营后台处理。
 		houseRouter.GET("company/list", companyApi.SelectableList)
+		houseRouterRecord.POST("company/apply", companyApi.Apply)
 		houseRouter.GET("company/my", companyApi.My)
 		houseRouter.GET("company/members", companyApi.Members)
 		houseRouterRecord.POST("company/joinRequests", companyApi.JoinRequests)

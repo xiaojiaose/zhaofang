@@ -34,7 +34,7 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 	oldDB, oldLog := global.GVA_DB, global.GVA_LOG
 	global.GVA_DB, global.GVA_LOG = db, zap.NewNop()
 	t.Cleanup(func() { global.GVA_DB, global.GVA_LOG = oldDB, oldLog })
-	users := make([]system.SysUser, 4)
+	users := make([]system.SysUser, 5)
 	for i := range users {
 		users[i] = system.SysUser{UUID: uuid.New(), Username: fmt.Sprintf("company-center-%d", i)}
 		if err := db.Create(&users[i]).Error; err != nil {
@@ -77,6 +77,7 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 		r.POST("/remove", api.RemoveMember)
 		r.POST("/requests", api.JoinRequests)
 		r.POST("/review", api.Review)
+		r.POST("/apply", api.Apply)
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -108,6 +109,32 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 	if err := json.Unmarshal(requests["data"], &page); err != nil || page.Total != 1 || len(page.List) != 1 || page.List[0].UserID != users[1].ID {
 		t.Fatalf("bad invitations: %s %v", requests["data"], err)
 	}
+	search := call(users[4].ID, http.MethodGet, "/list?keyword=%E6%B5%8B%E8%AF%95", "")
+	var matches []membership.Company
+	if err := json.Unmarshal(search["data"], &matches); err != nil || len(matches) != 1 || matches[0].ID != company.ID {
+		t.Fatalf("模糊搜索错误: %s %v", search["data"], err)
+	}
+	apply := call(users[4].ID, http.MethodPost, "/apply", fmt.Sprintf(`{"companyId":%d,"name":"申请人","phone":"13800000008"}`, company.ID))
+	expect(apply, 0)
+	var application struct {
+		RequestID uint   `json:"requestId"`
+		Status    string `json:"status"`
+	}
+	if err := json.Unmarshal(apply["data"], &application); err != nil || application.RequestID == 0 || application.Status != membership.JoinPending {
+		t.Fatalf("申请响应错误: %s %v", apply["data"], err)
+	}
+	expect(call(users[4].ID, http.MethodPost, "/apply", fmt.Sprintf(`{"companyId":%d,"name":"申请人","phone":"13800000008"}`, company.ID)), 7)
+	page = struct {
+		List  []membershipService.CompanyInvitationView `json:"list"`
+		Total int                                       `json:"total"`
+	}{}
+	requests = call(users[0].ID, http.MethodPost, "/requests", `{}`)
+	if err := json.Unmarshal(requests["data"], &page); err != nil || page.Total != 2 || page.List[0].ApplicantName != "申请人" || page.List[0].ApplicantPhone != "13800000008" {
+		t.Fatalf("申请未进入审核列表: %s %v", requests["data"], err)
+	}
+	expect(call(users[3].ID, http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, application.RequestID)), 7)
+	expect(call(users[0].ID, http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, application.RequestID)), 0)
+	expect(call(users[4].ID, http.MethodPost, "/apply", fmt.Sprintf(`{"companyId":%d,"name":"申请人","phone":"13800000008"}`, otherCompany.ID)), 7)
 	expect(call(users[0].ID, http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, invitation.ID)), 0)
 	expect(call(users[0].ID, http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, invitation.ID)), 7)
 	expect(call(users[3].ID, http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, otherInvitation.ID)), 7)

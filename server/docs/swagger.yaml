@@ -32,6 +32,22 @@ definitions:
     - openidCode
     - shareToken
     type: object
+  center.companyApplyRequest:
+    properties:
+      companyId:
+        type: integer
+      name:
+        type: string
+      phone:
+        type: string
+      remark:
+        maxLength: 255
+        type: string
+    required:
+    - companyId
+    - name
+    - phone
+    type: object
   center.companyInvitationListRequest:
     properties:
       page:
@@ -2638,6 +2654,15 @@ definitions:
     required:
     - name
     type: object
+  resource.companyAdminJoinListRequest:
+    properties:
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      status:
+        type: string
+    type: object
   resource.companyAdminMemberRequest:
     properties:
       companyId:
@@ -2648,6 +2673,18 @@ definitions:
         type: integer
     required:
     - companyId
+    type: object
+  resource.companyAdminReviewRequest:
+    properties:
+      approve:
+        type: boolean
+      reason:
+        type: string
+      requestId:
+        type: integer
+    required:
+    - approve
+    - requestId
     type: object
   resource.companyAdminStatusRequest:
     properties:
@@ -6312,11 +6349,38 @@ paths:
       summary: 指定城市（默认石家庄 1 ） 获取区域列表（丰台区、朝阳区）
       tags:
       - Center
+  /center/company/apply:
+    post:
+      consumes:
+      - application/json
+      description: 选择启用中的公司提交申请，公司管理员审核通过后加入。
+      parameters:
+      - description: 公司ID和申请备注
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/center.companyApplyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: object
+              type: object
+      summary: '[本期新增] 经纪人申请加入公司'
+      tags:
+      - Company
   /center/company/joinRequests:
     post:
       consumes:
       - application/json
-      description: 只返回本公司后台发起的邀请。
+      description: 只返回本公司的经纪人申请和后台邀请。
       parameters:
       - description: 分页和状态
         in: body
@@ -6331,7 +6395,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-      summary: '[本期新增] 公司管理员查看后台邀请'
+      summary: '[本期变更] 公司管理员查看加入申请和后台邀请'
       tags:
       - Company
   /center/company/list:
@@ -6432,7 +6496,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-      summary: '[本期新增] 公司管理员审批后台邀请'
+      summary: '[本期变更] 公司管理员审批加入申请和后台邀请'
       tags:
       - Company
   /center/distance:
@@ -8323,6 +8387,28 @@ paths:
       summary: '[本期新增] 后台新增公司'
       tags:
       - CompanyAdmin
+  /house/company/admin/joinRequests:
+    post:
+      consumes:
+      - application/json
+      description: 仅查看当前公司管理员所属公司的申请和邀请。
+      parameters:
+      - description: 分页和状态
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/resource.companyAdminJoinListRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: '[本期新增] 公司管理员查看加入申请和邀请'
+      tags:
+      - CompanyAdmin
   /house/company/admin/list:
     get:
       description: 按公司名和状态翻公司列表，带各公司成员数。status 为空时返回全部状态（含停用）——后台必须能找到停用的公司，不然停用之后就没法重新启用。这一点和经纪人侧的可选公司列表不同，那里只返回启用中的（R-27）。
@@ -8418,6 +8504,28 @@ paths:
           schema:
             $ref: '#/definitions/response.Response'
       summary: '[本期新增] 后台查看公司成员'
+      tags:
+      - CompanyAdmin
+  /house/company/admin/review:
+    post:
+      consumes:
+      - application/json
+      description: 仅公司管理员可审核本公司的申请；通过后加入公司。
+      parameters:
+      - description: 申请ID和审核结果
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/resource.companyAdminReviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: '[本期新增] 公司管理员审核加入申请和邀请'
       tags:
       - CompanyAdmin
   /house/company/admin/status:

@@ -64,15 +64,15 @@ func TestLandlordLogoutRouteRegistered(t *testing.T) {
 	t.Fatal("missing landlord logout route")
 }
 
-func TestCompanySelfJoinRoutesAreNotRegistered(t *testing.T) {
+func TestCompanyJoinRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
 	blocked := map[string]bool{
-		"/authenticated/center/company/apply":     true,
 		"/authenticated/center/company/addMember": true,
 	}
 	required := map[string]bool{
+		"/authenticated/center/company/apply":        false,
 		"/authenticated/center/company/joinRequests": false,
 		"/authenticated/center/company/review":       false,
 	}

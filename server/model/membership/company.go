@@ -104,20 +104,18 @@ const (
 	JoinRejected = "rejected" // 已拒绝
 )
 
-// CompanyJoinRequest 保存后台发起的公司邀请及历史加入申请。
+// CompanyJoinRequest 保存经纪人申请和后台发起的公司邀请。
 type CompanyJoinRequest struct {
 	global.GVA_MODEL
 
 	CompanyID uint `json:"companyId" gorm:"index:idx_join_company_status,priority:1;comment:公司ID"`
 	UserID    uint `json:"userId" gorm:"index;comment:申请人ID(sys_users.id)"`
-	// CompanyName 申请时填写的公司名称。
-	//
-	// 为什么要存：原型 12 允许"填写公司名称或选择公司"。
-	// 填写的名称可能还不存在于 companies 表里（新公司），
-	// 这时 CompanyID 为 0，靠这个字段让运营知道他想加入哪家。
-	CompanyName string `json:"companyName" gorm:"size:128;comment:申请的公司名称"`
-	Source      string `json:"source" gorm:"size:32;index;comment:申请来源"`
-	InviterID   uint   `json:"inviterId" gorm:"index;comment:后台发起人ID"`
+	// CompanyName 保存提交申请或邀请时已有公司的名称。
+	CompanyName    string `json:"companyName" gorm:"size:128;comment:申请的公司名称"`
+	ApplicantName  string `json:"applicantName" gorm:"size:64;comment:申请人姓名"`
+	ApplicantPhone string `json:"applicantPhone" gorm:"size:32;comment:申请人手机号"`
+	Source         string `json:"source" gorm:"size:32;index;comment:申请来源"`
+	InviterID      uint   `json:"inviterId" gorm:"index;comment:后台发起人ID"`
 
 	Status string `json:"status" gorm:"size:32;index:idx_join_company_status,priority:2;comment:状态"`
 	// ReviewerID 审批人（sys_users.id）。

@@ -493,16 +493,17 @@
 
 | 接口 | 请求/结果 |
 | --- | --- |
-| `GET /center/company/list?keyword=...` | 查询启用中的公司。 |
+| `GET /center/company/list?keyword=...` | 查询启用中的公司；`keyword` 按公司名称模糊搜索，返回公司 `ID`、`name` 等，最多 50 条。 |
+| `POST /center/company/apply` | 经纪人申请加入公司：`{"companyId":1,"name":"张三","phone":"13800000000","remark":""}`；成功返回 `data.requestId` 和 `data.status=pending`。 |
 | `GET /center/company/my` | 返回 `company`、`member`、`isAdmin`；无公司时 `company` 为 `null`。 |
 | `GET /center/company/members` | 当前用户所属公司的成员列表。 |
-| `POST /center/company/joinRequests` | 公司管理员请求 `{"page":1,"pageSize":10,"status":"pending"}`，查询运营后台发起的邀请。 |
+| `POST /center/company/joinRequests` | 公司管理员请求 `{"page":1,"pageSize":10,"status":"pending"}`，查询本公司的加入申请和运营后台邀请。 |
 | `POST /center/company/review` | 公司管理员请求 `{"requestId":1,"approve":true}`；`approve` 必传，`false` 可带 `reason`。 |
 | `POST /center/company/removeMember` | 公司管理员请求 `{"userId":123}`，不能移除公司管理员。 |
 
-产品已确认：经纪人不自主申请加入公司；运营后台发起邀请，公司管理员在小程序审批通过后才加入。一个用户最多属于一家公司。历史自主申请不进入新的邀请列表。
+经纪人先按名称模糊搜索并选择已有的启用公司，将选中公司的 `ID` 作为 `companyId` 提交，同时填写真实姓名 `name` 和 11 位手机号 `phone`。申请人身份取自经纪人登录态，填写的姓名和手机号供公司管理员核对。审核通过前不会加入公司；一个用户最多属于一家公司。
 
-邀请列表 `data.list[]` 包含 `ID`、`companyId`、`userId`、`companyName`、`source`、`inviterId`、`status`、`nickName`、`phone`；状态为 `pending`、`approved` 或 `rejected`。审批通过前不会创建成员记录；公司停用或用户已加入其他公司时不能通过。重复处理同一邀请返回失败。
+审核列表 `data.list[]` 包含 `ID`、`companyId`、`userId`、`companyName`、`applicantName`、`applicantPhone`、`source`、`inviterId`、`status`、`nickName`、`phone`。其中 `source=agent_apply` 为经纪人申请，`source=admin_invite` 为后台邀请；`applicantName`、`applicantPhone` 是申请时填写的信息，`phone` 是账号手机号。状态为 `pending`、`approved` 或 `rejected`。公司停用或用户已加入其他公司时不能通过；重复审核返回失败。
 
 | 审批字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -510,14 +511,16 @@
 | `approve` | boolean | 是 | `true` 通过并加入；`false` 拒绝。 |
 | `reason` | string | 否 | 拒绝时填写的原因。 |
 
-同一账号可以同时有不同公司的待审批邀请；一家公司审批通过后，其他邀请不能再通过，公司管理员仍可拒绝。历史自主申请保留在数据库中，不自动迁移为后台邀请。
+同一公司存在该用户待审核申请或邀请时不能重复提交；同一账号可以有不同公司的待审核记录，一家公司审批通过后，其他记录不能再通过，公司管理员仍可拒绝。历史无来源的申请不自动纳入本次审核列表。
 
 #### 运营后台公司管理
 
-以下接口使用后台 token，并需配置对应 Casbin 权限。管理员和被邀请人必须是已存在的系统用户，可用用户 ID 或手机号指定，两个字段只能选一个；当前后端尚未额外校验该账号是否具备经纪人资格。后台邀请创建待审批申请，不发送短信；由该公司的管理员在小程序审批。
+以下接口使用后台 token，并需配置对应 Casbin 权限。管理员和被邀请人必须是已存在的系统用户，可用用户 ID 或手机号指定，两个字段只能选一个；当前后端尚未额外校验该账号是否具备经纪人资格。后台邀请创建待审批申请，不发送短信；公司管理员可在后台或小程序审批。新增的后台审核接口需要同步 API 并给对应角色配置权限，且登录用户必须是该公司的管理员。
 
 | 接口 | 请求 | 成功返回及规则 |
 | --- | --- | --- |
+| `POST /house/company/admin/joinRequests` | `{"page":1,"pageSize":10,"status":"pending"}` | 公司管理员查看本人所属公司的申请及邀请，返回分页列表。 |
+| `POST /house/company/admin/review` | `{"requestId":1,"approve":true,"reason":""}` | 公司管理员审核本公司申请或邀请；通过后成为成员。 |
 | `GET /house/company/admin/list` | Query：`keyword`、`status`、`page`、`pageSize`，均可省略。 | `data.list` 每项含公司 `ID`、`name`、`status`、`ownerUserId`、`CreatedAt` 等，以及 `ownerName`、`ownerPhone`、`memberCount`；`status` 空时包含停用公司。 |
 | `POST /house/company/admin/create` | `{"name":"公司名称","ownerUserId":123}`，也可将 `ownerUserId` 替换为 `"ownerPhone":"手机号"`。 | `data.companyId` 为新公司 ID；指定管理员自动加入公司，已有公司成员不能再担任新公司管理员。 |
 | `POST /house/company/admin/status` | `{"companyId":1,"status":"disabled"}`；启用传 `active`。 | `data: {}`；停用不删除已有成员，但不允许添加新成员。 |

@@ -96,6 +96,8 @@ func (s *ApiRouter) InitApiAuthRouter(Router *gin.RouterGroup) {
 		houseRecordRouter.POST("identity/admin/delete", identityAdminApi.IdentityDelete)
 		houseRouter.GET("company/admin/list", companyAdminApi.CompanyList)
 		houseRouter.GET("company/admin/members", companyAdminApi.CompanyMembers)
+		houseRecordRouter.POST("company/admin/joinRequests", companyAdminApi.CompanyJoinRequests)
+		houseRecordRouter.POST("company/admin/review", companyAdminApi.CompanyReviewRequest)
 		houseRecordRouter.POST("company/admin/create", companyAdminApi.CompanyCreate)
 		houseRecordRouter.POST("company/admin/status", companyAdminApi.CompanyStatus)
 		houseRecordRouter.POST("company/admin/member/invite", companyAdminApi.CompanyInviteMember)
