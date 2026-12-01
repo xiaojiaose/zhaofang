@@ -297,6 +297,20 @@ const levelDefaults = {
 
 const durationOptions = [30, 90, 180, 365]
 
+// 商品编码：后端套餐/权益包按 code 识别，这里先按常见命名约定映射，联调时按真实 code 调整
+const levelCodeMap = {
+  初级会员: 'basic',
+  高级会员: 'senior',
+  录房包: 'publish_pack',
+  直租查看包: 'contact_pack'
+}
+// 这两个是独立权益包，走 packageCode；其余是会员套餐，走 planCode
+const packageLevels = ['录房包', '直租查看包']
+
+const genIdempotencyKey = () =>
+  `member-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+
+
 const searchInfo = ref({ phone: '', status: '' })
 const tableData = ref([])
 const page = ref(1)
@@ -387,8 +401,13 @@ const onPhoneInput = () => {
   if (!/^1\d{10}$/.test(phone)) return
   matchTimer = setTimeout(async () => {
     const res = await matchMemberAgent(phone)
-    if (res.code === 0 && res.data && addForm.value.phone === phone) {
-      addForm.value.name = res.data.name
+    if (res.code === 0 && addForm.value.phone === phone) {
+      // /user/getSaler 返回分页列表，优先取手机号完全一致的那条
+      const list = res.data?.list || []
+      const hit = list.find((u) => u.phone === phone) || list[0]
+      addForm.value.name = hit
+        ? hit.nickName || hit.wxNickName || hit.userName || hit.phone || ''
+        : ''
     }
   }, 400)
 }
@@ -406,7 +425,8 @@ const handleAdd = () => {
     amount: 19.8,
     payDate: today,
     startDate: today,
-    remark: ''
+    remark: '',
+    idempotencyKey: genIdempotencyKey()
   }
   addDialog.value = true
 }
@@ -433,21 +453,21 @@ const submitAdd = async () => {
     ElMessage.warning('请选择开始日期')
     return
   }
-  const res = await createMember({
-    name: f.name,
+  const code = levelCodeMap[f.level] || f.level
+  const payload = {
     phone: f.phone,
-    level: f.level,
-    directRent: f.directRent,
-    entry: f.entry,
-    promotion: f.promotion,
-    days: f.days,
-    amount: f.amount,
-    payDate: f.payDate,
+    // 金额后端按“分”存储，这里把元换算成分
+    amount: Math.round(Number(f.amount || 0) * 100),
+    durationDays: Number(f.days),
     startDate: f.startDate,
-    endDate: addEndDate.value,
-    remainingCount: f.level === '录房包' ? f.entry : 0,
-    remark: f.remark
-  })
+    payDate: f.payDate || f.startDate,
+    remark: f.remark,
+    idempotencyKey: f.idempotencyKey
+  }
+  // 独立权益包传 packageCode，会员套餐传 planCode
+  payload[packageLevels.includes(f.level) ? 'packageCode' : 'planCode'] = code
+
+  const res = await createMember(payload)
   if (res.code === 0) {
     ElMessage.success('添加成功')
     addDialog.value = false
