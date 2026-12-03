@@ -37,7 +37,7 @@
         </el-button>
       </div>
 
-      <el-table :data="tableData" border stripe>
+      <el-table v-loading="loading" :data="tableData" border stripe>
         <el-table-column prop="name" label="经纪人姓名" min-width="110" />
         <el-table-column prop="phone" label="手机号" min-width="140" />
         <el-table-column prop="level" label="等级" min-width="110" />
@@ -151,7 +151,6 @@
               {{ item.label }}
             </el-button>
           </div>
-          <div class="field-hint">注册会员免费，不需要在这里添加</div>
         </div>
 
         <div class="field">
@@ -276,36 +275,84 @@ import {
   getMemberList,
   createMember,
   disableMember,
-  matchMemberAgent
+  matchMemberAgent,
+  getMembershipProducts
 } from '@/api/member'
 
 defineOptions({ name: 'Member' })
 
-const levelOptions = [
-  { value: '初级会员', label: '初级会员' },
-  { value: '高级会员', label: '高级会员' },
-  { value: '录房包', label: '录房包' },
-  { value: '直租查看包', label: '直租查看包' }
+// 取值忽略大小写与下划线/连字符：ID / planName / plan_name 都能命中
+const normalizeKey = (key) => String(key).replace(/[_\-\s]/g, '').toLowerCase()
+
+const pick = (obj, keys, fallback = '') => {
+  if (!obj) return fallback
+  const map = {}
+  Object.keys(obj).forEach((key) => {
+    map[normalizeKey(key)] = obj[key]
+  })
+  for (const key of keys) {
+    const val = map[normalizeKey(key)]
+    if (val !== undefined && val !== null && val !== '') return val
+  }
+  return fallback
+}
+
+// 注册会员是免费自动发放的，不在“添加会员”里出售
+const isFreeProduct = (product = {}) =>
+  String(product.code || '').toLowerCase() === 'free' ||
+  String(product.name || '').includes('注册会员')
+
+// 登记收款时后端要求传商品类型（paymentRegisterRequest.ProductType）
+// 前端内部用 plan / package 区分，提交时映射成后端枚举
+const PRODUCT_TYPES = { plan: 'plans', package: 'packages' }
+
+// 兜底商品：真实配置拉不到时仍可登记（code 与后端 product/list 保持一致）
+const FALLBACK_PRODUCTS = [
+  {
+    code: 'basic',
+    name: '初级会员',
+    productType: 'plan',
+    price: 1980,
+    durationDays: 30,
+    rentContactQuota: 10,
+    publishQuota: 20,
+    promotionQuota: 2
+  },
+  {
+    code: 'premium',
+    name: '高级会员',
+    productType: 'plan',
+    price: 5980,
+    durationDays: 30,
+    rentContactQuota: 25,
+    publishQuota: 80,
+    promotionQuota: 8
+  },
+  {
+    code: 'publish_pack_10',
+    name: '录房包·10套',
+    productType: 'package',
+    packageType: 'publish',
+    entitlementType: 'publish_slot',
+    price: 1000,
+    durationDays: 30,
+    quantity: 10
+  },
+  {
+    code: 'landlord_contact_5',
+    name: '直租查看包·5次',
+    productType: 'package',
+    packageType: 'contact',
+    entitlementType: 'landlord_contact',
+    price: 1000,
+    durationDays: 30,
+    quantity: 5
+  }
 ]
 
-const levelDefaults = {
-  初级会员: { directRent: 10, entry: 20, promotion: 2, amount: 19.8 },
-  高级会员: { directRent: 25, entry: 80, promotion: 8, amount: 59.8 },
-  录房包: { directRent: 0, entry: 10, promotion: 0, amount: 10 },
-  直租查看包: { directRent: 10, entry: 0, promotion: 0, amount: 9.9 }
-}
+const products = ref([...FALLBACK_PRODUCTS])
 
 const durationOptions = [30, 90, 180, 365]
-
-// 商品编码：后端套餐/权益包按 code 识别，这里先按常见命名约定映射，联调时按真实 code 调整
-const levelCodeMap = {
-  初级会员: 'basic',
-  高级会员: 'senior',
-  录房包: 'publish_pack',
-  直租查看包: 'contact_pack'
-}
-// 这两个是独立权益包，走 packageCode；其余是会员套餐，走 planCode
-const packageLevels = ['录房包', '直租查看包']
 
 const genIdempotencyKey = () =>
   `member-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -313,6 +360,7 @@ const genIdempotencyKey = () =>
 
 const searchInfo = ref({ phone: '', status: '' })
 const tableData = ref([])
+const loading = ref(false)
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
@@ -320,12 +368,34 @@ const total = ref(0)
 const addDialog = ref(false)
 const addForm = ref({})
 
+const levelOptions = computed(() =>
+  products.value
+    .filter((item) => !isFreeProduct(item))
+    .map((item) => ({ value: item.code, label: item.name }))
+)
+
+const currentProduct = computed(() =>
+  products.value.find((item) => item.code === addForm.value.level)
+)
+
+// 权益包按 packageType 决定发放哪种权益（publish / contact）
+const isContactPackage = (product) =>
+  product?.productType === 'package' &&
+  (product.packageType === 'contact' ||
+    String(product.entitlementType || '').includes('contact'))
+
 const benefitRows = computed(() => {
-  if (addForm.value.level === '录房包') {
-    return [{ key: 'entry', label: '可录入房源', unit: '套' }]
-  }
-  if (addForm.value.level === '直租查看包') {
-    return [{ key: 'directRent', label: '查看房东直租', unit: '次' }]
+  const product = currentProduct.value
+  if (!product) return []
+  if (product.productType === 'package') {
+    const isContact = isContactPackage(product)
+    return [
+      {
+        key: isContact ? 'directRent' : 'entry',
+        label: isContact ? '查看房东直租' : '可录入房源',
+        unit: isContact ? '次' : '套'
+      }
+    ]
   }
   return [
     { key: 'directRent', label: '查看房东直租', unit: '次' },
@@ -340,7 +410,7 @@ const benefitSummary = computed(() => {
   if (f.directRent) parts.push(`直租 ${f.directRent} 次`)
   if (f.entry) parts.push(`录入 ${f.entry} 套`)
   if (f.promotion) parts.push(`推广 ${f.promotion} 套`)
-  return `${f.level || ''}：${parts.join(' · ')}`
+  return `${currentProduct.value?.name || ''}：${parts.join(' · ')}`
 })
 
 const addEndDate = computed(() => {
@@ -349,16 +419,191 @@ const addEndDate = computed(() => {
   return dayjs(startDate).add(Number(days), 'day').format('YYYY-MM-DD')
 })
 
+// 后端商品结构（membership.MembershipLevelPackage / MembershipBenefitPackage）
+const normalizeProduct = (item = {}, productType) => {
+  const packageType = String(pick(item, ['packageType', 'package_type'], '')).toLowerCase()
+  return {
+    code: pick(item, ['code'], ''),
+    name: pick(item, ['name', 'title'], ''),
+    productType: productType || (packageType ? 'package' : 'plan'),
+    packageType,
+    entitlementType: String(pick(item, ['entitlementType'], '')).toLowerCase(),
+    price: Number(pick(item, ['price'], 0)) || 0,
+    durationDays: Number(pick(item, ['durationDays'], 0)) || 0,
+    rentContactQuota: Number(pick(item, ['rentContactQuota'], 0)) || 0,
+    publishQuota: Number(pick(item, ['publishQuota'], 0)) || 0,
+    promotionQuota: Number(pick(item, ['promotionQuota'], 0)) || 0,
+    quantity: Number(pick(item, ['quantity'], 0)) || 0,
+    enabled: pick(item, ['enabled'], true) !== false,
+    sort: Number(pick(item, ['sort'], 0)) || 0
+  }
+}
+
+// 拉真实商品配置，保证 ProductCode 与后端一致
+const loadProducts = async () => {
+  try {
+    const res = await getMembershipProducts()
+    if (res.code !== 0) return
+    const data = res.data || {}
+
+    let planItems = []
+    let packageItems = []
+    if (Array.isArray(data)) {
+      const all = data.map((item) => normalizeProduct(item))
+      planItems = all.filter((item) => item.productType === 'plan')
+      packageItems = all.filter((item) => item.productType === 'package')
+    } else {
+      planItems = (data.plans || data.levels || data.planList || []).map((item) =>
+        normalizeProduct(item, 'plan')
+      )
+      packageItems = (data.packages || data.benefitPackages || data.packageList || []).map((item) =>
+        normalizeProduct(item, 'package')
+      )
+      // 后端只给一个混合 list 时，按 packageType 自行分组
+      if (!planItems.length && !packageItems.length && Array.isArray(data.list)) {
+        const all = data.list.map((item) => normalizeProduct(item))
+        planItems = all.filter((item) => item.productType === 'plan')
+        packageItems = all.filter((item) => item.productType === 'package')
+      }
+    }
+
+    const bySort = (a, b) => a.sort - b.sort
+    const list = [
+      ...planItems.filter((item) => item.code && item.name && item.enabled).sort(bySort),
+      ...packageItems.filter((item) => item.code && item.name && item.enabled).sort(bySort)
+    ].filter((item) => !isFreeProduct(item))
+    if (list.length) products.value = list
+  } catch {
+    // 拉不到就沿用兜底商品
+  }
+}
+
+// 套餐 code → 中文等级，后端返回 code 时兜底展示
+const LEVEL_LABELS = {
+  basic: '初级会员',
+  premium: '高级会员',
+  publish_pack_10: '录房包',
+  landlord_contact_5: '直租查看包',
+  free: '注册会员'
+}
+
+const BENEFIT_LABELS = {
+  rentContactQuota: '直租',
+  rentContact: '直租',
+  contactViewQuota: '直租',
+  publishQuota: '录入',
+  publish: '录入',
+  promotionQuota: '推广',
+  promotion: '推广'
+}
+
+// 状态筛选值 → 后端枚举
+const STATUS_QUERY = {
+  有效: 'valid',
+  到期: 'expired',
+  已停用: 'cancelled'
+}
+
+// 权益：后端可能返回对象（{rentContact:25,...}）或数组（[{type,quota,used}]）
+const formatBenefits = (item) => {
+  const raw = pick(item, ['entitlements', 'quotas', 'benefits', 'entitlementSummary'], null)
+  if (!raw) return ''
+  const parts = []
+  if (Array.isArray(raw)) {
+    raw.forEach((entry) => {
+      const key = pick(entry, ['type', 'entitlementType', 'key'], '')
+      const label = BENEFIT_LABELS[key] || pick(entry, ['name', 'label'], '')
+      const quota = pick(entry, ['quota', 'quantity', 'total', 'amount'], '')
+      const used = pick(entry, ['used', 'usedQuantity'], '')
+      if (label && quota !== '') {
+        parts.push(`${label} ${used !== '' ? `${used}/` : ''}${quota}`)
+      }
+    })
+  } else if (typeof raw === 'object') {
+    Object.keys(raw).forEach((key) => {
+      const label = BENEFIT_LABELS[key]
+      const val = raw[key]
+      if (label && val !== null && val !== undefined && val !== '') parts.push(`${label} ${val}`)
+    })
+  }
+  return parts.join(' · ')
+}
+
+// 收款记录 → 原型表格行
+const normalizeMember = (item = {}) => {
+  const planCode = pick(item, ['planCode', 'packageCode', 'productCode', 'code'], '')
+  const levelName = pick(item, ['planName', 'packageName', 'levelName', 'productName', 'level'], '')
+  const level = levelName || LEVEL_LABELS[planCode] || planCode || '—'
+
+  const startRaw = pick(item, ['startDate', 'startAt', 'validFrom', 'beginDate', 'startTime'], '')
+  const endRaw = pick(
+    item,
+    ['endDate', 'endAt', 'validTo', 'expireAt', 'expiresAt', 'expiredAt'],
+    ''
+  )
+  const start = startRaw ? dayjs(startRaw) : null
+  const end = endRaw ? dayjs(endRaw) : null
+  const totalDays = start && end && end.isAfter(start) ? end.diff(start, 'day') : 0
+  const daysLeft = end ? Math.max(0, end.endOf('day').diff(dayjs(), 'day')) : 0
+
+  // 独立权益包（录房包/直租查看包）按剩余套数展示，会员按剩余天数展示
+  const isPackage =
+    !!pick(item, ['packageCode', 'packageId'], '') || level === '录房包' || level === '直租查看包'
+  const remainingCount =
+    Number(pick(item, ['remainingCount', 'remainQuantity', 'quantity', 'leftCount', 'remaining'], 0)) ||
+    0
+
+  const rawStatus = String(pick(item, ['status', 'payStatus', 'state'], '')).toLowerCase()
+  const cancelled = ['cancelled', 'canceled', 'void', 'invalid', '已作废', '已停用'].includes(
+    rawStatus
+  )
+  // 后端没有「停用会员」，作废收款即等于停用；到期由到期日推算
+  const expired = !cancelled && !!end && end.isBefore(dayjs(), 'day')
+  const status = cancelled ? '已停用' : expired ? '到期' : '有效'
+
+  const amountFen = Number(
+    pick(item, ['amount', 'payAmount', 'totalAmount', 'receivedAmount', 'paidAmount'], 0)
+  ) || 0
+
+  return {
+    ID: pick(item, ['ID', 'id', 'paymentId'], ''),
+    name: pick(item, ['userName', 'nickName', 'agentName', 'realName', 'name'], '') || '—',
+    phone: pick(item, ['phone', 'mobile', 'userPhone'], '') || '—',
+    level,
+    benefits: formatBenefits(item) || '—',
+    startDate: startRaw ? dayjs(startRaw).format('YYYY-MM-DD') : '—',
+    endDate: endRaw ? dayjs(endRaw).format('YYYY-MM-DD') : '—',
+    totalDays,
+    daysLeft,
+    memberType: isPackage ? 'package' : 'plan',
+    remainingCount,
+    amount: amountFen / 100,
+    status,
+    rawStatus
+  }
+}
+
 const getTableData = async () => {
-  const res = await getMemberList({
-    page: page.value,
-    pageSize: pageSize.value,
-    phone: searchInfo.value.phone,
-    status: searchInfo.value.status
-  })
-  if (res.code === 0) {
-    tableData.value = res.data.list
-    total.value = res.data.total
+  loading.value = true
+  try {
+    const res = await getMemberList({
+      page: page.value,
+      pageSize: pageSize.value,
+      phone: searchInfo.value.phone || undefined,
+      status: STATUS_QUERY[searchInfo.value.status] || undefined
+    })
+    if (res.code === 0) {
+      const data = res.data || {}
+      const list = data.list || data.items || data.rows || []
+      const rows = list.map(normalizeMember)
+      // 后端若不支持状态筛选，按本地推导的状态兜底过滤
+      tableData.value = searchInfo.value.status
+        ? rows.filter((row) => row.status === searchInfo.value.status)
+        : rows
+      total.value = Number(data.total) || rows.length
+    }
+  } finally {
+    loading.value = false
   }
 }
 
@@ -384,19 +629,29 @@ const statusTagType = (status) => {
   return 'info'
 }
 
-const applyLevel = (level) => {
-  const cfg = levelDefaults[level]
-  addForm.value.level = level
-  addForm.value.directRent = cfg.directRent
-  addForm.value.entry = cfg.entry
-  addForm.value.promotion = cfg.promotion
-  addForm.value.amount = cfg.amount
+const applyLevel = (code) => {
+  const product = products.value.find((item) => item.code === code)
+  if (!product) return
+  addForm.value.level = code
+  if (product.productType === 'package') {
+    const isContact = isContactPackage(product)
+    addForm.value.directRent = isContact ? product.quantity : 0
+    addForm.value.entry = isContact ? 0 : product.quantity
+    addForm.value.promotion = 0
+  } else {
+    addForm.value.directRent = product.rentContactQuota
+    addForm.value.entry = product.publishQuota
+    addForm.value.promotion = product.promotionQuota
+  }
+  addForm.value.amount = product.price / 100
+  if (product.durationDays > 0) addForm.value.days = product.durationDays
 }
 
 let matchTimer = null
 const onPhoneInput = () => {
   clearTimeout(matchTimer)
   addForm.value.name = ''
+  addForm.value.userId = ''
   const phone = addForm.value.phone
   if (!/^1\d{10}$/.test(phone)) return
   matchTimer = setTimeout(async () => {
@@ -405,9 +660,14 @@ const onPhoneInput = () => {
       // /user/getSaler 返回分页列表，优先取手机号完全一致的那条
       const list = res.data?.list || []
       const hit = list.find((u) => u.phone === phone) || list[0]
-      addForm.value.name = hit
-        ? hit.nickName || hit.wxNickName || hit.userName || hit.phone || ''
-        : ''
+      if (hit) {
+        // 登记收款必须传 userId，这里一并存下来
+        addForm.value.userId = pick(hit, ['ID', 'id'], '')
+        addForm.value.name = hit.nickName || hit.wxNickName || hit.userName || hit.phone || ''
+      } else {
+        addForm.value.userId = ''
+        addForm.value.name = ''
+      }
     }
   }, 400)
 }
@@ -415,19 +675,22 @@ const onPhoneInput = () => {
 const handleAdd = () => {
   const today = dayjs().format('YYYY-MM-DD')
   addForm.value = {
+    userId: '',
     phone: '',
     name: '',
-    level: '初级会员',
-    directRent: 10,
-    entry: 20,
-    promotion: 2,
+    level: '',
+    directRent: 0,
+    entry: 0,
+    promotion: 0,
     days: 30,
-    amount: 19.8,
+    amount: 0,
     payDate: today,
     startDate: today,
     remark: '',
     idempotencyKey: genIdempotencyKey()
   }
+  const first = products.value.find((item) => !isFreeProduct(item))
+  if (first) applyLevel(first.code)
   addDialog.value = true
 }
 
@@ -437,11 +700,12 @@ const submitAdd = async () => {
     ElMessage.warning('请输入经纪人手机号')
     return
   }
-  if (!f.name) {
-    ElMessage.warning('未匹配到经纪人档案，请确认手机号')
+  if (!f.userId) {
+    ElMessage.warning('未匹配到经纪人账号，请确认手机号')
     return
   }
-  if (!f.level) {
+  const product = currentProduct.value
+  if (!product) {
     ElMessage.warning('请选择会员等级')
     return
   }
@@ -453,19 +717,21 @@ const submitAdd = async () => {
     ElMessage.warning('请选择开始日期')
     return
   }
-  const code = levelCodeMap[f.level] || f.level
+
+  // 后端 paymentRegisterRequest：UserID / ProductType / ProductCode / PaymentDate 均为必填
   const payload = {
-    phone: f.phone,
+    userId: f.userId,
+    // 后端 paymentRegisterRequest.ProductType 的合法值：plans 套餐 / packages 权益包
+    productType: PRODUCT_TYPES[product.productType] || PRODUCT_TYPES.plan,
+    productCode: product.code,
     // 金额后端按“分”存储，这里把元换算成分
     amount: Math.round(Number(f.amount || 0) * 100),
     durationDays: Number(f.days),
     startDate: f.startDate,
-    payDate: f.payDate || f.startDate,
+    paymentDate: f.payDate || f.startDate,
     remark: f.remark,
     idempotencyKey: f.idempotencyKey
   }
-  // 独立权益包传 packageCode，会员套餐传 planCode
-  payload[packageLevels.includes(f.level) ? 'packageCode' : 'planCode'] = code
 
   const res = await createMember(payload)
   if (res.code === 0) {
@@ -476,11 +742,19 @@ const submitAdd = async () => {
 }
 
 const handleDisable = async (row) => {
-  await ElMessageBox.confirm(
-    `确定要停用 ${row.name} 的会员吗？`,
-    '提示',
-    { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
-  )
+  if (!row.ID) {
+    ElMessage.warning('缺少收款记录 ID，无法停用')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确定要停用 ${row.name} 的会员吗？停用会作废这笔收款并回退已发放的权益。`,
+      '提示',
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
   const res = await disableMember(row.ID)
   if (res.code === 0) {
     ElMessage.success('已停用')
@@ -498,7 +772,13 @@ const handleSizeChange = (val) => {
   getTableData()
 }
 
-getTableData()
+// 先取真实商品配置（拿 productCode），再拉收款列表
+const initPage = async () => {
+  await loadProducts()
+  getTableData()
+}
+
+initPage()
 </script>
 
 <style lang="scss" scoped>

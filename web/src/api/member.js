@@ -1,11 +1,23 @@
 import service from '@/utils/request'
 
-// 会员与收款列表
+// 会员与收款列表（收款记录查询，按实际收款日期倒序）
+// @Summary 收款记录查询
+// @Router /house/membership/payment/list [post]
 export const getMemberList = (data) => {
   return service({
-    url: '/member/list',
+    url: '/house/membership/payment/list',
     method: 'post',
     data
+  })
+}
+
+// 商品配置列表（会员套餐 + 独立权益包），用于登记收款时选真实 productCode
+// @Summary 商品配置列表
+// @Router /house/membership/product/list [get]
+export const getMembershipProducts = () => {
+  return service({
+    url: '/house/membership/product/list',
+    method: 'get'
   })
 }
 
@@ -36,11 +48,27 @@ export const matchMemberAgent = (phone) => {
   })
 }
 
-// 停用会员
+// 作废收款（对应列表里的「停用」）：不删记录，生成反向权益流水
+// @Summary 作废线下收款
+// @Router /house/membership/payment/cancel [post]
 export const disableMember = (id) => {
   return service({
-    url: '/member/disable',
+    url: '/house/membership/payment/cancel',
     method: 'post',
-    data: { id }
+    data: {
+      id,
+      paymentId: id
+    }
+  })
+}
+
+// 查看某个用户的会员权益明细（含各权益汇总与批次），供排查额度问题
+// @Summary 查看某个用户的权益明细
+// @Router /house/membership/user [get]
+export const getMemberDetail = (userId) => {
+  return service({
+    url: '/house/membership/user',
+    method: 'get',
+    params: { userId }
   })
 }
