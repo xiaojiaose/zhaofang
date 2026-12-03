@@ -120,6 +120,20 @@
           prop="userName"
         />
         <el-table-column
+          align="left"
+          label="邀约资格"
+          min-width="100"
+        >
+          <template #default="scope">
+            <el-tag
+              :type="isInviteQualified(scope.row.canInviteLandlord) ? 'success' : 'info'"
+              size="small"
+            >
+              {{ isInviteQualified(scope.row.canInviteLandlord) ? '已开通' : '未开通' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
           label="编辑用户"
           :min-width="appStore.operateMinWith"
           fixed="right"
@@ -193,6 +207,10 @@
         <el-form-item label="找房超市">
           <el-switch v-model="editSalerForm.isFindHouseSupermarket" />
         </el-form-item>
+        <el-form-item label="邀约资格" prop="canInviteLandlord">
+          <el-switch v-model="editSalerForm.canInviteLandlord" />
+          <span class="field-tip">开启后可发起房东邀约</span>
+        </el-form-item>
         <!-- <el-form-item label="联系次数">
           <el-input-number v-model="editSalerForm.contactViewQuotaTotal" :min="0" />
         </el-form-item> -->
@@ -209,7 +227,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { Picture as IconPicture } from '@element-plus/icons-vue'
 import SelectImage from "@/components/selectImage/selectImage.vue";
 
-import { getSaler, addSaler, setUserInfo } from "@/api/user";
+import { getSaler, addSaler, setUserInfo, setInviteQualification } from "@/api/user";
 
 defineOptions({
   name: "Saler",
@@ -344,38 +362,61 @@ const handleCurrentChange = (val) => {
 const editSalerDialog = ref(false);
 const editSalerForm = ref();
 const editSalerFormRef = ref();
+// 打开抽屉时的邀约资格，用于判断是否需要单独调用资格接口
+const originalInviteQualified = ref(false);
+
+// 后端可能返回 bool / 0-1 / "true"，统一转成布尔
+const isInviteQualified = (val) =>
+  val === true || val === 1 || val === "1" || val === "true";
 
 const handleEdit = (row) => {
   editSalerDialog.value = true;
-  editSalerForm.value = { ...row, isPublish: row.publishQuotaTotal > 0 };
+  const canInvite = isInviteQualified(row.canInviteLandlord);
+  originalInviteQualified.value = canInvite;
+  editSalerForm.value = {
+    ...row,
+    isPublish: row.publishQuotaTotal > 0,
+    canInviteLandlord: canInvite,
+  };
 };
 
 const enterEditSalerDialog = async (formEl) => {
-  console.log(formEl);
   if (!formEl) return;
-  await formEl.validate(async (valid, fields) => {
-    if (valid) {
-      const values = { ...editSalerForm.value };
-      console.log(values);
-      setUserInfo({
-        ...values,
-        ID: values.ID,
-        wxNo: values.wxNo,
-        phone: values.phone,
-        userName: values.userName,
-        enable: values.enable,
-        isFindHouseSupermarket: values.isFindHouseSupermarket,
-        contactViewQuotaTotal: values.contactViewQuotaTotal,
-        publishQuotaTotal: values.isPublish ? values.publishQuotaTotal : 0,
-        isPublish: values.isPublish
-      }).then((res) => {
-        if (res.code === 0) {
-          ElMessage.success("编辑成功");
-          editSalerDialog.value = false;
-          getSalerList();
-        }
+  await formEl.validate(async (valid) => {
+    if (!valid) return;
+    const values = { ...editSalerForm.value };
+    const nextInvite = isInviteQualified(values.canInviteLandlord);
+    const res = await setUserInfo({
+      ...values,
+      ID: values.ID,
+      wxNo: values.wxNo,
+      phone: values.phone,
+      userName: values.userName,
+      enable: values.enable,
+      isFindHouseSupermarket: values.isFindHouseSupermarket,
+      contactViewQuotaTotal: values.contactViewQuotaTotal,
+      publishQuotaTotal: values.isPublish ? values.publishQuotaTotal : 0,
+      isPublish: values.isPublish,
+    });
+    if (res.code !== 0) return;
+
+    // 邀约资格走独立接口，值有变化才调用
+    if (nextInvite !== originalInviteQualified.value) {
+      const qRes = await setInviteQualification({
+        userId: values.ID,
+        enabled: nextInvite,
       });
+      if (qRes.code !== 0) {
+        ElMessage.warning("基础信息已保存，但邀约资格未生效，请重试");
+        getSalerList();
+        return;
+      }
+      originalInviteQualified.value = nextInvite;
     }
+
+    ElMessage.success("编辑成功");
+    editSalerDialog.value = false;
+    getSalerList();
   });
 };
 
@@ -390,4 +431,10 @@ const rules = ref({
   ],
 });
 </script>
-<style lang="scss" scoped></style>
+<style lang="scss" scoped>
+.field-tip {
+  margin-left: 12px;
+  font-size: 12px;
+  color: #909399;
+}
+</style>

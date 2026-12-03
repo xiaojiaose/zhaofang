@@ -204,6 +204,15 @@ export const addSaler = (data) => {
   })
 }
 
+// 设置经纪人的邀约资格（房东邀约）
+export const setInviteQualification = (data) => {
+  return service({
+    url: '/house/invite/admin/qualification',
+    method: 'post',
+    data: data
+  })
+}
+
 export const sendPhoneCode = (data) => {
   return service({
     url: '/base/sendSms',
