@@ -290,6 +290,7 @@
 | `POST /center/house/xiaoquPromotionAgg` | 与 `xiaoquAgg` 相同 | **新增接口**；只统计推广/急租房源，小区聚合结果中的 `num` 表示急租数量。 |
 | `POST /center/house/xiaoquAggList` | 与上面相同，另含 `page`、`pageSize` | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。增加隐私过滤并按推广排序；响应页码的已知差异见下文。 |
 | `POST /center/house/listByXiaoqu` | `{"xiaoquId":100,"page":1,"pageSize":10}` | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。可传已有 `orderKey`、`desc`；当前实际优先按推广和更新时间排序，并进行隐私过滤。 |
+| `POST /center/house/landlordDirect/list` | `{"page":1,"pageSize":10}` | **本期新增接口**；仅返回 `source_type=landlord_direct`、在架且审核通过的房源。`data.list[]` 为频道卡片字段；`data.contactViewQuota` 返回当前经纪人的直租联系方式查看余额。 |
 | `POST /center/house/share/map` | 搜索条件加 `token` | **新增入参：无**；**新增出参**：`data.userInfo.canInviteLandlord`（boolean），地图点位字段无新增。分享人电话等信息做清理。 |
 | `POST /center/house/share/list` | 分享条件加 `token`、`xiaoquId`、分页 | **新增入参：无**；**新增出参**：`data.list[]` 新增 [房源新增字段](#房源对象的本期新增出参)。公开列表执行隐私过滤；团队房源分享规则待确认。 |
 | `GET /center/house/mobile?id=101` | 经纪人 token | **新增入参和出参：无**；`mobile`、`contactViewQuotaTotal` 原来已有。房东直租现在先检查虚拟号再扣次，成功返回脱敏号码；普通房源返回经纪人联系方式。 |
@@ -309,6 +310,20 @@
 创建分享使用经纪人 token 调用 `POST /center/house/share`，可传 `{"expireDays":7}`；不传或非正数默认 7 天。成功返回 `data.token` 和秒级 `data.expireAtUnix`，后续分享地图和列表请求体中的 `token` 传此值。分享 token 与房东邀约 `shareToken` 是两套凭证，不能互换。
 
 房东直租取号成功时 `data` 包含 `mobile`（脱敏号码）及 `contactViewQuotaTotal`（剩余额度）；同一经纪人对同一房源 24 小时内重复查看不重复扣次。虚拟号关闭时取号失败且不扣次。`POST /center/house/call/token` 请求 `{"id":101}`，成功返回 `callToken`、`expiresAt`；再调用 `POST /center/house/call`，请求 `{"callToken":"..."}`。当前真实虚拟号服务不可用，以上为后续联调链路，不能把脱敏号码当作可直接拨通的真实号码。
+
+房东直租频道请求 `POST /center/house/landlordDirect/list`，分页参数 `page`、`pageSize` 可省略，默认第 1 页、每页 10 条，最大 100 条。列表只包含房东发布、审核通过且在架的房源，不包含待审核、已下架或经纪人房源；不返回房东电话、精确门牌、房东用户 ID 和更新时间。响应示例：
+
+```json
+{
+  "list": [{"id": 101, "xiaoqu": "紫林湾", "houseType": "2居", "rentType": "整租", "price": 1500, "feature": "包物业,近地铁", "attachments": {}, "hasPic": false}],
+  "total": 1,
+  "page": 1,
+  "pageSize": 10,
+  "contactViewQuota": {"remaining": 25, "unlimited": false}
+}
+```
+
+按钮文字按 `contactViewQuota.unlimited` 和 `contactViewQuota.remaining` 显示。查看成功后，`GET /center/house/mobile?id=101` 返回的 `contactViewQuotaTotal` 是最新余额，前端用它同步更新列表按钮；同一房源 24 小时内重复查看命中去重时，余额不变。当前权益配置只有有限次数，`unlimited` 暂固定为 `false`；如产品后续需要不限次权益，需先扩展权益配置与消费校验。
 
 ### 2.6 经纪人个人资料
 
@@ -359,6 +374,10 @@
 成功返回 `inviteNo`、`inviteId`、`shareToken`、`expiresAt`。`shareToken` 只在创建成功时返回；分享卡片需携带该 token，不能用 `inviteId` 代替。默认 48 小时有效，未过期也可重新发起；同组旧的待授权邀约会被取消。发起邀约时不创建房源，房东授权成功后才创建房源并返回 `resourceId`。
 
 `POST /center/invite/cancel` 请求 `{"id":邀约ID}`，仅发起人可取消。授权前邀约房源信息不进入房源表，也不出现在公开找房结果中。
+
+`GET /center/invite/list` 为经纪人自己的邀请记录接口，不能传入其他经纪人的用户 ID。请求参数 `status`、`page`、`pageSize` 均可选；响应 `data.list[]` 返回房源摘要、`status`/`statusLabel`、到期时间、`viewedCount`（房源详情被查看次数）、`contactViewedCount`（联系方式被查看次数）和 `contactedCount`（实际发起虚拟号呼叫次数），`data.summary` 返回当前筛选条件下三项次数的汇总。接口不返回查看人、联系人的姓名、手机号或微信号。
+
+状态展示规则：未授权且未到期为“待业主授权”，48 小时到期后为“已过期”；授权后房源审核通过且在架为“已上架”，房源下架为“已下架”，房东授权后仍待审核时为“待审核”。`status` 是机器值，页面展示使用 `statusLabel`。
 
 ### 3.2 房东查看、上传图片并授权
 
@@ -495,7 +514,7 @@
 | --- | --- |
 | `GET /center/company/list?keyword=...` | 查询启用中的公司；`keyword` 按公司名称模糊搜索，返回公司 `ID`、`name` 等，最多 50 条。 |
 | `POST /center/company/apply` | 经纪人申请加入公司：`{"companyId":1,"name":"张三","phone":"13800000000","remark":""}`；成功返回 `data.requestId` 和 `data.status=pending`。 |
-| `GET /center/company/my` | 返回 `company`、`member`、`isAdmin`；无公司时 `company` 为 `null`。 |
+| `GET /center/company/my` | 返回 `company`、`member`、`isAdmin`、`joinStatus`、`application`。`joinStatus` 为 `approved`（已加入）、`pending`（申请或后台邀请待审核）或 `none`（未申请）；待审核时 `company` 返回申请目标公司，`member` 仍为 `null`，`application` 返回申请的 `ID`、`companyId`、`companyName`、`applicantName`、`applicantPhone`、`source`、`status` 等信息。前端优先按 `joinStatus` 判断是否展示申请框，不能把 `company` 非空直接当作已加入，需同时看 `member` 或 `joinStatus`。 |
 | `GET /center/company/members` | 当前用户所属公司的成员列表。 |
 | `POST /center/company/joinRequests` | 公司管理员请求 `{"page":1,"pageSize":10,"status":"pending"}`，查询本公司的加入申请和运营后台邀请。 |
 | `POST /center/company/review` | 公司管理员请求 `{"requestId":1,"approve":true}`；`approve` 必传，`false` 可带 `reason`。 |

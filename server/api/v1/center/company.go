@@ -125,7 +125,7 @@ func (a *CompanyApi) SelectableList(c *gin.Context) {
 // My
 // @Tags      Company
 // @Summary   [本期新增] 我的公司
-// @Description 返回当前用户所属公司和自己的角色；没有公司时 company 为 null。
+// @Description 返回当前用户所属公司、加入状态和自己的角色。joinStatus 为 approved（已加入）、pending（申请或邀请待审核）或 none（未申请）；待审核时 application 返回申请详情。
 // @Produce   application/json
 // @Success   200   {object}  response.Response{data=object}  "我的公司"
 // @Router    /center/company/my [get]
@@ -137,16 +137,30 @@ func (a *CompanyApi) My(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
+	pendingApplication, pendingCompany, err := CompanyService.PendingCompanyApplication(userID)
+	if err != nil {
+		global.GVA_LOG.Error("查询公司申请状态失败", zap.Uint("userID", userID), zap.Error(err))
+		response.FailWithMessage("查询公司申请状态失败", c)
+		return
+	}
 
-	// company 为 nil 表示没加入任何公司，不是错误。
 	isAdmin := false
+	joinStatus := "none"
 	if member != nil {
 		isAdmin = member.IsAdmin()
+		joinStatus = "approved"
+	} else if pendingApplication != nil {
+		joinStatus = "pending"
+		// 返回申请目标公司，避免旧版小程序仅按 company == null
+		// 判断“未申请”而反复展示申请框。member 仍为 null，不能视为已加入。
+		company = pendingCompany
 	}
 	response.OkWithDetailed(gin.H{
-		"company": company,
-		"member":  member,
-		"isAdmin": isAdmin,
+		"company":     company,
+		"member":      member,
+		"isAdmin":     isAdmin,
+		"joinStatus":  joinStatus,
+		"application": pendingApplication,
 	}, "获取成功", c)
 }
 

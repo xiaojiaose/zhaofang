@@ -74,6 +74,39 @@ type CompanyInvitationView struct {
 	Phone    string `json:"phone"`
 }
 
+// PendingCompanyApplication returns the latest pending application or
+// operations invitation for a user. It is used by the agent's "my company"
+// page so a pending request is distinguishable from a user who never applied.
+func (service *CompanyService) PendingCompanyApplication(userID uint) (*CompanyInvitationView, *model.Company, error) {
+	if userID == 0 {
+		return nil, nil, errors.New("请先登录")
+	}
+	var row model.CompanyJoinRequest
+	err := global.GVA_DB.Where("user_id = ? AND status = ? AND source IN ?", userID, model.JoinPending, []string{CompanyInvitationSource, CompanyApplicationSource}).Order("id desc").First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var company model.Company
+	if err := global.GVA_DB.First(&company, row.CompanyID).Error; err != nil {
+		return nil, nil, err
+	}
+	var user system.SysUser
+	if err := global.GVA_DB.First(&user, userID).Error; err != nil {
+		return nil, nil, err
+	}
+	name := user.NickName
+	if name == "" {
+		name = user.WxNickName
+	}
+	if name == "" {
+		name = user.Username
+	}
+	return &CompanyInvitationView{CompanyJoinRequest: row, NickName: name, Phone: user.Phone}, &company, nil
+}
+
 // CreateCompanyInvitation records an operations-initiated request. The user
 // is not a member until the target company's administrator approves it.
 func (service *CompanyService) CreateCompanyInvitation(companyID, userID, operatorID uint) (*model.CompanyJoinRequest, error) {

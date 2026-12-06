@@ -3,6 +3,7 @@ package center
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	systemAPI "github.com/flipped-aurora/gin-vue-admin/server/api/v1/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -21,6 +22,45 @@ import (
 // 邀约和房东授权的接口（R-10 / R-12 / R-13）。
 
 type LandlordInviteApi struct{}
+
+// InviteList
+// @Tags      Center
+// @Summary   [本期新增] 经纪人邀请记录
+// @Description 查询当前经纪人发起的邀约；返回房源摘要、状态以及被查看和被联系的聚合次数，不返回查看人或联系人的身份信息。
+// @Security  ApiKeyAuth
+// @Produce   application/json
+// @Param     status    query  string  false  "状态"
+// @Param     page      query  int     false  "页码"
+// @Param     pageSize  query  int     false  "每页条数，上限100"
+// @Success   200 {object} response.Response{data=object}
+// @Router    /center/invite/list [get]
+func (a *LandlordInviteApi) InviteList(c *gin.Context) {
+	inviterID := utils.GetAgentUserID(c)
+	if inviterID == 0 {
+		response.NoAuth("请以经纪人身份登录", c)
+		return
+	}
+	page, pageSize := 1, 20
+	if value := c.Query("page"); value != "" {
+		if _, err := fmt.Sscan(value, &page); err != nil || page <= 0 {
+			response.FailWithMessage("页码不合法", c)
+			return
+		}
+	}
+	if value := c.Query("pageSize"); value != "" {
+		if _, err := fmt.Sscan(value, &pageSize); err != nil || pageSize <= 0 || pageSize > 100 {
+			response.FailWithMessage("每页条数不合法", c)
+			return
+		}
+	}
+	list, total, summary, err := InviteService.InviteRecords(houseService.InviteRecordQuery{InviterUserID: inviterID, Status: c.Query("status"), Page: page, PageSize: pageSize})
+	if err != nil {
+		global.GVA_LOG.Error("查询邀请记录失败", zap.Error(err))
+		response.FailWithMessage("查询失败", c)
+		return
+	}
+	response.OkWithData(gin.H{"list": list, "total": total, "page": page, "pageSize": pageSize, "summary": summary}, c)
+}
 
 // InviteCreateReq 经纪人创建邀约。
 type InviteCreateReq struct {

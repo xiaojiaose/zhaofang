@@ -1025,6 +1025,76 @@ func (h *HouseResourceApi) FilterArea(c *gin.Context) {
 	return
 }
 
+type landlordDirectListRequest struct {
+	Page     int `json:"page"`
+	PageSize int `json:"pageSize"`
+}
+
+// LandlordDirectList
+// @Tags      Center
+// @Summary   [本期新增] 房东直租房源列表
+// @Description 仅返回房东发布、审核通过且在架的房源。查看次数为当前经纪人的直租联系方式剩余额度；本期权益模型不支持不限次配置，unlimited 固定为 false。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data body landlordDirectListRequest true "分页参数"
+// @Success   200 {object} response.Response{data=object}
+// @Router    /center/house/landlordDirect/list [post]
+func (h *HouseResourceApi) LandlordDirectList(c *gin.Context) {
+	var req landlordDirectListRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("分页参数不合法", c)
+		return
+	}
+	userID := utils.GetAgentUserID(c)
+	if userID == 0 {
+		response.NoAuth("请以经纪人身份登录", c)
+		return
+	}
+	items, total, err := ResourceService.ListLandlordDirect(req.Page, req.PageSize)
+	if err != nil {
+		global.GVA_LOG.Error("获取房东直租房源列表失败", zap.Error(err))
+		response.FailWithMessage("获取房东直租房源列表失败", c)
+		return
+	}
+	quotas, err := MembershipEntitlementService.Summary(userID)
+	if err != nil {
+		global.GVA_LOG.Error("获取直租查看次数失败", zap.Uint("userID", userID), zap.Error(err))
+		response.FailWithMessage("获取直租查看次数失败", c)
+		return
+	}
+	remaining := 0
+	if quota := quotas[membershipModel.EntitlementLandlordContact]; quota != nil {
+		remaining = quota.Remaining
+	}
+	response.OkWithData(gin.H{
+		"list":     items,
+		"total":    total,
+		"page":     normalizedListPage(req.Page),
+		"pageSize": normalizedListPageSize(req.PageSize),
+		"contactViewQuota": gin.H{
+			"remaining": remaining,
+			"unlimited": false,
+		},
+	}, c)
+}
+
+func normalizedListPage(page int) int {
+	if page <= 0 {
+		return 1
+	}
+	return page
+}
+
+func normalizedListPageSize(pageSize int) int {
+	if pageSize <= 0 {
+		return 10
+	}
+	if pageSize > 100 {
+		return 100
+	}
+	return pageSize
+}
+
 // FilterOptions
 // @Tags     Center
 // @Summary  获取房源筛选选项

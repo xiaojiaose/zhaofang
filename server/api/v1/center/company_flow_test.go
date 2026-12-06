@@ -114,6 +114,16 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 	if err := json.Unmarshal(search["data"], &matches); err != nil || len(matches) != 1 || matches[0].ID != company.ID {
 		t.Fatalf("模糊搜索错误: %s %v", search["data"], err)
 	}
+	myNone := call(users[2].ID, http.MethodGet, "/my", "")
+	expect(myNone, 0)
+	var noneStatus struct {
+		Company     *membership.Company `json:"company"`
+		JoinStatus  string              `json:"joinStatus"`
+		Application any                 `json:"application"`
+	}
+	if err := json.Unmarshal(myNone["data"], &noneStatus); err != nil || noneStatus.Company != nil || noneStatus.JoinStatus != "none" || noneStatus.Application != nil {
+		t.Fatalf("未申请状态错误: %s %v", myNone["data"], err)
+	}
 	apply := call(users[4].ID, http.MethodPost, "/apply", fmt.Sprintf(`{"companyId":%d,"name":"申请人","phone":"13800000008"}`, company.ID))
 	expect(apply, 0)
 	var application struct {
@@ -122,6 +132,20 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 	}
 	if err := json.Unmarshal(apply["data"], &application); err != nil || application.RequestID == 0 || application.Status != membership.JoinPending {
 		t.Fatalf("申请响应错误: %s %v", apply["data"], err)
+	}
+	myPending := call(users[4].ID, http.MethodGet, "/my", "")
+	expect(myPending, 0)
+	var pendingStatus struct {
+		Company     *membership.Company `json:"company"`
+		JoinStatus  string              `json:"joinStatus"`
+		Application *struct {
+			ID        uint   `json:"ID"`
+			CompanyID uint   `json:"companyId"`
+			Status    string `json:"status"`
+		} `json:"application"`
+	}
+	if err := json.Unmarshal(myPending["data"], &pendingStatus); err != nil || pendingStatus.Company == nil || pendingStatus.Company.ID != company.ID || pendingStatus.JoinStatus != "pending" || pendingStatus.Application == nil || pendingStatus.Application.ID != application.RequestID || pendingStatus.Application.CompanyID != company.ID || pendingStatus.Application.Status != membership.JoinPending {
+		t.Fatalf("待审核申请状态错误: %s %v", myPending["data"], err)
 	}
 	expect(call(users[4].ID, http.MethodPost, "/apply", fmt.Sprintf(`{"companyId":%d,"name":"申请人","phone":"13800000008"}`, company.ID)), 7)
 	page = struct {

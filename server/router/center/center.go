@@ -68,6 +68,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		houseRouter.POST("house/xiaoquAggList", resourceApi.ListByXiaoquAggList)
 		houseRouterRecord.POST("house/listByXiaoqu", resourceApi.ListByXiaoquId)
 		houseRouterRecord.POST("house/my", resourceApi.ListByUserId)
+		houseRouter.POST("house/landlordDirect/list", resourceApi.LandlordDirectList)
 		houseRouterRecord.POST("house/edit", resourceApi.Edit)
 		houseRouterRecord.POST("upload", fileUploadApi.UploadFile1)
 		houseRouterRecord.GET("favorite/add", resourceApi.FavoriteAdd)
@@ -82,6 +83,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		// R-10/R-12：邀约。创建和取消是经纪人侧，挂鉴权组。
 		houseRouterRecord.POST("invite/create", inviteApi.Create)
 		houseRouterRecord.POST("invite/cancel", inviteApi.Cancel)
+		houseRouter.GET("invite/list", inviteApi.InviteList)
 		// 授权页是公开的：房东点分享卡片进来时还没有账号，
 		// 不能要求先登录。身份校验靠分享 token 本身。
 		public.GET("invite/public", inviteApi.Public)
