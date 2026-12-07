@@ -52,6 +52,18 @@ func TestPromotionAggregationRouteRegistered(t *testing.T) {
 	t.Fatal("missing xiaoqu promotion aggregation route")
 }
 
+func TestLandlordDirectListRouteRegistered(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	for _, route := range router.Routes() {
+		if route.Method == "POST" && route.Path == "/authenticated/center/house/landlordDirect/list" {
+			return
+		}
+	}
+	t.Fatal("missing landlord direct list route")
+}
+
 func TestLandlordLogoutRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

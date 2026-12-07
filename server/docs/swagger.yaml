@@ -69,6 +69,13 @@ definitions:
     - approve
     - requestId
     type: object
+  center.landlordDirectListRequest:
+    properties:
+      page:
+        type: integer
+      pageSize:
+        type: integer
+    type: object
   center.privateLandlordPhoneRequest:
     properties:
       phone:
@@ -6441,7 +6448,8 @@ paths:
       - Company
   /center/company/my:
     get:
-      description: 返回当前用户所属公司和自己的角色；没有公司时 company 为 null。
+      description: 返回当前用户所属公司、加入状态和自己的角色。joinStatus 为 approved（已加入）、pending（申请或邀请待审核）或
+        none（未申请）；待审核时 application 返回申请详情。
       produces:
       - application/json
       responses:
@@ -6739,6 +6747,34 @@ paths:
                   type: string
               type: object
       summary: '[本期变更] 编辑房源'
+      tags:
+      - Center
+  /center/house/landlordDirect/list:
+    post:
+      consumes:
+      - application/json
+      description: 仅返回房东发布、审核通过且在架的房源。查看次数为当前经纪人的直租联系方式剩余额度；本期权益模型不支持不限次配置，unlimited
+        固定为 false。
+      parameters:
+      - description: 分页参数
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/center.landlordDirectListRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: object
+              type: object
+      summary: '[本期新增] 房东直租房源列表'
       tags:
       - Center
   /center/house/listByXiaoqu:
@@ -7327,6 +7363,39 @@ paths:
           schema:
             $ref: '#/definitions/response.Response'
       summary: '[本期新增] 房东通过有效邀约上传房源图片'
+      tags:
+      - Center
+  /center/invite/list:
+    get:
+      description: 查询当前经纪人发起的邀约；返回房源摘要、状态以及被查看和被联系的聚合次数，不返回查看人或联系人的身份信息。
+      parameters:
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，上限100
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: object
+              type: object
+      security:
+      - ApiKeyAuth: []
+      summary: '[本期新增] 经纪人邀请记录'
       tags:
       - Center
   /center/invite/phone:
