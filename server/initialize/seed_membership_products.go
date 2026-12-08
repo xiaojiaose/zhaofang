@@ -103,6 +103,18 @@ func SeedMembershipProducts() {
 			PurchaseCondition: "需为初级或高级会员",
 			Sort:              2,
 		},
+		{
+			Code:              "promotion_pack_10",
+			Name:              "推广包·10套",
+			PackageType:       membership.PackagePromotion,
+			EntitlementType:   membership.EntitlementPromotionSlot,
+			Quantity:          10,
+			DurationDays:      30,
+			Price:             1000,
+			Enabled:           true,
+			PurchaseCondition: "需为初级或高级会员",
+			Sort:              3,
+		},
 	}
 
 	for i := range packages {

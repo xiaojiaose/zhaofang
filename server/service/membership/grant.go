@@ -36,10 +36,14 @@ type GrantRequest struct {
 	// StartsAt 权益生效时间。零值表示从收款日期开始。
 	StartsAt time.Time
 	// DurationDays 覆盖商品默认天数。0 表示用商品配置的天数。
-	DurationDays int
-	OperatorID   uint
-	Remark       string
-	VoucherURL   string
+	DurationDays     int
+	RentContactQuota *int
+	PublishQuota     *int
+	PromotionQuota   *int
+	Quantity         *int
+	OperatorID       uint
+	Remark           string
+	VoucherURL       string
 	// IdempotencyKey 幂等键，必填（R-21）。
 	IdempotencyKey string
 }
@@ -71,6 +75,22 @@ func (service *GrantService) Grant(req GrantRequest) (*GrantResult, error) {
 	}
 	if req.Amount < 0 {
 		return nil, errors.New("收款金额不能为负")
+	}
+	for _, quota := range []*int{req.RentContactQuota, req.PublishQuota, req.PromotionQuota} {
+		if quota != nil && *quota < 0 {
+			return nil, errors.New("权益额度不能为负")
+		}
+	}
+	if req.ProductType != membership.ProductTypeMembership && (req.RentContactQuota != nil || req.PublishQuota != nil || req.PromotionQuota != nil) {
+		return nil, errors.New("仅会员套餐支持调整会员权益额度")
+	}
+	if req.Quantity != nil {
+		if req.ProductType != membership.ProductTypePackage {
+			return nil, errors.New("仅独立权益包支持调整权益包数量")
+		}
+		if *req.Quantity <= 0 {
+			return nil, errors.New("权益包数量必须大于 0")
+		}
 	}
 	if req.PaymentDate.IsZero() {
 		return nil, errors.New("请填写收款日期")
@@ -132,6 +152,16 @@ func (service *GrantService) grantMembership(
 	}
 	if !plan.Enabled {
 		return errors.New("套餐已下架：" + plan.Name)
+	}
+	// 仅修改本次发放快照，不修改商品配置。
+	if req.RentContactQuota != nil {
+		plan.RentContactQuota = *req.RentContactQuota
+	}
+	if req.PublishQuota != nil {
+		plan.PublishQuota = *req.PublishQuota
+	}
+	if req.PromotionQuota != nil {
+		plan.PromotionQuota = *req.PromotionQuota
 	}
 
 	duration := req.DurationDays
@@ -229,7 +259,7 @@ func (service *GrantService) grantMembership(
 	return nil
 }
 
-// grantPackage 发放独立权益包（录房包、直租查看包）。
+// grantPackage 发放独立权益包（录房包、直租查看包、房源推广包）。
 func (service *GrantService) grantPackage(
 	tx *gorm.DB,
 	req GrantRequest,
@@ -244,11 +274,17 @@ func (service *GrantService) grantPackage(
 	if !pkg.Enabled {
 		return errors.New("权益包已下架：" + pkg.Name)
 	}
+	if req.Quantity != nil {
+		pkg.Quantity = *req.Quantity
+	}
 	if pkg.Quantity <= 0 {
 		return errors.New("权益包数量配置为 0，无法发放")
 	}
 	if !membership.IsValidEntitlementType(pkg.EntitlementType) {
 		return errors.New("权益包的权益类型配置不合法：" + pkg.EntitlementType)
+	}
+	if pkg.PackageType == membership.PackagePromotion && pkg.EntitlementType != membership.EntitlementPromotionSlot {
+		return errors.New("推广包的权益类型必须为 promotion_slot")
 	}
 	// Independent packages are available only to an effective paid member.
 	now := time.Now()

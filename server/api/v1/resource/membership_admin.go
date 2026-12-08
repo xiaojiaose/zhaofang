@@ -31,7 +31,7 @@ type paymentRegisterRequest struct {
 	UserID uint `json:"userId" binding:"required"`
 	// ProductType 商品类型：membership 会员套餐，package 独立权益包。
 	ProductType string `json:"productType" binding:"required"`
-	// ProductCode 后台商品配置编码。默认会员套餐：free（注册会员）、basic（初级会员）、premium（高级会员）；默认独立权益包：publish_pack_10（录房包·10套）、landlord_contact_5（直租查看包·5次）。实际可用编码以商品配置列表为准。
+	// ProductCode 后台商品配置编码。默认会员套餐：free、basic、premium；默认独立权益包：publish_pack_10、landlord_contact_5、promotion_pack_10。实际可用编码以商品配置列表为准。
 	ProductCode string `json:"productCode" binding:"required"`
 	// Amount 收款金额，单位分。前端传分，不传元——
 	// 传元会在前端做一次浮点乘法，1980 这种金额会变成 1979.9999999。
@@ -42,6 +42,14 @@ type paymentRegisterRequest struct {
 	StartsAt string `json:"startsAt"`
 	// DurationDays 覆盖商品默认天数，0 表示用商品配置。
 	DurationDays int `json:"durationDays"`
+	// RentContactQuota 本次会员直租查看次数；不传使用套餐默认值，可传 0。
+	RentContactQuota *int `json:"rentContactQuota"`
+	// PublishQuota 本次会员可上架房源额度；不传使用套餐默认值，可传 0。
+	PublishQuota *int `json:"publishQuota"`
+	// PromotionQuota 本次会员推广额度；不传使用套餐默认值，可传 0。
+	PromotionQuota *int `json:"promotionQuota"`
+	// Quantity 本次独立权益包数量；不传使用商品默认值，传入时必须大于 0。
+	Quantity *int `json:"quantity"`
 	// Remark 收款或开通备注。
 	Remark string `json:"remark"`
 	// VoucherURL 收款凭证图片地址。
@@ -54,7 +62,7 @@ type paymentRegisterRequest struct {
 // PaymentRegister
 // @Tags      MembershipAdmin
 // @Summary   [本期新增] 开通会员权益
-// @Description 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包）。默认 productCode：membership 可用 free（注册会员）、basic（初级会员）、premium（高级会员）；package 可用 publish_pack_10（录房包·10套）、landlord_contact_5（直租查看包·5次）。商品编码可由后台配置调整，最终以 /house/membership/product/list 返回为准。amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。操作人从后台 token 读取。收款与权益在同一事务中创建，使用相同 idempotencyKey 重试不会重复发放。
+// @Description 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包）。默认 productCode：membership 可用 free、basic、premium；package 可用 publish_pack_10、landlord_contact_5、promotion_pack_10，实际商品以 /house/membership/product/list 返回为准。会员套餐可通过 rentContactQuota、publishQuota、promotionQuota 覆盖本次发放额度，不传沿用商品配置，0 表示不发放该项。独立权益包可通过 quantity 覆盖本次数量，必须大于 0；不传沿用商品配置。amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。相同 idempotencyKey 重试返回原结果。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      paymentRegisterRequest  true  "收款和权益发放参数"
@@ -84,13 +92,17 @@ func (a *MembershipAdminApi) PaymentRegister(c *gin.Context) {
 	}
 
 	result, err := MembershipGrantService.Grant(membershipService.GrantRequest{
-		UserID:       req.UserID,
-		ProductType:  req.ProductType,
-		ProductCode:  req.ProductCode,
-		Amount:       req.Amount,
-		PaymentDate:  paymentDate,
-		StartsAt:     startsAt,
-		DurationDays: req.DurationDays,
+		UserID:           req.UserID,
+		ProductType:      req.ProductType,
+		ProductCode:      req.ProductCode,
+		Amount:           req.Amount,
+		PaymentDate:      paymentDate,
+		StartsAt:         startsAt,
+		DurationDays:     req.DurationDays,
+		RentContactQuota: req.RentContactQuota,
+		PublishQuota:     req.PublishQuota,
+		PromotionQuota:   req.PromotionQuota,
+		Quantity:         req.Quantity,
 		// 操作人从 token 取，不信任请求体。
 		OperatorID:     utils.GetUserID(c),
 		Remark:         req.Remark,

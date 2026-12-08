@@ -2261,14 +2261,12 @@ definitions:
       enabled:
         type: boolean
       entitlementType:
-        description: |-
-          EntitlementType 这个包发放哪种权益。由 PackageType 决定，
-          但显式存一份：发放时直接读，不用再做一次映射。
+        description: EntitlementType 发放的权益类型；推广包使用 promotion_slot。
         type: string
       name:
         type: string
       packageType:
-        description: PackageType publish 或 contact，决定 EntitlementType。
+        description: PackageType 权益包类型：publish 录房包、contact 直租查看包、promotion 房源推广包。
         type: string
       price:
         type: integer
@@ -3935,14 +3933,26 @@ definitions:
         description: PaymentDate 实际收款日期，格式 2006-01-02。
         type: string
       productCode:
-        description: ProductCode 后台商品配置编码。默认会员套餐：free（注册会员）、basic（初级会员）、premium（高级会员）；默认独立权益包：publish_pack_10（录房包·10套）、landlord_contact_5（直租查看包·5次）。实际可用编码以商品配置列表为准。
+        description: ProductCode 后台商品配置编码。默认会员套餐：free、basic、premium；默认独立权益包：publish_pack_10、landlord_contact_5、promotion_pack_10。实际可用编码以商品配置列表为准。
         type: string
       productType:
         description: ProductType 商品类型：membership 会员套餐，package 独立权益包。
         type: string
+      promotionQuota:
+        description: PromotionQuota 本次会员推广额度；不传使用套餐默认值，可传 0。
+        type: integer
+      publishQuota:
+        description: PublishQuota 本次会员可上架房源额度；不传使用套餐默认值，可传 0。
+        type: integer
+      quantity:
+        description: Quantity 本次独立权益包数量；不传使用商品默认值，传入时必须大于 0。
+        type: integer
       remark:
         description: Remark 收款或开通备注。
         type: string
+      rentContactQuota:
+        description: RentContactQuota 本次会员直租查看次数；不传使用套餐默认值，可传 0。
+        type: integer
       startsAt:
         description: StartsAt 权益生效时间，可空，空表示从收款日期起算。
         type: string
@@ -10410,10 +10420,11 @@ paths:
       consumes:
       - application/json
       description: 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包）。默认
-        productCode：membership 可用 free（注册会员）、basic（初级会员）、premium（高级会员）；package 可用
-        publish_pack_10（录房包·10套）、landlord_contact_5（直租查看包·5次）。商品编码可由后台配置调整，最终以 /house/membership/product/list
-        返回为准。amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays
-        为 0 时采用商品配置时长。操作人从后台 token 读取。收款与权益在同一事务中创建，使用相同 idempotencyKey 重试不会重复发放。
+        productCode：membership 可用 free、basic、premium；package 可用 publish_pack_10、landlord_contact_5、promotion_pack_10，实际商品以
+        /house/membership/product/list 返回为准。会员套餐可通过 rentContactQuota、publishQuota、promotionQuota
+        覆盖本次发放额度，不传沿用商品配置，0 表示不发放该项。独立权益包可通过 quantity 覆盖本次数量，必须大于 0；不传沿用商品配置。amount
+        单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。相同
+        idempotencyKey 重试返回原结果。
       parameters:
       - description: 收款和权益发放参数
         in: body

@@ -88,6 +88,9 @@ func (service *ProductService) SavePackage(pkg *membership.MembershipBenefitPack
 	if !membership.IsValidEntitlementType(pkg.EntitlementType) {
 		return errors.New("权益类型不合法")
 	}
+	if pkg.PackageType == membership.PackagePromotion && pkg.EntitlementType != membership.EntitlementPromotionSlot {
+		return errors.New("推广包的权益类型必须为 promotion_slot")
+	}
 
 	var existing membership.MembershipBenefitPackage
 	err := global.GVA_DB.Where("code = ?", pkg.Code).First(&existing).Error

@@ -52,7 +52,7 @@ func (p MembershipLevelPackage) IsPermanent() bool {
 	return p.DurationDays <= 0
 }
 
-// MembershipBenefitPackage 独立权益包配置（录房包、直租查看包）。
+// MembershipBenefitPackage 独立权益包配置（录房包、直租查看包、房源推广包）。
 //
 // 和会员套餐分成两张表而不是用一个 type 字段区分：
 // 会员套餐一次给三种额度，权益包只给一种。合成一张表的话，
@@ -63,10 +63,9 @@ type MembershipBenefitPackage struct {
 
 	Code string `json:"code" gorm:"size:64;uniqueIndex;comment:商品编码"`
 	Name string `json:"name" gorm:"size:64;comment:商品名称"`
-	// PackageType publish 或 contact，决定 EntitlementType。
+	// PackageType 权益包类型：publish 录房包、contact 直租查看包、promotion 房源推广包。
 	PackageType string `json:"packageType" gorm:"size:32;comment:权益包类型"`
-	// EntitlementType 这个包发放哪种权益。由 PackageType 决定，
-	// 但显式存一份：发放时直接读，不用再做一次映射。
+	// EntitlementType 发放的权益类型；推广包使用 promotion_slot。
 	EntitlementType string `json:"entitlementType" gorm:"size:32;comment:权益类型"`
 
 	// Quantity 本包提供的数量（10 套 / 5 次）。
