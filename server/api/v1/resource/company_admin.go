@@ -15,9 +15,12 @@ import (
 type CompanyAdminApi struct{}
 
 type companyAdminJoinListRequest struct {
-	Page     int    `json:"page"`
-	PageSize int    `json:"pageSize"`
-	Status   string `json:"status"`
+	// Page 页码，从 1 开始；小于等于 0 时按第 1 页处理。
+	Page int `json:"page"`
+	// PageSize 每页条数；无效值按默认值处理。
+	PageSize int `json:"pageSize"`
+	// Status 申请状态筛选，为空时查询全部状态。
+	Status string `json:"status"`
 }
 
 // CompanyJoinRequests
@@ -27,7 +30,7 @@ type companyAdminJoinListRequest struct {
 // @Accept json
 // @Produce json
 // @Param data body companyAdminJoinListRequest true "分页和状态"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]membershipService.CompanyInvitationView}}
 // @Router /house/company/admin/joinRequests [post]
 func (a *CompanyAdminApi) CompanyJoinRequests(c *gin.Context) {
 	var req companyAdminJoinListRequest
@@ -59,9 +62,12 @@ func (a *CompanyAdminApi) CompanyJoinRequests(c *gin.Context) {
 }
 
 type companyAdminReviewRequest struct {
-	RequestID uint   `json:"requestId" binding:"required"`
-	Approve   *bool  `json:"approve" binding:"required"`
-	Reason    string `json:"reason"`
+	// RequestID 待审核的加入申请或邀请 ID。
+	RequestID uint `json:"requestId" binding:"required"`
+	// Approve 是否通过申请。
+	Approve *bool `json:"approve" binding:"required"`
+	// Reason 拒绝原因；通过时可为空。
+	Reason string `json:"reason"`
 }
 
 // CompanyReviewRequest
@@ -95,7 +101,7 @@ func (a *CompanyAdminApi) CompanyReviewRequest(c *gin.Context) {
 // @Param     status    query  string  false  "状态，空=全部"
 // @Param     page      query  int     false  "页码"
 // @Param     pageSize  query  int     false  "每页条数，上限 100"
-// @Success   200  {object}  response.Response{data=object}  "公司列表"
+// @Success   200  {object}  response.Response{data=response.PageResult{list=[]membershipService.CompanyAdminView}}  "公司列表"
 // @Router    /house/company/admin/list [get]
 func (a *CompanyAdminApi) CompanyList(c *gin.Context) {
 	page, pageSize := parsePageQuery(c)
@@ -121,9 +127,24 @@ func (a *CompanyAdminApi) CompanyList(c *gin.Context) {
 }
 
 type companyAdminCreateRequest struct {
-	Name        string `json:"name" binding:"required"`
-	OwnerUserID uint   `json:"ownerUserId"`
-	OwnerPhone  string `json:"ownerPhone"`
+	// Name 公司名称。
+	Name string `json:"name" binding:"required"`
+	// OwnerUserID 公司管理员经纪人用户 ID；与 ownerPhone 二选一。
+	OwnerUserID uint `json:"ownerUserId"`
+	// OwnerPhone 公司管理员手机号；与 ownerUserId 二选一。
+	OwnerPhone string `json:"ownerPhone"`
+}
+
+type companyAdminCreateResponse struct {
+	// CompanyID 新建公司的 ID。
+	CompanyID uint `json:"companyId"`
+}
+
+type companyAdminInviteResponse struct {
+	// InvitationID 新建的公司成员邀请 ID。
+	InvitationID uint `json:"invitationId"`
+	// Status 邀请状态，创建后为 pending。
+	Status string `json:"status"`
 }
 
 // CompanyCreate
@@ -133,7 +154,7 @@ type companyAdminCreateRequest struct {
 // @Accept json
 // @Produce json
 // @Param data body companyAdminCreateRequest true "公司名称和管理员"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{data=companyAdminCreateResponse}
 // @Router /house/company/admin/create [post]
 func (a *CompanyAdminApi) CompanyCreate(c *gin.Context) {
 	var req companyAdminCreateRequest
@@ -151,12 +172,14 @@ func (a *CompanyAdminApi) CompanyCreate(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"companyId": company.ID}, "创建成功", c)
+	response.OkWithDetailed(companyAdminCreateResponse{CompanyID: company.ID}, "创建成功", c)
 }
 
 type companyAdminStatusRequest struct {
-	CompanyID uint   `json:"companyId" binding:"required"`
-	Status    string `json:"status" binding:"required"`
+	// CompanyID 要启用或停用的公司 ID。
+	CompanyID uint `json:"companyId" binding:"required"`
+	// Status 公司状态：active 启用，disabled 停用。
+	Status string `json:"status" binding:"required"`
 }
 
 // CompanyStatus
@@ -166,7 +189,7 @@ type companyAdminStatusRequest struct {
 // @Accept json
 // @Produce json
 // @Param data body companyAdminStatusRequest true "公司和状态"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{msg=string}
 // @Router /house/company/admin/status [post]
 func (a *CompanyAdminApi) CompanyStatus(c *gin.Context) {
 	var req companyAdminStatusRequest
@@ -186,7 +209,7 @@ func (a *CompanyAdminApi) CompanyStatus(c *gin.Context) {
 // @Summary [本期新增] 后台查看公司成员
 // @Produce json
 // @Param companyId query int true "公司 ID"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{data=[]membershipService.MemberView}
 // @Router /house/company/admin/members [get]
 func (a *CompanyAdminApi) CompanyMembers(c *gin.Context) {
 	companyID := uintQuery(c, "companyId")
@@ -203,9 +226,12 @@ func (a *CompanyAdminApi) CompanyMembers(c *gin.Context) {
 }
 
 type companyAdminMemberRequest struct {
-	CompanyID uint   `json:"companyId" binding:"required"`
-	UserID    uint   `json:"userId"`
-	Phone     string `json:"phone"`
+	// CompanyID 公司 ID。
+	CompanyID uint `json:"companyId" binding:"required"`
+	// UserID 经纪人用户 ID；可与 phone 二选一。
+	UserID uint `json:"userId"`
+	// Phone 经纪人手机号；可与 userId 二选一。
+	Phone string `json:"phone"`
 }
 
 // CompanyInviteMember
@@ -215,7 +241,7 @@ type companyAdminMemberRequest struct {
 // @Accept json
 // @Produce json
 // @Param data body companyAdminMemberRequest true "公司和用户"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{data=companyAdminInviteResponse}
 // @Router /house/company/admin/member/invite [post]
 func (a *CompanyAdminApi) CompanyInviteMember(c *gin.Context) {
 	var req companyAdminMemberRequest
@@ -233,7 +259,7 @@ func (a *CompanyAdminApi) CompanyInviteMember(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"invitationId": invitation.ID, "status": invitation.Status}, "邀请已提交，等待公司管理员审批", c)
+	response.OkWithDetailed(companyAdminInviteResponse{InvitationID: invitation.ID, Status: invitation.Status}, "邀请已提交，等待公司管理员审批", c)
 }
 
 // CompanyRemoveMember

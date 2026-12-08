@@ -3,6 +3,8 @@ package center
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	membershipService "github.com/flipped-aurora/gin-vue-admin/server/service/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -14,11 +16,35 @@ import (
 
 type CompanyApi struct{}
 
+type companyApplyResponse struct {
+	// RequestID 提交成功后生成的加入申请 ID。
+	RequestID uint `json:"requestId"`
+	// Status 当前申请状态，通常为 pending。
+	Status string `json:"status"`
+}
+
+type myCompanyResponse struct {
+	// Company 所属公司；有待审核申请时为申请目标公司，未申请时为 null。
+	Company *membershipModel.Company `json:"company"`
+	// Member 当前用户的公司成员记录；待审核或未申请时为 null。
+	Member *membershipModel.CompanyMember `json:"member"`
+	// IsAdmin 当前用户是否为公司管理员。
+	IsAdmin bool `json:"isAdmin"`
+	// JoinStatus 加入状态：approved 已加入，pending 待审核，none 未申请。
+	JoinStatus string `json:"joinStatus"`
+	// Application 当前待审核的申请或邀请；没有时为 null。
+	Application *membershipService.CompanyInvitationView `json:"application"`
+}
+
 type companyApplyRequest struct {
-	CompanyID uint   `json:"companyId" binding:"required"`
-	Name      string `json:"name" binding:"required"`
-	Phone     string `json:"phone" binding:"required"`
-	Remark    string `json:"remark" binding:"max=255"`
+	// CompanyID 申请加入的公司 ID。
+	CompanyID uint `json:"companyId" binding:"required"`
+	// Name 申请人姓名。
+	Name string `json:"name" binding:"required"`
+	// Phone 申请人联系电话。
+	Phone string `json:"phone" binding:"required"`
+	// Remark 申请备注，最多 255 个字符。
+	Remark string `json:"remark" binding:"max=255"`
 }
 
 // Apply
@@ -28,7 +54,7 @@ type companyApplyRequest struct {
 // @Accept json
 // @Produce json
 // @Param data body companyApplyRequest true "公司ID和申请备注"
-// @Success 200 {object} response.Response{data=object}
+// @Success 200 {object} response.Response{data=companyApplyResponse}
 // @Router /center/company/apply [post]
 func (a *CompanyApi) Apply(c *gin.Context) {
 	var req companyApplyRequest
@@ -41,7 +67,7 @@ func (a *CompanyApi) Apply(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"requestId": application.ID, "status": application.Status}, "申请已提交", c)
+	response.OkWithDetailed(companyApplyResponse{RequestID: application.ID, Status: application.Status}, "申请已提交", c)
 }
 
 // JoinRequests
@@ -51,7 +77,7 @@ func (a *CompanyApi) Apply(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param data body companyInvitationListRequest true "分页和状态"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]membershipService.CompanyInvitationView}}
 // @Router /center/company/joinRequests [post]
 func (a *CompanyApi) JoinRequests(c *gin.Context) {
 	var req companyInvitationListRequest
@@ -110,7 +136,7 @@ func (a *CompanyApi) Review(c *gin.Context) {
 // @Description 只返回启用中的公司（R-27：停用公司不能被选择）。支持按名称模糊搜索。
 // @Produce   application/json
 // @Param     keyword  query     string  false  "公司名称关键字"
-// @Success   200   {object}  response.Response{data=object}  "公司列表"
+// @Success   200   {object}  response.Response{data=[]membershipModel.Company}  "公司列表"
 // @Router    /center/company/list [get]
 func (a *CompanyApi) SelectableList(c *gin.Context) {
 	list, err := CompanyService.ListSelectable(c.Query("keyword"))
@@ -127,7 +153,7 @@ func (a *CompanyApi) SelectableList(c *gin.Context) {
 // @Summary   [本期新增] 我的公司
 // @Description 返回当前用户所属公司、加入状态和自己的角色。joinStatus 为 approved（已加入）、pending（申请或邀请待审核）或 none（未申请）；待审核时 application 返回申请详情。
 // @Produce   application/json
-// @Success   200   {object}  response.Response{data=object}  "我的公司"
+// @Success   200   {object}  response.Response{data=myCompanyResponse}  "我的公司"
 // @Router    /center/company/my [get]
 func (a *CompanyApi) My(c *gin.Context) {
 	userID := utils.GetUserID(c)
@@ -155,12 +181,8 @@ func (a *CompanyApi) My(c *gin.Context) {
 		// 判断“未申请”而反复展示申请框。member 仍为 null，不能视为已加入。
 		company = pendingCompany
 	}
-	response.OkWithDetailed(gin.H{
-		"company":     company,
-		"member":      member,
-		"isAdmin":     isAdmin,
-		"joinStatus":  joinStatus,
-		"application": pendingApplication,
+	response.OkWithDetailed(myCompanyResponse{
+		Company: company, Member: member, IsAdmin: isAdmin, JoinStatus: joinStatus, Application: pendingApplication,
 	}, "获取成功", c)
 }
 
@@ -169,7 +191,7 @@ func (a *CompanyApi) My(c *gin.Context) {
 // @Summary   [本期新增] 公司成员列表
 // @Description 返回当前用户所属公司的成员。只能看自己公司的成员——公司 ID 从用户归属推导，不从请求参数取。
 // @Produce   application/json
-// @Success   200   {object}  response.Response{data=object}  "成员列表"
+// @Success   200   {object}  response.Response{data=[]membershipService.MemberView}  "成员列表"
 // @Router    /center/company/members [get]
 func (a *CompanyApi) Members(c *gin.Context) {
 	userID := utils.GetUserID(c)
@@ -202,8 +224,8 @@ func (a *CompanyApi) Members(c *gin.Context) {
 // @Description 不能移除公司管理员。移除后该用户可由后台加入其他公司。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "用户ID"
-// @Success   200
+// @Param     data  body      companyMemberRequest  true  "要移除的成员用户ID"
+// @Success   200   {object}  response.Response{msg=string}  "已移除"
 // @Router    /center/company/removeMember [post]
 func (a *CompanyApi) RemoveMember(c *gin.Context) {
 	var req companyMemberRequest

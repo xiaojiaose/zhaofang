@@ -27,8 +27,11 @@ type MembershipAdminApi struct{}
 // 挂上 json tag 后前端就能传，等于让调用方自己声明自己是谁。
 // 操作人必须从 token 取。
 type paymentRegisterRequest struct {
-	UserID      uint   `json:"userId" binding:"required"`
+	// UserID 经纪人 sys_users.id；不是手机号，也不是房东 wx_users.id。
+	UserID uint `json:"userId" binding:"required"`
+	// ProductType 商品类型：membership 会员套餐，package 独立权益包。
 	ProductType string `json:"productType" binding:"required"`
+	// ProductCode 后台商品配置编码。默认会员套餐：free、basic、premium；默认独立权益包：publish_pack_10、landlord_contact_5、promotion_pack_10。实际可用编码以商品配置列表为准。
 	ProductCode string `json:"productCode" binding:"required"`
 	// Amount 收款金额，单位分。前端传分，不传元——
 	// 传元会在前端做一次浮点乘法，1980 这种金额会变成 1979.9999999。
@@ -38,9 +41,19 @@ type paymentRegisterRequest struct {
 	// StartsAt 权益生效时间，可空，空表示从收款日期起算。
 	StartsAt string `json:"startsAt"`
 	// DurationDays 覆盖商品默认天数，0 表示用商品配置。
-	DurationDays int    `json:"durationDays"`
-	Remark       string `json:"remark"`
-	VoucherURL   string `json:"voucherUrl"`
+	DurationDays int `json:"durationDays"`
+	// RentContactQuota 本次会员直租查看次数；不传使用套餐默认值，可传 0。
+	RentContactQuota *int `json:"rentContactQuota"`
+	// PublishQuota 本次会员可上架房源额度；不传使用套餐默认值，可传 0。
+	PublishQuota *int `json:"publishQuota"`
+	// PromotionQuota 本次会员推广额度；不传使用套餐默认值，可传 0。
+	PromotionQuota *int `json:"promotionQuota"`
+	// Quantity 本次独立权益包数量；不传使用商品默认值，传入时必须大于 0。
+	Quantity *int `json:"quantity"`
+	// Remark 收款或开通备注。
+	Remark string `json:"remark"`
+	// VoucherURL 收款凭证图片地址。
+	VoucherURL string `json:"voucherUrl"`
 	// IdempotencyKey 幂等键，必填（R-21）。
 	// 前端用「用户ID+商品编码+收款日期」拼，重复提交返回原结果。
 	IdempotencyKey string `json:"idempotencyKey" binding:"required"`
@@ -48,12 +61,12 @@ type paymentRegisterRequest struct {
 
 // PaymentRegister
 // @Tags      MembershipAdmin
-// @Summary   [本期新增] 登记线下收款并开通权益
-// @Description 收款登记和权益发放在一个事务内完成，支持幂等（R-21）。重复幂等键返回原发放结果，不重复增加额度。
+// @Summary   [本期新增] 开通会员权益
+// @Description 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包）。默认 productCode：membership 可用 free、basic、premium；package 可用 publish_pack_10、landlord_contact_5、promotion_pack_10，实际商品以 /house/membership/product/list 返回为准。会员套餐可通过 rentContactQuota、publishQuota、promotionQuota 覆盖本次发放额度，不传沿用商品配置，0 表示不发放该项。独立权益包可通过 quantity 覆盖本次数量，必须大于 0；不传沿用商品配置。amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。相同 idempotencyKey 重试返回原结果。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "收款参数"
-// @Success   200   {object}  response.Response{data=object}  "发放结果"
+// @Param     data  body      paymentRegisterRequest  true  "收款和权益发放参数"
+// @Success   200   {object}  response.Response{data=membershipService.GrantResult}  "收款单、会员实例或权益批次及幂等状态"
 // @Router    /house/membership/payment [post]
 func (a *MembershipAdminApi) PaymentRegister(c *gin.Context) {
 	var req paymentRegisterRequest
@@ -79,13 +92,17 @@ func (a *MembershipAdminApi) PaymentRegister(c *gin.Context) {
 	}
 
 	result, err := MembershipGrantService.Grant(membershipService.GrantRequest{
-		UserID:       req.UserID,
-		ProductType:  req.ProductType,
-		ProductCode:  req.ProductCode,
-		Amount:       req.Amount,
-		PaymentDate:  paymentDate,
-		StartsAt:     startsAt,
-		DurationDays: req.DurationDays,
+		UserID:           req.UserID,
+		ProductType:      req.ProductType,
+		ProductCode:      req.ProductCode,
+		Amount:           req.Amount,
+		PaymentDate:      paymentDate,
+		StartsAt:         startsAt,
+		DurationDays:     req.DurationDays,
+		RentContactQuota: req.RentContactQuota,
+		PublishQuota:     req.PublishQuota,
+		PromotionQuota:   req.PromotionQuota,
+		Quantity:         req.Quantity,
 		// 操作人从 token 取，不信任请求体。
 		OperatorID:     utils.GetUserID(c),
 		Remark:         req.Remark,
@@ -112,8 +129,16 @@ func (a *MembershipAdminApi) PaymentRegister(c *gin.Context) {
 
 // paymentCancelRequest 作废收款。
 type paymentCancelRequest struct {
-	PaymentID uint   `json:"paymentId" binding:"required"`
-	Reason    string `json:"reason" binding:"required"`
+	// PaymentID 要作废的线下收款记录 ID。
+	PaymentID uint `json:"paymentId" binding:"required"`
+	// Reason 作废原因。
+	Reason string `json:"reason" binding:"required"`
+}
+
+// membershipProductList is the backend product configuration response.
+type membershipProductList struct {
+	Plans    []membershipModel.MembershipLevelPackage   `json:"plans"`
+	Packages []membershipModel.MembershipBenefitPackage `json:"packages"`
 }
 
 // PaymentCancel
@@ -122,8 +147,8 @@ type paymentCancelRequest struct {
 // @Description 作废不删记录，生成反向权益流水。已被使用过的权益不允许作废，需转人工处理。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "作废参数"
-// @Success   200
+// @Param     data  body      paymentCancelRequest  true  "作废收款参数"
+// @Success   200   {object}  response.Response  "作废结果"
 // @Router    /house/membership/payment/cancel [post]
 func (a *MembershipAdminApi) PaymentCancel(c *gin.Context) {
 	var req paymentCancelRequest
@@ -153,8 +178,8 @@ type paymentListRequest struct {
 // @Description R-26 的数据来源，按实际收款日期倒序。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "查询参数"
-// @Success   200   {object}  response.Response{data=response.PageResult}  "收款记录"
+// @Param     data  body      paymentListRequest  true  "收款查询参数"
+// @Success   200   {object}  response.Response{data=response.PageResult{list=[]membershipModel.OfflinePayment}}  "收款记录"
 // @Router    /house/membership/payment/list [post]
 func (a *MembershipAdminApi) PaymentList(c *gin.Context) {
 	var req paymentListRequest
@@ -182,7 +207,7 @@ func (a *MembershipAdminApi) PaymentList(c *gin.Context) {
 // @Summary   [本期新增] 商品配置列表
 // @Description 返回会员套餐和独立权益包的全部配置（含已下架），供后台编辑。
 // @Produce   application/json
-// @Success   200   {object}  response.Response{data=object}  "商品配置"
+// @Success   200   {object}  response.Response{data=membershipProductList}  "会员套餐和权益包配置"
 // @Router    /house/membership/product/list [get]
 func (a *MembershipAdminApi) ProductList(c *gin.Context) {
 	// 后台传 false 取全部：已下架的套餐仍然要能看到和编辑，
@@ -199,9 +224,9 @@ func (a *MembershipAdminApi) ProductList(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{
-		"plans":    plans,
-		"packages": packages,
+	response.OkWithDetailed(membershipProductList{
+		Plans:    plans,
+		Packages: packages,
 	}, "获取成功", c)
 }
 
@@ -257,7 +282,7 @@ func (a *MembershipAdminApi) PackageSave(c *gin.Context) {
 // @Description 返回该用户的会员实例、各权益汇总和批次明细，供客服排查「为什么我的额度不够」。
 // @Produce   application/json
 // @Param     userId  query     int  true  "用户ID"
-// @Success   200   {object}  response.Response{data=object}  "权益明细"
+// @Success   200   {object}  response.Response{data=membershipService.CenterView}  "会员、权益汇总和权益批次明细"
 // @Router    /house/membership/user [get]
 func (a *MembershipAdminApi) UserEntitlement(c *gin.Context) {
 	parsed, _ := strconv.ParseUint(c.Query("userId"), 10, 64)

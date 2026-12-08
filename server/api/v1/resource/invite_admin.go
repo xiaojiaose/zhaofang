@@ -3,6 +3,7 @@ package resource
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	"github.com/gin-gonic/gin"
@@ -14,8 +15,23 @@ import (
 type InviteAdminApi struct{}
 
 type InviteQualificationRequest struct {
-	UserID  uint  `json:"userId" binding:"required"`
+	// UserID 经纪人用户 ID。
+	UserID uint `json:"userId" binding:"required"`
+	// Enabled 是否允许该经纪人发起房东邀约。
 	Enabled *bool `json:"enabled" binding:"required"`
+}
+
+type inviteAdminListResponse struct {
+	// List 当前页邀约记录。
+	List []house.LandlordInvite `json:"list"`
+	// Total 符合筛选条件的邀约总数。
+	Total int64 `json:"total"`
+	// Page 当前页码，从 1 开始。
+	Page int `json:"page"`
+	// PageSize 每页条数。
+	PageSize int `json:"pageSize"`
+	// Summary 所有邀约状态的数量汇总。
+	Summary *houseService.InviteStatusSummary `json:"summary"`
 }
 
 // SetQualification
@@ -59,7 +75,7 @@ func (a *InviteAdminApi) SetQualification(c *gin.Context) {
 // @Param     end            query  string  false  "结束日期 2006-01-02（含当日）"
 // @Param     page           query  int     false  "页码"
 // @Param     pageSize       query  int     false  "每页条数，上限 100"
-// @Success   200  {object}  response.Response{data=object}  "邀约列表与状态汇总"
+// @Success   200  {object}  response.Response{data=inviteAdminListResponse}  "邀约列表与状态汇总"
 // @Router    /house/invite/admin/list [get]
 func (a *InviteAdminApi) InviteList(c *gin.Context) {
 	start, end, err := parseDateRangeQuery(c)

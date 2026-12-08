@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	searchModel "github.com/flipped-aurora/gin-vue-admin/server/model/search"
 	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -14,6 +16,11 @@ import (
 // 操作记录查询（规格 §8.2，§10.3 授权与下架留痕）。
 
 type AuditApi struct{}
+
+type auditTimelineResponse struct {
+	List []auditModel.AuditEvent `json:"list"`
+}
+type resourceIndexSyncResponse = searchModel.ResourceIndexSync
 
 // parseDateRangeQuery 从 query 取 start / end 日期区间，转成半开 [start, end)。
 //
@@ -69,7 +76,7 @@ func uintQuery(c *gin.Context, key string) uint {
 // @Param     end         query  string  false  "结束日期 2006-01-02（含当日）"
 // @Param     page        query  int     false  "页码"
 // @Param     pageSize    query  int     false  "每页条数，上限 200"
-// @Success   200  {object}  response.Response{data=object}  "操作记录"
+// @Success   200  {object}  response.Response{data=response.PageResult{list=[]auditModel.AuditEvent}}  "操作记录"
 // @Router    /house/audit/list [get]
 func (a *AuditApi) List(c *gin.Context) {
 	start, end, err := parseDateRangeQuery(c)
@@ -115,7 +122,7 @@ func (a *AuditApi) List(c *gin.Context) {
 // @Param     objectType  query  string  true   "对象类型"
 // @Param     objectId    query  int     true   "对象 ID"
 // @Param     limit       query  int     false  "条数上限，默认 200，最大 500"
-// @Success   200  {object}  response.Response{data=object}  "事件时间线"
+// @Success   200  {object}  response.Response{data=auditTimelineResponse}  "事件时间线"
 // @Router    /house/audit/timeline [get]
 func (a *AuditApi) Timeline(c *gin.Context) {
 	objectType := c.Query("objectType")
@@ -144,7 +151,7 @@ func (a *AuditApi) Timeline(c *gin.Context) {
 // @Description 查单套房源的索引同步状态。规格 §10.1 要求同步状态可查：事务提交后索引由补偿任务异步重试，运营需要能回答"这套房源为什么搜不到"。没有记录表示没有待补偿的同步。
 // @Produce   application/json
 // @Param     resourceId  query  int  true  "房源 ID"
-// @Success   200  {object}  response.Response{data=object}  "同步状态"
+// @Success   200  {object}  response.Response{data=resourceIndexSyncResponse}  "同步状态，为 null 表示无待补偿记录"
 // @Router    /house/audit/indexSyncStatus [get]
 func (a *AuditApi) IndexSyncStatus(c *gin.Context) {
 	resourceID := uintQuery(c, "resourceId")

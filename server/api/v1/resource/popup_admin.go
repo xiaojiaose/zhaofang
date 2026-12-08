@@ -6,6 +6,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	popupModel "github.com/flipped-aurora/gin-vue-admin/server/model/popup"
 	popupService "github.com/flipped-aurora/gin-vue-admin/server/service/popup"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
@@ -15,24 +16,29 @@ import (
 // 后台弹窗配置（原型 01b，R-23，规格 8.2 的 /popup/admin/save）。
 
 type PopupAdminApi struct{}
+type popupModelResponse = popupModel.PopupAd
 
 // popupSaveRequest 保存弹窗版本。
 //
 // 不复用 popupService.SaveRequest 做 binding：那个结构体带 OperatorID，
 // 挂上 json tag 后前端就能传，等于让调用方自己声明自己是谁。
 type popupSaveRequest struct {
+	// Title 弹窗标题。
 	Title string `json:"title" binding:"required"`
 	// Lines 多行文本，Images 图片列表（原型 01b 的 content_lines + images）。
-	Lines  []string `json:"lines"`
+	Lines []string `json:"lines"`
+	// Images 弹窗图片地址列表。
 	Images []string `json:"images"`
 	// Audience 受众：all / agent / landlord，空按 all 处理。
 	Audience string `json:"audience"`
 	// MaxShowCount 每人最多展示次数，0 表示每次打开都展示。
-	MaxShowCount int  `json:"maxShowCount"`
-	Enabled      bool `json:"enabled"`
+	MaxShowCount int `json:"maxShowCount"`
+	// Enabled 保存后是否启用该版本。
+	Enabled bool `json:"enabled"`
 	// StartsAt / EndsAt 投放时间窗口，格式 2006-01-02 15:04:05，可空。
 	StartsAt string `json:"startsAt"`
-	EndsAt   string `json:"endsAt"`
+	// EndsAt 投放结束时间，格式 2006-01-02 15:04:05，可空。
+	EndsAt string `json:"endsAt"`
 }
 
 // PopupSave
@@ -41,8 +47,8 @@ type popupSaveRequest struct {
 // @Description 每次保存生成新版本，展示次数按版本重新计数（R-23）。启用新版本会自动停用旧版本。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "弹窗配置"
-// @Success   200   {object}  response.Response{data=object}  "保存结果"
+// @Param     data  body      popupSaveRequest  true  "弹窗配置"
+// @Success   200   {object}  response.Response{data=popupModelResponse}  "保存后的弹窗版本"
 // @Router    /house/popup/save [post]
 func (a *PopupAdminApi) PopupSave(c *gin.Context) {
 	var req popupSaveRequest
@@ -111,9 +117,11 @@ func (a *PopupAdminApi) PopupList(c *gin.Context) {
 
 // popupToggleRequest 启用或停用某个版本。
 type popupToggleRequest struct {
+	// ID 要切换状态的弹窗版本 ID。
 	ID uint `json:"id" binding:"required"`
 	// Enabled 用指针：值类型的 false 和"没传"无法区分，
 	// 前端漏传这个字段会被当成"停用"，把正在投的弹窗意外关掉。
+	// Enabled 是否启用该版本。
 	Enabled *bool `json:"enabled" binding:"required"`
 }
 
@@ -123,7 +131,7 @@ type popupToggleRequest struct {
 // @Description 启用某版本会自动停用其他版本——同一时间只有一个弹窗在投。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "id, enabled"
+// @Param     data  body      popupToggleRequest  true  "弹窗版本和启用状态"
 // @Success   200   {object}  response.Response  "操作结果"
 // @Router    /house/popup/toggle [post]
 func (a *PopupAdminApi) PopupToggle(c *gin.Context) {

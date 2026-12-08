@@ -11,8 +11,17 @@ import (
 )
 
 type privateLandlordPhoneRequest struct {
-	ResourceID uint    `json:"resourceId" binding:"required"`
-	Phone      *string `json:"phone" binding:"required"` // 空字符串表示清除
+	// ResourceID 房源 ID；必须属于当前经纪人。
+	ResourceID uint `json:"resourceId" binding:"required"`
+	// Phone 房东手机号；传空字符串清除已保存的手机号。
+	Phone *string `json:"phone" binding:"required"`
+}
+
+type privateLandlordPhoneResponse struct {
+	// Phone 当前经纪人录入的完整手机号。
+	Phone string `json:"phone"`
+	// MaskedPhone 脱敏手机号，供页面展示。
+	MaskedPhone string `json:"maskedPhone"`
 }
 
 // SetPrivateLandlordPhone
@@ -22,7 +31,7 @@ type privateLandlordPhoneRequest struct {
 // @Accept json
 // @Produce json
 // @Param data body privateLandlordPhoneRequest true "房源和电话"
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response{data=privateLandlordPhoneResponse} "本人录入的私有电话"
 // @Router /center/house/private-phone [post]
 func (h *HouseResourceApi) SetPrivateLandlordPhone(c *gin.Context) {
 	var req privateLandlordPhoneRequest
@@ -96,5 +105,5 @@ func (h *HouseResourceApi) GetPrivateLandlordPhone(c *gin.Context) {
 	}
 	phone := resource.LandlordPrivatePhone
 	c.Header("Cache-Control", "no-store")
-	response.OkWithDetailed(gin.H{"phone": phone, "maskedPhone": house.MaskPhone(phone)}, "获取成功", c)
+	response.OkWithDetailed(privateLandlordPhoneResponse{Phone: phone, MaskedPhone: house.MaskPhone(phone)}, "获取成功", c)
 }

@@ -126,10 +126,11 @@ const (
 
 // 商品类型（membership_level_packages.plan_type / membership_benefit_packages.package_type）。
 const (
-	PlanTypeFree   = "free"    // 注册会员，永久，无任何额度
-	PlanTypePaid   = "paid"    // 付费会员套餐
-	PackagePublish = "publish" // 录房包
-	PackageContact = "contact" // 直租查看包
+	PlanTypeFree     = "free"      // 注册会员，永久，无任何额度
+	PlanTypePaid     = "paid"      // 付费会员套餐
+	PackagePublish   = "publish"   // 录房包
+	PackageContact   = "contact"   // 直租查看包
+	PackagePromotion = "promotion" // 房源推广包
 )
 
 // 线下收款状态（offline_payments.status）。

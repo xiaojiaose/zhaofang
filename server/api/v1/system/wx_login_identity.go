@@ -20,6 +20,7 @@ import (
 var errLoginAccountNotFound = errors.New("该手机号没有账号，请核对")
 var errLoginIdentityConflict = errors.New("手机号或微信已绑定其他账号，请联系客服处理")
 var errLoginAccountDisabled = errors.New("您的帐户已冻结或令牌失效")
+var errWxLoginTestOpenIDMissing = errors.New("测试账号没有已绑定的微信身份")
 
 type wxLoginAccount struct {
 	agent    *system.SysUser
@@ -93,6 +94,37 @@ func findWxLoginAccountByOpenID(openid string) (*wxLoginAccount, error) {
 		return findWxLoginAccount(openid, landlords[0].Mobile)
 	}
 	return nil, nil
+}
+
+// findWxLoginAccountByStoredMobile is used only by the local Apifox test-code
+// path. It requires exactly one existing account with an already-bound OpenID,
+// then delegates normal identity conflict and enabled checks to
+// findWxLoginAccount. It never creates or binds a new identity.
+func findWxLoginAccountByStoredMobile(mobile string) (*wxLoginAccount, error) {
+	var agents []system.SysUser
+	if err := global.GVA_DB.Where("phone = ?", mobile).Limit(2).Find(&agents).Error; err != nil {
+		return nil, err
+	}
+	var landlords []human.WxUser
+	if err := global.GVA_DB.Where("mobile = ?", mobile).Limit(2).Find(&landlords).Error; err != nil {
+		return nil, err
+	}
+	if len(agents)+len(landlords) != 1 || len(agents) > 1 || len(landlords) > 1 {
+		if len(agents)+len(landlords) == 0 {
+			return nil, errLoginAccountNotFound
+		}
+		return nil, errLoginIdentityConflict
+	}
+	openid := ""
+	if len(agents) == 1 {
+		openid = agents[0].Openid
+	} else {
+		openid = landlords[0].Openid
+	}
+	if openid == "" {
+		return nil, errWxLoginTestOpenIDMissing
+	}
+	return findWxLoginAccount(openid, mobile)
 }
 
 // findWxLoginAccount checks both identifiers in both tables before changing a
