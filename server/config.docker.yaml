@@ -73,6 +73,9 @@ email:
 # system configuration
 system:
     env: local # 修改为public可以关闭路由日志输出
+    # 仅供本地 Apifox 登录测试；必须同时填写测试手机号和测试码，生产环境不要设置。
+    wx-login-test-mobile: ""
+    wx-login-test-code: ""
     addr: 8888
     db-type: mysql
     oss-type: local # 控制oss选择走本地还是 七牛等其他仓 自行增加其他oss仓可以在 server/utils/upload/upload.go 中 NewOss函数配置

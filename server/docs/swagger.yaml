@@ -1,4 +1,86 @@
 definitions:
+  audit.AuditEvent:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      afterState:
+        type: string
+      beforeState:
+        description: |-
+          BeforeState / AfterState 前后状态。
+          规格明确要求记录前后状态——只记"下架了"没法判断这次操作是否真的生效，
+          也看不出重复操作（两条都是 on_shelf → off_shelf 说明有一条是无效重试）。
+        type: string
+      createdAt:
+        description: 创建时间
+        type: string
+      detail:
+        description: |-
+          Detail 补充信息（JSON）。
+
+          刻意是自由格式：不同事件要记的东西差别很大（下架要记签约周期，
+          权益到期要记批次 ID 和迁移结果）。为每种事件加专用列会让这张表
+          长出几十个大部分为空的字段，而且每加一种事件都要改表结构。
+
+          代价是不能按 Detail 内容做索引查询。可以接受——审计是按对象
+          和时间查的，Detail 只在打开单条记录时看。
+        type: string
+      eventType:
+        description: EventType 事件类型，取值见 Event*。
+        type: string
+      objectId:
+        type: integer
+      objectType:
+        description: |-
+          ObjectType / ObjectID 被操作的对象。
+          分成两个字段而不是拼成字符串：按对象查历史是最主要的查询方式
+          （"这套房源经历了什么"），拼字符串没法走索引。
+        type: string
+      occurredAt:
+        description: |-
+          OccurredAt 事件发生时间。
+
+          和 CreatedAt 分开：补写历史审计时（比如迁移脚本回填）
+          CreatedAt 是写入时间，而统计和排查要的是动作真正发生的时间。
+        type: string
+      operatorId:
+        description: |-
+          OperatorID 操作人。系统动作为 0。
+
+          必须配合 OperatorType 一起读：经纪人 ID 来自 sys_users，
+          房东 ID 来自 wx_users，两张表各自自增，ID 会撞。
+          只存 OperatorID 的话，审计记录里的"用户 123"指谁是不确定的。
+        type: integer
+      operatorType:
+        description: OperatorType 操作人类型，取值见 Operator*。
+        type: string
+      reason:
+        description: |-
+          Reason 原因码，ReasonText 原因文本。
+          原因码用于统计（后台要按下架原因分组），文本用于展示。
+        type: string
+      reasonText:
+        type: string
+      requestId:
+        description: |-
+          RequestID 请求号，用于把一次请求里的多条审计串起来（规格 §8.2 要求）。
+          系统动作填任务的单轮标识。
+        type: string
+      source:
+        description: |-
+          Source 触发来源，取值见 Source*。
+
+          和 OperatorType 不是一回事：后台运营下架是 operator=admin + source=admin，
+          定时任务下架是 operator=system + source=timer，
+          而经纪人自己在小程序下架是 operator=agent + source=api。
+          合成一个字段的话，"运营在后台点的"和"任务自动跑的"就分不开了，
+          而这正是追责时第一个要问的问题。
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+    type: object
   center.InviteCreateReq:
     properties:
       attachments:
@@ -8,7 +90,7 @@ definitions:
       houseType:
         type: string
       inviteId:
-        description: 可选：基于本人之前的邀约重新发起
+        description: InviteID 可选；传入本人已有邀约 ID 时基于该邀约重新发起。
         type: integer
       price:
         type: integer
@@ -32,15 +114,41 @@ definitions:
     - openidCode
     - shareToken
     type: object
+  center.activePopupResponse:
+    properties:
+      content:
+        $ref: '#/definitions/popup.Content'
+      id:
+        type: integer
+      sessionId:
+        description: |-
+          SessionID 本次展示的会话标识。
+
+          必须回传给前端：关闭接口要用同一个会话标识才能命中同一条展示记录。
+          让前端自己生成也行，但那样"前端没传"和"前端传了新的"无法区分，
+          服务端会把一次打开记成两次展示。
+        type: string
+      shownCount:
+        description: ShownCount 这个用户已经看过这个版本几次（含本次）。
+        type: integer
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
   center.companyApplyRequest:
     properties:
       companyId:
+        description: CompanyID 申请加入的公司 ID。
         type: integer
       name:
+        description: Name 申请人姓名。
         type: string
       phone:
+        description: Phone 申请人联系电话。
         type: string
       remark:
+        description: Remark 申请备注，最多 255 个字符。
         maxLength: 255
         type: string
     required:
@@ -48,44 +156,319 @@ definitions:
     - name
     - phone
     type: object
+  center.companyApplyResponse:
+    properties:
+      requestId:
+        description: RequestID 提交成功后生成的加入申请 ID。
+        type: integer
+      status:
+        description: Status 当前申请状态，通常为 pending。
+        type: string
+    type: object
   center.companyInvitationListRequest:
     properties:
       page:
+        description: Page 页码，从 1 开始。
         type: integer
       pageSize:
+        description: PageSize 每页条数。
         type: integer
       status:
+        description: Status 申请状态筛选；为空时查询全部状态。
         type: string
     type: object
   center.companyInvitationReviewRequest:
     properties:
       approve:
+        description: Approve 是否批准加入公司。
         type: boolean
       reason:
+        description: Reason 拒绝原因；批准时可为空。
         type: string
       requestId:
+        description: RequestID 待审核的申请或邀请 ID。
         type: integer
     required:
     - approve
     - requestId
     type: object
+  center.companyMemberRequest:
+    properties:
+      userId:
+        description: UserID 经纪人用户 ID。
+        type: integer
+    required:
+    - userId
+    type: object
+  center.contactViewQuotaResponse:
+    properties:
+      remaining:
+        description: Remaining 当前剩余的房东电话查看次数。
+        type: integer
+      unlimited:
+        description: Unlimited 是否拥有不限次数的查看权益。
+        type: boolean
+    type: object
+  center.createResourceResponse:
+    properties:
+      resourceId:
+        description: ResourceID 新建房源 ID。
+        type: integer
+    type: object
+  center.houseCallTokenResponse:
+    properties:
+      callToken:
+        description: CallToken 联系房东时使用的一次性呼叫凭证。
+        type: string
+      expiresAt:
+        description: ExpiresAt 呼叫凭证过期时间。
+        type: string
+    type: object
+  center.houseMobileResponse:
+    properties:
+      contactViewQuotaTotal:
+        description: ContactViewQuotaTotal 当前可查看房东联系方式的总次数；不适用时省略。
+        type: integer
+      mobile:
+        description: Mobile 房东联系电话。
+        type: string
+    type: object
+  center.identitySubmitRequest:
+    properties:
+      idNumber:
+        description: IDNumber 身份证号码。
+        type: string
+      realName:
+        description: RealName 身份证上的真实姓名。
+        type: string
+    required:
+    - idNumber
+    - realName
+    type: object
+  center.identitySubmitResponse:
+    properties:
+      maskedIdNumber:
+        description: MaskedIDNumber 脱敏后的身份证号码。
+        type: string
+      realNameMasked:
+        description: RealNameMasked 脱敏后的姓名。
+        type: string
+      status:
+        description: Status 核验状态。
+        type: string
+      verified:
+        description: Verified 本次实名核验是否通过。
+        type: boolean
+      verifiedAt:
+        description: VerifiedAt 核验通过时间；未通过时为 null。
+        type: string
+    type: object
+  center.inviteAuthorizeResponse:
+    properties:
+      result:
+        allOf:
+        - $ref: '#/definitions/house.AuthorizeResult'
+        description: Result 授权提交结果及新建房源信息。
+    type: object
+  center.inviteCreateResponse:
+    properties:
+      expiresAt:
+        description: ExpiresAt 邀约失效时间。
+        type: string
+      inviteId:
+        description: InviteID 邀约记录 ID。
+        type: integer
+      inviteNo:
+        description: InviteNo 邀约编号。
+        type: string
+      shareToken:
+        description: ShareToken 分享给房东使用的授权 token。
+        type: string
+    type: object
+  center.inviteListData:
+    properties:
+      list:
+        description: List 当前页邀约记录。
+        items:
+          $ref: '#/definitions/house.InviteRecordView'
+        type: array
+      page:
+        description: Page 当前页码，从 1 开始。
+        type: integer
+      pageSize:
+        description: PageSize 每页条数。
+        type: integer
+      summary:
+        allOf:
+        - $ref: '#/definitions/house.InviteRecordSummary'
+        description: Summary 邀约状态数量汇总；无数据时为 null。
+      total:
+        description: Total 符合条件的邀约记录总数。
+        type: integer
+    type: object
+  center.invitePhoneAuthResponse:
+    properties:
+      maskedPhone:
+        description: MaskedPhone 微信授权后返回的脱敏手机号。
+        type: string
+      token:
+        description: Token 房东后续操作使用的登录凭证。
+        type: string
+    type: object
+  center.invitePublicResource:
+    properties:
+      attachments:
+        allOf:
+        - $ref: '#/definitions/common.AttachmentMap'
+        description: Attachments 房源图片，按图片类型分组。
+      doorNo:
+        description: DoorNo 房源门牌号；授权页展示邀约房源信息。
+        type: string
+      feature:
+        description: Feature 房源补充描述。
+        type: string
+      houseType:
+        description: HouseType 户型。
+        type: string
+      price:
+        description: Price 月租金，单位元。
+        type: integer
+      rentType:
+        description: RentType 租赁方式。
+        type: string
+      xiaoqu:
+        description: Xiaoqu 房源所在小区。
+        type: string
+    type: object
+  center.invitePublicResponse:
+    properties:
+      canAuthorize:
+        description: CanAuthorize 当前房东是否仍可提交授权。
+        type: boolean
+      expiresAt:
+        description: ExpiresAt 邀约失效时间。
+        type: string
+      inviteNo:
+        description: InviteNo 邀约编号。
+        type: string
+      resource:
+        allOf:
+        - $ref: '#/definitions/center.invitePublicResource'
+        description: Resource 邀约房源摘要。
+      status:
+        description: Status 邀约状态。
+        type: string
+    type: object
   center.landlordDirectListRequest:
     properties:
       page:
+        description: Page 页码，从 1 开始；未传时由服务端采用默认值。
         type: integer
       pageSize:
+        description: PageSize 每页条数；未传时由服务端采用默认值。
         type: integer
+    type: object
+  center.landlordDirectListResponse:
+    properties:
+      contactViewQuota:
+        allOf:
+        - $ref: '#/definitions/center.contactViewQuotaResponse'
+        description: ContactViewQuota 当前用户查看房东电话的剩余权益。
+      list:
+        description: List 当前页房东直租房源。
+        items:
+          $ref: '#/definitions/house.LandlordDirectItem'
+        type: array
+      page:
+        description: Page 当前页码，从 1 开始。
+        type: integer
+      pageSize:
+        description: PageSize 每页条数。
+        type: integer
+      total:
+        description: Total 符合条件的房源总数。
+        type: integer
+    type: object
+  center.landlordProfileResponse:
+    properties:
+      firstAuthorizedAt:
+        description: FirstAuthorizedAt 首次授权发布房源的时间；尚未授权时为 null。
+        type: string
+      identityStatus:
+        description: IdentityStatus 实名状态。
+        type: string
+      identityVerified:
+        description: IdentityVerified 是否已通过实名核验。
+        type: boolean
+      publicPhoneMasked:
+        description: PublicPhoneMasked 房东公开手机号的脱敏值。
+        type: string
+    type: object
+  center.membershipFeatureResponse:
+    properties:
+      membershipEnabled:
+        description: MembershipEnabled 是否开放会员中心入口。
+        type: boolean
+    type: object
+  center.myCompanyResponse:
+    properties:
+      application:
+        allOf:
+        - $ref: '#/definitions/membership.CompanyInvitationView'
+        description: Application 当前待审核的申请或邀请；没有时为 null。
+      company:
+        allOf:
+        - $ref: '#/definitions/membership.Company'
+        description: Company 所属公司；有待审核申请时为申请目标公司，未申请时为 null。
+      isAdmin:
+        description: IsAdmin 当前用户是否为公司管理员。
+        type: boolean
+      joinStatus:
+        description: JoinStatus 加入状态：approved 已加入，pending 待审核，none 未申请。
+        type: string
+      member:
+        allOf:
+        - $ref: '#/definitions/membership.CompanyMember'
+        description: Member 当前用户的公司成员记录；待审核或未申请时为 null。
+    type: object
+  center.popupCloseRequest:
+    properties:
+      sessionId:
+        description: SessionID 获取弹窗时返回的会话标识。
+        type: string
+      version:
+        description: Version 弹窗版本号。
+        type: integer
+    required:
+    - sessionId
+    - version
     type: object
   center.privateLandlordPhoneRequest:
     properties:
       phone:
-        description: 空字符串表示清除
+        description: Phone 房东手机号；传空字符串清除已保存的手机号。
         type: string
       resourceId:
+        description: ResourceID 房源 ID；必须属于当前经纪人。
         type: integer
     required:
     - phone
     - resourceId
+    type: object
+  center.privateLandlordPhoneResponse:
+    properties:
+      maskedPhone:
+        description: MaskedPhone 脱敏手机号，供页面展示。
+        type: string
+      phone:
+        description: Phone 当前经纪人录入的完整手机号。
+        type: string
+    type: object
+  center.refreshResourceResponse:
+    properties:
+      expiresAt:
+        description: ExpiresAt 刷新后房源新的展示到期时间。
+        type: string
     type: object
   common.Attachment:
     properties:
@@ -761,6 +1144,8 @@ definitions:
         type: string
       default:
         type: string
+      env:
+        type: string
       iplimit-count:
         type: integer
       iplimit-time:
@@ -970,6 +1355,42 @@ definitions:
         description: 文件地址
         type: string
     type: object
+  feature.FeatureSwitch:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      changedAt:
+        type: string
+      createdAt:
+        description: 创建时间
+        type: string
+      description:
+        description: |-
+          Description 说明。关掉之后会发生什么，写给运营看。
+
+          这个字段不是装饰：开关的影响面往往不直观（关掉"邀约"
+          不只是隐藏入口，已发出的邀约还能不能授权是另一回事）。
+          没有说明的话运营只能靠猜，或者关掉之后观察用户投诉。
+        type: string
+      enabled:
+        type: boolean
+      key:
+        description: |-
+          Key 开关键，取值见 Key* 常量。唯一索引。
+
+          不用自增 ID 作为业务标识：判断点写的是 IsEnabled(KeyInviteEnabled)，
+          用 ID 的话每个判断点都得先查一次"这个功能对应哪个 ID"。
+        type: string
+      name:
+        description: Name 展示名，给后台列表用。
+        type: string
+      operatorId:
+        type: integer
+      updatedAt:
+        description: 更新时间
+        type: string
+    type: object
   github_com_flipped-aurora_gin-vue-admin_server_config.Email:
     properties:
       from:
@@ -1037,6 +1458,21 @@ definitions:
         type: string
       shareToken:
         description: 分享 token 明文
+        type: string
+    type: object
+  house.AuthorizeResult:
+    properties:
+      authorizedAt:
+        type: string
+      inviteNo:
+        type: string
+      maskedPhone:
+        description: 脱敏后的授权手机号
+        type: string
+      resourceId:
+        type: integer
+      virtualNumber:
+        description: 分配到的虚拟号，功能未开时为空
         type: string
     type: object
   house.BatchUploadRecord:
@@ -1132,6 +1568,81 @@ definitions:
         description: 更新时间
         type: string
     type: object
+  house.InviteRecordSummary:
+    properties:
+      contactViewedCount:
+        type: integer
+      contactedCount:
+        type: integer
+      viewedCount:
+        type: integer
+    type: object
+  house.InviteRecordView:
+    properties:
+      authorizedAt:
+        type: string
+      contactViewedCount:
+        type: integer
+      contactedCount:
+        type: integer
+      doorNo:
+        type: string
+      expiresAt:
+        type: string
+      houseType:
+        type: string
+      inviteId:
+        type: integer
+      inviteNo:
+        type: string
+      price:
+        type: integer
+      resourceId:
+        type: integer
+      status:
+        type: string
+      statusLabel:
+        type: string
+      viewedCount:
+        type: integer
+      xiaoqu:
+        type: string
+    type: object
+  house.InviteStatusSummary:
+    properties:
+      authorized:
+        type: integer
+      cancelled:
+        type: integer
+      expired:
+        type: integer
+      failed:
+        description: |-
+          Failed 和 Expired 必须分开（R-25）。
+          合并之后数据中心的"邀约已过期"就永久算不对了。
+        type: integer
+      pendingAuth:
+        type: integer
+    type: object
+  house.LandlordDirectItem:
+    properties:
+      attachments:
+        $ref: '#/definitions/common.AttachmentMap'
+      feature:
+        type: string
+      hasPic:
+        type: boolean
+      houseType:
+        type: string
+      id:
+        type: integer
+      price:
+        type: integer
+      rentType:
+        type: string
+      xiaoqu:
+        type: string
+    type: object
   house.LandlordEditRequest:
     properties:
       attachments:
@@ -1153,6 +1664,64 @@ definitions:
     required:
     - id
     type: object
+  house.LandlordInvite:
+    properties:
+      ID:
+        type: integer
+      agentPromiseAt:
+        type: string
+      authorizedAt:
+        type: string
+      commissionAmount:
+        description: CommissionAmount 佣金金额。平台不自动结算，只记录。
+        type: integer
+      commissionEnabled:
+        description: |-
+          CommissionEnabled 房东是否给经纪人佣金（R-13）。
+          单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，
+          前者是填了 0，后者是没选这一项，前端展示也不一样。
+        type: boolean
+      createdAt:
+        description: 创建时间
+        type: string
+      expiresAt:
+        description: ExpiresAt 创建时 +48 小时。过期任务按它和 status 一起判断。
+        type: string
+      failReason:
+        description: FailReason status = failed 时的原因码。
+        type: string
+      inviteGroupId:
+        description: 同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。
+        type: integer
+      inviteNo:
+        description: |-
+          InviteNo 对外的邀约编号，给运营和客服报单号用。
+          不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。
+        type: string
+      inviterUserId:
+        description: InviterUserID 发起邀约的经纪人，指向 sys_users.id。
+        type: integer
+      landlordUserId:
+        description: |-
+          LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。
+          授权前为 0——那时还不知道是谁，甚至账号可能还不存在。
+        type: integer
+      promiseSnapshot:
+        description: |-
+          PromiseSnapshot 权利人和房源真实性承诺的快照（JSON）。
+
+          存快照而不是只存一个布尔：承诺文案以后会改版，
+          要能证明房东当时勾的是哪个版本的文案。
+        type: string
+      resourceId:
+        description: ResourceID 在房东确认授权、创建房源后才有值。
+        type: integer
+      status:
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+    type: object
   house.LandlordOffShelfRequest:
     properties:
       id:
@@ -1166,6 +1735,35 @@ definitions:
     required:
     - id
     - rentalPeriod
+    type: object
+  house.LandlordResourceItem:
+    properties:
+      attachments:
+        $ref: '#/definitions/common.AttachmentMap'
+      commissionAmount:
+        type: integer
+      commissionEnabled:
+        type: boolean
+      doorNo:
+        type: string
+      houseType:
+        type: string
+      id:
+        type: integer
+      price:
+        type: integer
+      rentType:
+        type: string
+      stateLabel:
+        description: |-
+          StateLabel 给前端直接展示的状态：待审核/已上架/已下架/未通过。
+          房源表上没有单一的状态字段能表达这些，要靠 status + approval_status
+          组合推导，所以在服务层算好，不让前端各自拼。
+        type: string
+      updatedAt:
+        type: string
+      xiaoqu:
+        type: string
     type: object
   house.Resource:
     properties:
@@ -1348,6 +1946,305 @@ definitions:
         description: 所属小区ID
         type: integer
     type: object
+  human.IdentityProfile:
+    properties:
+      failReason:
+        type: string
+      maskedIdNumber:
+        type: string
+      provider:
+        type: string
+      realNameMasked:
+        type: string
+      status:
+        description: Status 取值同 human.Identity*，前端按它决定展示实名入口还是档案。
+        type: string
+      verified:
+        type: boolean
+      verifiedAt:
+        type: string
+    type: object
+  human.IdentityVerification:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      createdAt:
+        description: 创建时间
+        type: string
+      failReason:
+        description: FailReason 失败原因，给运营看。不放第三方的原始报文，那里可能带证件号。
+        type: string
+      identityType:
+        type: string
+      maskedIdNumber:
+        description: MaskedIDNumber 脱敏证件号（110101********34）。原文不存，所以这是唯一留痕。
+        type: string
+      operatorId:
+        description: OperatorID 后台人工核验或删除时的操作人（sys_users.id）。
+        type: integer
+      provider:
+        type: string
+      providerRequestId:
+        type: string
+      realNameMasked:
+        description: RealNameMasked 脱敏姓名（张*、欧阳*），列表直接展示，不用解密。
+        type: string
+      result:
+        description: |-
+          Result 核验结论，取值复用 Identity*（pending/verified/failed）。
+          故意和 LandlordProfile.IdentityStatus 用同一套取值：
+          两者表达的是同一件事，分两套取值迟早会出现"记录通过了但档案还是待核验"。
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+      userId:
+        description: UserID 配合 IdentityType 才能唯一定位用户，单独用没有意义。
+        type: integer
+      verifiedAt:
+        description: VerifiedAt 核验通过时间。失败或待核验时为空。
+        type: string
+    type: object
+  membership.CenterView:
+    properties:
+      entitlements:
+        additionalProperties:
+          $ref: '#/definitions/membership.EntitlementSummary'
+        description: Entitlements 各权益的汇总，key 是权益类型。
+        type: object
+      expiringSoon:
+        description: ExpiringSoon 即将到期的批次，7 天内。
+        items:
+          $ref: '#/definitions/membership.LotView'
+        type: array
+      lots:
+        description: Lots 批次明细。用户要能看出哪些额度快到期了。
+        items:
+          $ref: '#/definitions/membership.LotView'
+        type: array
+      membership:
+        allOf:
+        - $ref: '#/definitions/membership.MembershipView'
+        description: |-
+          Membership 当前生效的会员。没有生效会员时为 nil，
+          前端据此展示"注册会员"（免费等级）。
+      packages:
+        description: Packages 可独立购买的包。
+        items:
+          $ref: '#/definitions/membership.MembershipBenefitPackage'
+        type: array
+      plans:
+        description: Plans 套餐权益对比（原型 13 的套餐表格）。
+        items:
+          $ref: '#/definitions/membership.MembershipLevelPackage'
+        type: array
+    type: object
+  membership.Company:
+    properties:
+      ID:
+        type: integer
+      address:
+        type: string
+      contact:
+        type: string
+      createdAt:
+        type: string
+      name:
+        description: |-
+          Name 公司名称。
+
+          同名校验由创建事务中的名称锁和查询完成。MySQL 对 NULL 的唯一
+          索引语义不能用 (name, deleted_at) 保证未删除记录名称唯一。
+        type: string
+      ownerUserId:
+        description: |-
+          OwnerUserID 公司管理员（sys_users.id）。
+          建公司时指定的管理员。
+        type: integer
+      phone:
+        type: string
+      remark:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  membership.CompanyAdminView:
+    properties:
+      ID:
+        type: integer
+      address:
+        type: string
+      contact:
+        type: string
+      createdAt:
+        type: string
+      memberCount:
+        type: integer
+      name:
+        description: |-
+          Name 公司名称。
+
+          同名校验由创建事务中的名称锁和查询完成。MySQL 对 NULL 的唯一
+          索引语义不能用 (name, deleted_at) 保证未删除记录名称唯一。
+        type: string
+      ownerName:
+        type: string
+      ownerPhone:
+        type: string
+      ownerUserId:
+        description: |-
+          OwnerUserID 公司管理员（sys_users.id）。
+          建公司时指定的管理员。
+        type: integer
+      phone:
+        type: string
+      remark:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  membership.CompanyInvitationView:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      applicantName:
+        type: string
+      applicantPhone:
+        type: string
+      companyId:
+        type: integer
+      companyName:
+        description: CompanyName 保存提交申请或邀请时已有公司的名称。
+        type: string
+      createdAt:
+        description: 创建时间
+        type: string
+      inviterId:
+        type: integer
+      nickName:
+        type: string
+      phone:
+        type: string
+      rejectReason:
+        description: RejectReason 拒绝原因，给申请人看。
+        type: string
+      remark:
+        type: string
+      reviewedAt:
+        type: string
+      reviewerId:
+        description: ReviewerID 审批人（sys_users.id）。
+        type: integer
+      source:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+      userId:
+        type: integer
+    type: object
+  membership.CompanyMember:
+    properties:
+      ID:
+        type: integer
+      companyId:
+        type: integer
+      createdAt:
+        type: string
+      joinedAt:
+        type: string
+      role:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        description: UserID 唯一索引：一个用户同时只能属于一家公司。
+        type: integer
+    type: object
+  membership.EntitlementSummary:
+    properties:
+      allocated:
+        type: integer
+      entitlementType:
+        type: string
+      membershipRemaining:
+        description: |-
+          会员额度和独立包额度分开返回（规格明确要求）。
+
+          原因是消费顺序是"会员优先"，用户买的独立包可能在会员额度
+          没用完时闲置到过期。合成一个数字的话，用户看到"还剩 30"
+          不知道其中 10 是会员的（这个月底清零）、20 是自己买的包。
+        type: integer
+      nextExpireAt:
+        description: NextExpireAt 最近一个批次的到期时间，用于"即将到期提醒"。
+        type: string
+      packageRemaining:
+        type: integer
+      remaining:
+        type: integer
+      total:
+        type: integer
+      used:
+        type: integer
+    type: object
+  membership.GrantResult:
+    properties:
+      lots:
+        items:
+          $ref: '#/definitions/membership.MembershipUserBenefit'
+        type: array
+      membership:
+        $ref: '#/definitions/membership.MembershipUserLevelPackage'
+      payment:
+        $ref: '#/definitions/membership.OfflinePayment'
+      replayed:
+        description: |-
+          Replayed 命中幂等键返回的是原结果，不是本次新发放的。
+          上层要据此决定提示文案——不区分的话，运营重复点一次会以为又开通了一份。
+        type: boolean
+    type: object
+  membership.LotView:
+    properties:
+      allocated:
+        type: integer
+      entitlementType:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: integer
+      productName:
+        type: string
+      remaining:
+        type: integer
+      sourceKind:
+        type: string
+      total:
+        type: integer
+      used:
+        type: integer
+    type: object
+  membership.MemberView:
+    properties:
+      joinedAt:
+        type: string
+      nickName:
+        type: string
+      phone:
+        type: string
+      role:
+        type: string
+      userId:
+        type: integer
+    type: object
   membership.MembershipBenefitPackage:
     properties:
       ID:
@@ -1427,6 +2324,182 @@ definitions:
         description: 更新时间
         type: string
     type: object
+  membership.MembershipUserBenefit:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      allocatedAmount:
+        description: AllocatedAmount 仅用于接口中按实际房源数量计算的展示，不持久化。
+        type: integer
+      createdAt:
+        description: 创建时间
+        type: string
+      entitlementType:
+        description: EntitlementType 权益类型，取值见 Entitlement*。
+        type: string
+      expiresAt:
+        type: string
+      productSnapshot:
+        description: ProductSnapshot 购买时的商品快照（JSON），同 MembershipUserLevelPackage.PlanSnapshot。
+        type: string
+      sourceKind:
+        description: SourceKind membership 或 package，决定消费优先级。
+        type: string
+      sourceMembershipId:
+        description: |-
+          SourceMembershipID 会员批次关联的会员实例。独立包为 0。
+          会员到期时要把它名下的批次一起置为 expired，靠这个字段找。
+        type: integer
+      sourcePaymentId:
+        type: integer
+      sourceProductCode:
+        type: string
+      sourceProductId:
+        description: |-
+          SourceProductID 来源商品 ID（membership_level_packages.id 或 membership_benefit_packages.id）。
+          具体指哪张表由 SourceKind 决定。
+        type: integer
+      startsAt:
+        type: string
+      status:
+        type: string
+      totalAmount:
+        description: TotalAmount 本批次总额度。
+        type: integer
+      updatedAt:
+        description: 更新时间
+        type: string
+      usedAmount:
+        description: UsedAmount 已永久消费的额度。只有消耗型权益（直租查看）用这个。
+        type: integer
+      userId:
+        type: integer
+    type: object
+  membership.MembershipUserLevelPackage:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      createdAt:
+        description: 创建时间
+        type: string
+      expiresAt:
+        type: string
+      paymentId:
+        description: PaymentID 来源收款单。对账时从会员反查收款。
+        type: integer
+      planCode:
+        description: PlanCode 冗余一份套餐编码，列表和统计直接用，不用联表。
+        type: string
+      planId:
+        type: integer
+      planSnapshot:
+        description: |-
+          PlanSnapshot 购买时的套餐快照（JSON）。
+
+          这是整个商品配置层存在的理由：后台改套餐额度后，
+          已购买的用户必须按买的时候的额度算。没有快照的话，
+          后台把初级会员从 20 套改成 10 套，所有老用户的额度会一起缩水。
+        type: string
+      startsAt:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+      userId:
+        type: integer
+    type: object
+  membership.MembershipView:
+    properties:
+      daysRemaining:
+        description: |-
+          DaysRemaining 剩余天数。前端不自己算：客户端时间可能不准，
+          算出负数或者差一天会让用户以为会员被提前收回了。
+        type: integer
+      expiresAt:
+        type: string
+      planCode:
+        type: string
+      planName:
+        type: string
+      startsAt:
+        type: string
+      status:
+        type: string
+    type: object
+  membership.OfflinePayment:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      amount:
+        description: |-
+          Amount 收款金额，单位分。
+          不用 float：按元存浮点数，一万条记录求和就会出现几分钱的误差，
+          和运营手里的流水对不上，没法解释。
+        type: integer
+      cancelOperatorId:
+        type: integer
+      cancelReason:
+        type: string
+      cancelledAt:
+        description: |-
+          CancelledAt / CancelOperatorID 作废信息（R-19）。
+          作废不删记录——删了就没法解释为什么用户的额度被收回了。
+        type: string
+      createdAt:
+        description: 创建时间
+        type: string
+      durationDays:
+        description: |-
+          DurationDays 本次开通的天数。从商品快照来，但允许运营覆盖
+          （比如补偿多给几天），所以单独存一份而不是每次从商品读。
+        type: integer
+      idempotencyKey:
+        description: |-
+          IdempotencyKey 幂等键（R-21）。
+
+          唯一索引是幂等的真正保障。只在服务层"先查再写"挡不住并发：
+          两个请求同时查到"没有记录"，然后都写，用户的额度会翻倍。
+        type: string
+      operatorId:
+        type: integer
+      paymentDate:
+        description: |-
+          PaymentDate 实际收款日期。和 CreatedAt 不同：
+          运营可能隔几天才补录，统计口径要用实际收款日（R-26）。
+        type: string
+      productCode:
+        type: string
+      productId:
+        type: integer
+      productType:
+        description: ProductType membership 或 package，决定 ProductID 指向哪张表。
+        type: string
+      remark:
+        type: string
+      startsAt:
+        description: StartsAt 权益生效时间。允许和收款日期不同（预付下个月）。
+        type: string
+      status:
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+      userId:
+        type: integer
+      userPhone:
+        description: |-
+          UserPhone 冗余收款时的用户手机号。
+          用户后来改手机号不影响这条收款记录——对账要的是"当时付钱的是谁"。
+        type: string
+      voucherUrl:
+        description: VoucherURL 收款凭证截图地址，可选。
+        type: string
+    type: object
   model.Ali:
     properties:
       phones:
@@ -1460,6 +2533,17 @@ definitions:
       userID:
         description: 作者
         type: integer
+    type: object
+  popup.Content:
+    properties:
+      images:
+        items:
+          type: string
+        type: array
+      lines:
+        items:
+          type: string
+        type: array
     type: object
   request.AddMenuAuthorityInfo:
     properties:
@@ -2643,40 +3727,73 @@ definitions:
   resource.InviteQualificationRequest:
     properties:
       enabled:
+        description: Enabled 是否允许该经纪人发起房东邀约。
         type: boolean
       userId:
+        description: UserID 经纪人用户 ID。
         type: integer
     required:
     - enabled
     - userId
     type: object
+  resource.auditTimelineResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/audit.AuditEvent'
+        type: array
+    type: object
   resource.companyAdminCreateRequest:
     properties:
       name:
+        description: Name 公司名称。
         type: string
       ownerPhone:
+        description: OwnerPhone 公司管理员手机号；与 ownerUserId 二选一。
         type: string
       ownerUserId:
+        description: OwnerUserID 公司管理员经纪人用户 ID；与 ownerPhone 二选一。
         type: integer
     required:
     - name
     type: object
+  resource.companyAdminCreateResponse:
+    properties:
+      companyId:
+        description: CompanyID 新建公司的 ID。
+        type: integer
+    type: object
+  resource.companyAdminInviteResponse:
+    properties:
+      invitationId:
+        description: InvitationID 新建的公司成员邀请 ID。
+        type: integer
+      status:
+        description: Status 邀请状态，创建后为 pending。
+        type: string
+    type: object
   resource.companyAdminJoinListRequest:
     properties:
       page:
+        description: Page 页码，从 1 开始；小于等于 0 时按第 1 页处理。
         type: integer
       pageSize:
+        description: PageSize 每页条数；无效值按默认值处理。
         type: integer
       status:
+        description: Status 申请状态筛选，为空时查询全部状态。
         type: string
     type: object
   resource.companyAdminMemberRequest:
     properties:
       companyId:
+        description: CompanyID 公司 ID。
         type: integer
       phone:
+        description: Phone 经纪人手机号；可与 userId 二选一。
         type: string
       userId:
+        description: UserID 经纪人用户 ID；可与 phone 二选一。
         type: integer
     required:
     - companyId
@@ -2684,10 +3801,13 @@ definitions:
   resource.companyAdminReviewRequest:
     properties:
       approve:
+        description: Approve 是否通过申请。
         type: boolean
       reason:
+        description: Reason 拒绝原因；通过时可为空。
         type: string
       requestId:
+        description: RequestID 待审核的加入申请或邀请 ID。
         type: integer
     required:
     - approve
@@ -2696,12 +3816,310 @@ definitions:
   resource.companyAdminStatusRequest:
     properties:
       companyId:
+        description: CompanyID 要启用或停用的公司 ID。
         type: integer
       status:
+        description: Status 公司状态：active 启用，disabled 停用。
         type: string
     required:
     - companyId
     - status
+    type: object
+  resource.dashboardRequest:
+    properties:
+      end:
+        description: |-
+          End 结束日期（含）。
+
+          对运营来说"11月1日到11月30日"是包含 30 日的，
+          所以这里收到的是闭区间右端点，服务端加一天转成半开区间。
+          让前端传 12月1日 也能工作，但没人会那么填。
+        type: string
+      start:
+        description: Start 开始日期（含）。
+        type: string
+    required:
+    - end
+    - start
+    type: object
+  resource.featureToggleRequest:
+    properties:
+      enabled:
+        description: |-
+          Enabled 用指针：值类型的 false 和"没传"无法区分，
+          前端漏传这个字段会被当成"关闭"，把正在用的功能意外关停。
+          Enabled 是否启用该功能。
+        type: boolean
+      key:
+        description: Key 功能开关键。
+        type: string
+    required:
+    - enabled
+    - key
+    type: object
+  resource.inviteAdminListResponse:
+    properties:
+      list:
+        description: List 当前页邀约记录。
+        items:
+          $ref: '#/definitions/house.LandlordInvite'
+        type: array
+      page:
+        description: Page 当前页码，从 1 开始。
+        type: integer
+      pageSize:
+        description: PageSize 每页条数。
+        type: integer
+      summary:
+        allOf:
+        - $ref: '#/definitions/house.InviteStatusSummary'
+        description: Summary 所有邀约状态的数量汇总。
+      total:
+        description: Total 符合筛选条件的邀约总数。
+        type: integer
+    type: object
+  resource.membershipProductList:
+    properties:
+      packages:
+        items:
+          $ref: '#/definitions/membership.MembershipBenefitPackage'
+        type: array
+      plans:
+        items:
+          $ref: '#/definitions/membership.MembershipLevelPackage'
+        type: array
+    type: object
+  resource.paymentCancelRequest:
+    properties:
+      paymentId:
+        description: PaymentID 要作废的线下收款记录 ID。
+        type: integer
+      reason:
+        description: Reason 作废原因。
+        type: string
+    required:
+    - paymentId
+    - reason
+    type: object
+  resource.paymentListRequest:
+    properties:
+      keyword:
+        description: 关键字
+        type: string
+      page:
+        description: 页码
+        type: integer
+      pageSize:
+        description: 每页大小
+        type: integer
+      userId:
+        description: UserID 可选，0 表示查全部。
+        type: integer
+    type: object
+  resource.paymentRegisterRequest:
+    properties:
+      amount:
+        description: |-
+          Amount 收款金额，单位分。前端传分，不传元——
+          传元会在前端做一次浮点乘法，1980 这种金额会变成 1979.9999999。
+        type: integer
+      durationDays:
+        description: DurationDays 覆盖商品默认天数，0 表示用商品配置。
+        type: integer
+      idempotencyKey:
+        description: |-
+          IdempotencyKey 幂等键，必填（R-21）。
+          前端用「用户ID+商品编码+收款日期」拼，重复提交返回原结果。
+        type: string
+      paymentDate:
+        description: PaymentDate 实际收款日期，格式 2006-01-02。
+        type: string
+      productCode:
+        description: ProductCode 后台商品配置编码。
+        type: string
+      productType:
+        description: ProductType 商品类型：membership 会员套餐，package 独立权益包。
+        type: string
+      remark:
+        description: Remark 收款或开通备注。
+        type: string
+      startsAt:
+        description: StartsAt 权益生效时间，可空，空表示从收款日期起算。
+        type: string
+      userId:
+        description: UserID 经纪人 sys_users.id；不是手机号，也不是房东 wx_users.id。
+        type: integer
+      voucherUrl:
+        description: VoucherURL 收款凭证图片地址。
+        type: string
+    required:
+    - idempotencyKey
+    - paymentDate
+    - productCode
+    - productType
+    - userId
+    type: object
+  resource.popupModelResponse:
+    properties:
+      ID:
+        description: 主键ID
+        type: integer
+      audience:
+        description: Audience 受众，取值见 Audience*。
+        type: string
+      contentJson:
+        description: |-
+          ContentJSON 多行文本和图片列表（原型 01b 的 content_lines + images）。
+
+          存 JSON 而不是两个独立字段：文本行数和图片数量都不固定，
+          拆成 content_line_1..n 这类字段每次改版都要加列。
+          弹窗内容只整体读写、从不按内容查询，JSON 没有任何劣势。
+        type: string
+      createdAt:
+        description: 创建时间
+        type: string
+      enabled:
+        type: boolean
+      endsAt:
+        type: string
+      maxShowCount:
+        description: |-
+          MaxShowCount 每个用户最多展示次数。
+
+          0 是特殊值，表示"每次打开都展示"（原型 01b 明确写了这个语义）。
+          不能用 -1 或 null 表达——运营在后台看到的是一个数字输入框，
+          填 0 是最自然的"不限制"写法。
+        type: integer
+      operatorId:
+        description: OperatorID 保存这个版本的运营。
+        type: integer
+      startsAt:
+        description: |-
+          StartsAt / EndsAt 投放时间窗口。都为空表示不限时间。
+
+          分开存而不是存一个"有效期天数"：运营排期是按日历做的
+          （"双十一那周投这个"），存天数每次都要自己算起止日期。
+        type: string
+      title:
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+      version:
+        description: |-
+          Version 配置版本号。递增，由服务层在保存时分配。
+
+          唯一索引：投放接口要按"最大的已启用版本"查，
+          重复版本号会让"当前该投哪个"变成不确定的。
+        type: integer
+    type: object
+  resource.popupSaveRequest:
+    properties:
+      audience:
+        description: Audience 受众：all / agent / landlord，空按 all 处理。
+        type: string
+      enabled:
+        description: Enabled 保存后是否启用该版本。
+        type: boolean
+      endsAt:
+        description: EndsAt 投放结束时间，格式 2006-01-02 15:04:05，可空。
+        type: string
+      images:
+        description: Images 弹窗图片地址列表。
+        items:
+          type: string
+        type: array
+      lines:
+        description: Lines 多行文本，Images 图片列表（原型 01b 的 content_lines + images）。
+        items:
+          type: string
+        type: array
+      maxShowCount:
+        description: MaxShowCount 每人最多展示次数，0 表示每次打开都展示。
+        type: integer
+      startsAt:
+        description: StartsAt / EndsAt 投放时间窗口，格式 2006-01-02 15:04:05，可空。
+        type: string
+      title:
+        description: Title 弹窗标题。
+        type: string
+    required:
+    - title
+    type: object
+  resource.popupToggleRequest:
+    properties:
+      enabled:
+        description: |-
+          Enabled 用指针：值类型的 false 和"没传"无法区分，
+          前端漏传这个字段会被当成"停用"，把正在投的弹窗意外关掉。
+          Enabled 是否启用该版本。
+        type: boolean
+      id:
+        description: ID 要切换状态的弹窗版本 ID。
+        type: integer
+    required:
+    - enabled
+    - id
+    type: object
+  resource.resourceIndexSyncResponse:
+    properties:
+      ID:
+        description: |-
+          这个包里的模型都手写主键和时间戳，不用 global.GVA_MODEL——
+          global 包 import 了顶层 search 包，而那个包 import 本包，
+          用 GVA_MODEL 会形成 import 环。同包的 StatisData 和 VisitDaily 同理。
+
+          顺带的好处是没有 DeletedAt：这是张队列表，软删除对它没有意义，
+          而带上软删除会让 resource_id 的唯一索引失效
+          （已删除的行仍然占着 resource_id）。
+        type: integer
+      action:
+        description: |-
+          Action 同步动作，取值见 IndexAction*。
+
+          必须记下来：删除和更新是两个不同的 Zinc 调用，
+          重试时拿不准该调哪个会把已删除的房源重新写回索引。
+        type: string
+      attemptCount:
+        description: AttemptCount 已尝试次数。用于退避和放弃判断。
+        type: integer
+      createdAt:
+        type: string
+      generation:
+        description: |-
+          Generation changes whenever a newer sync request is queued. A worker
+          must not complete an older request over a newer pending change.
+        type: integer
+      lastAttemptAt:
+        type: string
+      lastError:
+        description: |-
+          LastError 最后一次失败原因。排查时要看它——
+          不存的话只知道"同步失败了"，不知道是 Zinc 挂了还是字段格式不对。
+        type: string
+      nextAttemptAt:
+        description: |-
+          NextAttemptAt 下次尝试时间，退避用。
+
+          有退避是因为失败原因通常是 Zinc 整体不可用。
+          不退避的话任务每分钟对几百条记录各打一次失败请求，
+          既拖慢任务又在 Zinc 恢复时给它一波尖峰。
+        type: string
+      resourceId:
+        description: |-
+          ResourceID 待同步的房源。唯一索引：同一套房源只保留一条待办，
+          重复失败时更新这一行而不是堆积几十行。
+
+          唯一索引是必须的，不能靠服务层"先查再写"：
+          并发的两次保存都失败时，先查再写会插出两行，
+          重试任务会对同一套房源同步两次（无害但浪费），
+          而且 status 的更新会互相覆盖，看不出真实重试次数。
+        type: integer
+      status:
+        description: Status 取值见 IndexSyncStatus*。
+        type: string
+      updatedAt:
+        type: string
     type: object
   response.Area:
     properties:
@@ -3482,6 +4900,65 @@ definitions:
         description: 房源数量
         type: integer
     type: object
+  statistics.Dashboard:
+    properties:
+      activeAgents:
+        description: |-
+          ActiveAgents 活跃经纪人：区间内有有效业务事件的去重用户数。
+
+          口径见 activeAgents 的注释。规格要求"口径必须固定"，
+          所以这个定义写在代码注释里而不是靠口头约定。
+        type: integer
+      activeMemberships:
+        description: |-
+          ActiveMemberships 有效会员：统计时刻处于 active 的会员数。
+
+          注意这个指标和区间无关——它是一个"当前快照"。
+          规格原文是"统计时刻处于 active 的会员"，不是"区间内开通的会员"。
+        type: integer
+      contactClicks:
+        description: |-
+          ContactClicks 联系方式点击：按联系方式事件统计。
+
+          24 小时内重复查看不重复计数——这一点由数据本身保证，
+          不需要在查询里去重，见 contactClicks 的注释。
+        type: integer
+      end:
+        type: string
+      invitesAuthorized:
+        description: InvitesAuthorized 邀约已授权：authorized_at 在区间内。
+        type: integer
+      invitesExpired:
+        description: |-
+          InvitesExpired 邀约已过期：只算 status=expired（R-25）。
+
+          角色冲突导致的 failed 不计入。这是 R-25 的明确要求，
+          也是 expired 和 failed 必须分成两个状态的原因。
+        type: integer
+      invitesSent:
+        description: InvitesSent 邀约发出：created_at 在区间内。
+        type: integer
+      newAgents:
+        description: NewAgents 新增经纪人：sys_users.created_at 在区间内。
+        type: integer
+      newResources:
+        description: NewResources 新增房源：区间内创建的房源数（去重房源，不是事件数）。
+        type: integer
+      paymentAmount:
+        type: integer
+      paymentCount:
+        description: |-
+          PaymentCount / PaymentAmount 收款笔数和金额（R-26）。
+
+          只汇总有效的后台线下收款记录。作废的不计入，金额单位是分。
+        type: integer
+      start:
+        description: 区间回显，让前端确认服务端理解的区间和它传的一致。
+        type: string
+      views:
+        description: Views 浏览次数：按访问事件统计。
+        type: integer
+    type: object
   system.Condition:
     properties:
       ID:
@@ -4137,6 +5614,21 @@ definitions:
       updatedAt:
         description: 更新时间
         type: string
+    type: object
+  system.wxLoginResponse:
+    properties:
+      expiresAt:
+        description: ExpiresAt 登录凭证过期时间戳，Unix 秒。
+        type: integer
+      role:
+        description: Role 登录身份：agent 经纪人，landlord 房东。
+        type: string
+      token:
+        description: Token 登录凭证。
+        type: string
+      user:
+        description: User 登录用户资料；字段结构由 role 决定，经纪人为 SysUser，房东为 WxUser。
+        type: object
     type: object
 info:
   contact: {}
@@ -6378,7 +7870,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.companyApplyResponse'
               type: object
       summary: '[本期新增] 经纪人申请加入公司'
       tags:
@@ -6401,7 +7893,19 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/membership.CompanyInvitationView'
+                        type: array
+                    type: object
+              type: object
       summary: '[本期变更] 公司管理员查看加入申请和后台邀请'
       tags:
       - Company
@@ -6423,7 +7927,9 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  items:
+                    $ref: '#/definitions/membership.Company'
+                  type: array
               type: object
       summary: '[本期新增] 可选择的公司列表'
       tags:
@@ -6441,7 +7947,9 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  items:
+                    $ref: '#/definitions/membership.MemberView'
+                  type: array
               type: object
       summary: '[本期新增] 公司成员列表'
       tags:
@@ -6460,7 +7968,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.myCompanyResponse'
               type: object
       summary: '[本期新增] 我的公司'
       tags:
@@ -6471,17 +7979,24 @@ paths:
       - application/json
       description: 不能移除公司管理员。移除后该用户可由后台加入其他公司。
       parameters:
-      - description: 用户ID
+      - description: 要移除的成员用户ID
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/center.companyMemberRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: 已移除
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                msg:
+                  type: string
+              type: object
       summary: '[本期新增] 移除成员（管理员）'
       tags:
       - Company
@@ -6669,7 +8184,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.houseCallTokenResponse'
               type: object
       summary: '[本期新增] 申请虚拟号呼叫token'
       tags:
@@ -6694,7 +8209,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.createResourceResponse'
               type: object
       summary: '[本期变更] 创建房源'
       tags:
@@ -6772,7 +8287,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.landlordDirectListResponse'
               type: object
       summary: '[本期新增] 房东直租房源列表'
       tags:
@@ -6826,15 +8341,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: '结果 {''mobile'': ''13222222222'', ''contactViewQuotaTotal'':
-            9}'
+          description: 手机号以及适用时的剩余直租查看次数
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  additionalProperties: true
-                  type: object
+                  $ref: '#/definitions/center.houseMobileResponse'
               type: object
       summary: '[本期变更] 获取房源手机号（房东房源扣查看次数）'
       tags:
@@ -6908,9 +8421,14 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: 本人录入的私有电话
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/center.privateLandlordPhoneResponse'
+              type: object
       summary: '[本期新增] 保存找房超市私有房东电话'
       tags:
       - Center
@@ -6957,7 +8475,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.refreshResourceResponse'
               type: object
       summary: '[本期新增] 刷新房源，续一个完整的展示窗口'
       tags:
@@ -7212,13 +8730,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 实名档案
+          description: 脱敏实名档案
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/human.IdentityProfile'
               type: object
       summary: '[本期新增] 查看实名档案（经纪人）'
       tags:
@@ -7229,23 +8747,23 @@ paths:
       - application/json
       description: 经纪人提交真实姓名及身份证号，先校验格式，再调用实名服务；核验成功才标记实名。
       parameters:
-      - description: realName, idNumber
+      - description: 真实姓名和身份证号
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/center.identitySubmitRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: 核验结果
+          description: 脱敏核验结果
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.identitySubmitResponse'
               type: object
       summary: '[本期新增] 提交实名核验（经纪人）'
       tags:
@@ -7294,7 +8812,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.inviteAuthorizeResponse'
               type: object
       security:
       - ApiKeyAuth: []
@@ -7335,7 +8853,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.inviteCreateResponse'
               type: object
       summary: '[本期新增] 经纪人创建房东邀约'
       tags:
@@ -7391,7 +8909,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.inviteListData'
               type: object
       security:
       - ApiKeyAuth: []
@@ -7420,7 +8938,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.invitePhoneAuthResponse'
               type: object
       summary: '[本期新增] 邀约房东手机号授权并登录'
       tags:
@@ -7444,7 +8962,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.invitePublicResponse'
               type: object
       summary: '[本期新增] 按分享token获取授权页数据'
       tags:
@@ -7462,7 +8980,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/membership.CenterView'
               type: object
       summary: '[本期新增] 会员中心'
       tags:
@@ -7476,7 +8994,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/center.membershipFeatureResponse'
+              type: object
       summary: '[本期新增] 获取会员中心入口状态'
       tags:
       - Membership
@@ -7493,6 +9016,8 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
+                  additionalProperties:
+                    $ref: '#/definitions/membership.EntitlementSummary'
                   type: object
               type: object
       summary: '[本期新增] 会员权益剩余量'
@@ -7505,16 +9030,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 结果
+          description: 筛选项和团队房源权限
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  additionalProperties:
-                    additionalProperties:
-                      type: string
-                    type: object
+                  additionalProperties: true
                   type: object
               type: object
       summary: 获取房源筛选选项
@@ -7532,13 +9054,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 弹窗内容，null 表示不弹
+          description: 弹窗内容，data 为 null 表示不弹
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.activePopupResponse'
               type: object
       summary: '[本期新增] 获取当前可展示的弹窗'
       tags:
@@ -7549,12 +9071,12 @@ paths:
       - application/json
       description: 用会话标识定位展示记录。幂等，重复调用不报错。
       parameters:
-      - description: version, sessionId
+      - description: 弹窗版本和会话标识
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/center.popupCloseRequest'
       produces:
       - application/json
       responses:
@@ -7775,7 +9297,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: 结果
+          description: 房型和筛选项
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
@@ -8326,13 +9848,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 同步状态
+          description: 同步状态，为 null 表示无待补偿记录
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/resource.resourceIndexSyncResponse'
               type: object
       summary: '[本期新增] 房源索引同步状态'
       tags:
@@ -8396,7 +9918,14 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/audit.AuditEvent'
+                        type: array
+                    type: object
               type: object
       summary: '[本期新增] 操作记录列表'
       tags:
@@ -8429,7 +9958,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/resource.auditTimelineResponse'
               type: object
       summary: '[本期新增] 对象操作时间线'
       tags:
@@ -8452,7 +9981,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/resource.companyAdminCreateResponse'
+              type: object
       summary: '[本期新增] 后台新增公司'
       tags:
       - CompanyAdmin
@@ -8474,7 +10008,19 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/membership.CompanyInvitationView'
+                        type: array
+                    type: object
+              type: object
       summary: '[本期新增] 公司管理员查看加入申请和邀请'
       tags:
       - CompanyAdmin
@@ -8508,7 +10054,14 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/membership.CompanyAdminView'
+                        type: array
+                    type: object
               type: object
       summary: '[本期新增] 公司列表（后台）'
       tags:
@@ -8531,7 +10084,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/resource.companyAdminInviteResponse'
+              type: object
       summary: '[本期新增] 后台发起公司成员邀请'
       tags:
       - CompanyAdmin
@@ -8571,7 +10129,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/membership.MemberView'
+                  type: array
+              type: object
       summary: '[本期新增] 后台查看公司成员'
       tags:
       - CompanyAdmin
@@ -8615,7 +10180,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.Response'
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                msg:
+                  type: string
+              type: object
       summary: '[本期新增] 后台启用或停用公司'
       tags:
       - CompanyAdmin
@@ -8632,7 +10202,9 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  items:
+                    $ref: '#/definitions/feature.FeatureSwitch'
+                  type: array
               type: object
       summary: '[本期新增] 查询功能开关'
       tags:
@@ -8643,12 +10215,12 @@ paths:
       - application/json
       description: 关闭只拒绝新操作，不影响已有记录（R-22）。修改会写审计。改动在本实例立即生效，其他实例最多 30 秒。
       parameters:
-      - description: key, enabled
+      - description: 开关标识和状态
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.featureToggleRequest'
       produces:
       - application/json
       responses:
@@ -8732,7 +10304,14 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/human.IdentityVerification'
+                        type: array
+                    type: object
               type: object
       summary: '[本期新增] 实名记录列表（后台）'
       tags:
@@ -8780,7 +10359,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/resource.inviteAdminListResponse'
               type: object
       summary: '[本期新增] 邀约列表（后台）'
       tags:
@@ -8830,27 +10409,29 @@ paths:
     post:
       consumes:
       - application/json
-      description: 收款登记和权益发放在一个事务内完成，支持幂等（R-21）。重复幂等键返回原发放结果，不重复增加额度。
+      description: 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包），productCode
+        使用商品配置编码；amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays
+        为 0 时采用商品配置时长。操作人从后台 token 读取。收款与权益在同一事务中创建，使用相同 idempotencyKey 重试不会重复发放。
       parameters:
-      - description: 收款参数
+      - description: 收款和权益发放参数
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.paymentRegisterRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: 发放结果
+          description: 收款单、会员实例或权益批次及幂等状态
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/membership.GrantResult'
               type: object
-      summary: '[本期新增] 登记线下收款并开通权益'
+      summary: '[本期新增] 开通会员权益'
       tags:
       - MembershipAdmin
   /house/membership/payment/cancel:
@@ -8859,17 +10440,19 @@ paths:
       - application/json
       description: 作废不删记录，生成反向权益流水。已被使用过的权益不允许作废，需转人工处理。
       parameters:
-      - description: 作废参数
+      - description: 作废收款参数
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.paymentCancelRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: 作废结果
+          schema:
+            $ref: '#/definitions/response.Response'
       summary: '[本期新增] 作废线下收款'
       tags:
       - MembershipAdmin
@@ -8879,12 +10462,12 @@ paths:
       - application/json
       description: R-26 的数据来源，按实际收款日期倒序。
       parameters:
-      - description: 查询参数
+      - description: 收款查询参数
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.paymentListRequest'
       produces:
       - application/json
       responses:
@@ -8895,7 +10478,14 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  $ref: '#/definitions/response.PageResult'
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/membership.OfflinePayment'
+                        type: array
+                    type: object
               type: object
       summary: '[本期新增] 收款记录查询'
       tags:
@@ -8927,13 +10517,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 商品配置
+          description: 会员套餐和权益包配置
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/resource.membershipProductList'
               type: object
       summary: '[本期新增] 商品配置列表'
       tags:
@@ -8951,13 +10541,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 权益明细
+          description: 会员、权益汇总和权益批次明细
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/membership.CenterView'
               type: object
       summary: '[本期新增] 查看某个用户的权益明细'
       tags:
@@ -9000,18 +10590,18 @@ paths:
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.popupSaveRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: 保存结果
+          description: 保存后的弹窗版本
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/resource.popupModelResponse'
               type: object
       summary: '[本期新增] 保存弹窗版本'
       tags:
@@ -9022,12 +10612,12 @@ paths:
       - application/json
       description: 启用某版本会自动停用其他版本——同一时间只有一个弹窗在投。
       parameters:
-      - description: id, enabled
+      - description: 弹窗版本和启用状态
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.popupToggleRequest'
       produces:
       - application/json
       responses:
@@ -9064,12 +10654,12 @@ paths:
       description: 按日期区间返回新增/活跃经纪人、新增房源、浏览、联系方式点击、邀约发出/授权/过期、有效会员和收款汇总。邀约过期只算 expired，角色冲突的
         failed 不计入（R-25）。收款只汇总有效的后台登记记录（R-26）。
       parameters:
-      - description: start, end，格式 2006-01-02
+      - description: 开始和结束日期，格式 2006-01-02
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/resource.dashboardRequest'
       produces:
       - application/json
       responses:
@@ -9080,7 +10670,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/statistics.Dashboard'
               type: object
       summary: '[本期新增] 数据中心统计'
       tags:
@@ -9470,13 +11060,20 @@ paths:
       - application/json
       responses:
         "200":
-          description: 房源列表
+          description: 房东房源列表
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  $ref: '#/definitions/response.PageResult'
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/house.LandlordResourceItem'
+                        type: array
+                    type: object
               type: object
       summary: '[本期新增] 房东查看自己的房源列表'
       tags:
@@ -9508,13 +11105,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 实名档案
+          description: 脱敏实名档案
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/human.IdentityProfile'
               type: object
       summary: '[本期新增] 查看实名档案（房东）'
       tags:
@@ -9525,23 +11122,23 @@ paths:
       - application/json
       description: 房东提交真实姓名及身份证号进行实名核验；房东授权发布不强制实名。
       parameters:
-      - description: realName, idNumber
+      - description: 真实姓名和身份证号
         in: body
         name: data
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/center.identitySubmitRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: 核验结果
+          description: 脱敏核验结果
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.identitySubmitResponse'
               type: object
       summary: '[本期新增] 提交实名核验（房东）'
       tags:
@@ -9572,7 +11169,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/center.landlordProfileResponse'
               type: object
       summary: '[本期新增] 房东查看自己的档案'
       tags:
@@ -11652,7 +13249,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 沿用原有微信登录与手机号授权参数，识别已有经纪人或房东并返回对应角色 token；普通登录不创建账号。
+      description: 沿用微信登录与手机号授权参数，识别已有经纪人或房东并返回对应角色 token；普通登录不创建账号。user 的字段由 role
+        决定，经纪人为 SysUser，房东为 WxUser。
       parameters:
       - description: 微信登录及手机号授权参数
         in: body
@@ -11664,13 +13262,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 用户、角色、token 和过期时间
+          description: 用户、角色、token 和过期时间；user 字段根据 role 返回经纪人或房东资料
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/system.wxLoginResponse'
               type: object
       summary: '[本期变更] 微信手机号授权登录'
       tags:
@@ -11679,7 +13277,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 沿用 mobile、smn、code 参数，通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。
+      description: 通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。本地 Apifox 测试码场景可省略 code，user
+        的字段由 role 决定。
       parameters:
       - description: 登录参数
         in: body
@@ -11691,13 +13290,13 @@ paths:
       - application/json
       responses:
         "200":
-          description: 用户、角色、token 和过期时间
+          description: 用户、角色、token 和过期时间；user 字段根据 role 返回经纪人或房东资料
           schema:
             allOf:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  type: object
+                  $ref: '#/definitions/system.wxLoginResponse'
               type: object
       summary: '[本期变更] 经纪人和房东统一微信登录'
       tags:

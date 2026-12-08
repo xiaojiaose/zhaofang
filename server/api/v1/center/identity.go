@@ -1,6 +1,8 @@
 package center
 
 import (
+	"time"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
@@ -24,8 +26,23 @@ type IdentityApi struct{}
 // IdentityType，一旦挂上 json tag，前端就能传。这两个值必须由服务端从
 // token 里取，所以请求体里只收姓名和证件号。
 type identitySubmitRequest struct {
+	// RealName 身份证上的真实姓名。
 	RealName string `json:"realName" binding:"required"`
+	// IDNumber 身份证号码。
 	IDNumber string `json:"idNumber" binding:"required"`
+}
+
+type identitySubmitResponse struct {
+	// Verified 本次实名核验是否通过。
+	Verified bool `json:"verified"`
+	// Status 核验状态。
+	Status string `json:"status"`
+	// RealNameMasked 脱敏后的姓名。
+	RealNameMasked string `json:"realNameMasked"`
+	// MaskedIDNumber 脱敏后的身份证号码。
+	MaskedIDNumber string `json:"maskedIdNumber"`
+	// VerifiedAt 核验通过时间；未通过时为 null。
+	VerifiedAt *time.Time `json:"verifiedAt"`
 }
 
 // Verify
@@ -34,8 +51,8 @@ type identitySubmitRequest struct {
 // @Description 经纪人提交真实姓名及身份证号，先校验格式，再调用实名服务；核验成功才标记实名。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "realName, idNumber"
-// @Success   200   {object}  response.Response{data=object}  "核验结果"
+// @Param     data  body      identitySubmitRequest  true  "真实姓名和身份证号"
+// @Success   200   {object}  response.Response{data=identitySubmitResponse}  "脱敏核验结果"
 // @Router    /center/identity/verify [post]
 func (a *IdentityApi) Verify(c *gin.Context) {
 	a.submit(c, utils.GetUserID(c), human.IdentityTypeAgent)
@@ -46,7 +63,7 @@ func (a *IdentityApi) Verify(c *gin.Context) {
 // @Summary   [本期新增] 查看实名档案（经纪人）
 // @Description 返回脱敏姓名、脱敏证件号、核验方式和核验时间。档案不可编辑。
 // @Produce   application/json
-// @Success   200   {object}  response.Response{data=object}  "实名档案"
+// @Success   200   {object}  response.Response{data=humanService.IdentityProfile}  "脱敏实名档案"
 // @Router    /center/identity/profile [get]
 func (a *IdentityApi) Profile(c *gin.Context) {
 	a.profile(c, utils.GetUserID(c), human.IdentityTypeAgent)
@@ -58,8 +75,8 @@ func (a *IdentityApi) Profile(c *gin.Context) {
 // @Description 房东提交真实姓名及身份证号进行实名核验；房东授权发布不强制实名。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "realName, idNumber"
-// @Success   200   {object}  response.Response{data=object}  "核验结果"
+// @Param     data  body      identitySubmitRequest  true  "真实姓名和身份证号"
+// @Success   200   {object}  response.Response{data=identitySubmitResponse}  "脱敏核验结果"
 // @Router    /landlord/identity/verify [post]
 func (a *IdentityApi) LandlordVerify(c *gin.Context) {
 	a.submit(c, utils.GetLandlordUserID(c), human.IdentityTypeLandlord)
@@ -70,7 +87,7 @@ func (a *IdentityApi) LandlordVerify(c *gin.Context) {
 // @Summary   [本期新增] 查看实名档案（房东）
 // @Description 返回脱敏姓名、脱敏证件号、核验方式和核验时间。
 // @Produce   application/json
-// @Success   200   {object}  response.Response{data=object}  "实名档案"
+// @Success   200   {object}  response.Response{data=humanService.IdentityProfile}  "脱敏实名档案"
 // @Router    /landlord/identity/profile [get]
 func (a *IdentityApi) LandlordProfile(c *gin.Context) {
 	a.profile(c, utils.GetLandlordUserID(c), human.IdentityTypeLandlord)
@@ -109,12 +126,9 @@ func (a *IdentityApi) submit(c *gin.Context, userID uint, identityType string) {
 
 	// 只回脱敏值。record 上的 RealName 打了 json:"-"，
 	// 这里仍然显式挑字段，不把整个结构体丢出去。
-	response.OkWithDetailed(gin.H{
-		"verified":       record.IsVerified(),
-		"status":         record.Result,
-		"realNameMasked": record.RealNameMasked,
-		"maskedIdNumber": record.MaskedIDNumber,
-		"verifiedAt":     record.VerifiedAt,
+	response.OkWithDetailed(identitySubmitResponse{
+		Verified: record.IsVerified(), Status: record.Result,
+		RealNameMasked: record.RealNameMasked, MaskedIDNumber: record.MaskedIDNumber, VerifiedAt: record.VerifiedAt,
 	}, "实名核验通过", c)
 }
 

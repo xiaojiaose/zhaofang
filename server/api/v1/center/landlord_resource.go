@@ -9,6 +9,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"time"
 )
 
 // 房东端房源管理（原型 17 / 17c / 17d）。
@@ -19,6 +20,17 @@ import (
 // 两道各管一件事，少任何一道都会出问题。
 
 type LandlordResourceApi struct{}
+
+type landlordProfileResponse struct {
+	// IdentityStatus 实名状态。
+	IdentityStatus string `json:"identityStatus"`
+	// IdentityVerified 是否已通过实名核验。
+	IdentityVerified bool `json:"identityVerified"`
+	// PublicPhoneMasked 房东公开手机号的脱敏值。
+	PublicPhoneMasked string `json:"publicPhoneMasked"`
+	// FirstAuthorizedAt 首次授权发布房源的时间；尚未授权时为 null。
+	FirstAuthorizedAt *time.Time `json:"firstAuthorizedAt"`
+}
 
 // Logout
 // @Tags Landlord
@@ -38,7 +50,7 @@ func (a *LandlordResourceApi) Logout(c *gin.Context) {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.PageInfo  true  "分页参数"
-// @Success   200   {object}  response.Response{data=response.PageResult}  "房源列表"
+// @Success   200   {object}  response.Response{data=response.PageResult{list=[]houseService.LandlordResourceItem}}  "房东房源列表"
 // @Router    /landlord/house/my [post]
 func (a *LandlordResourceApi) MyList(c *gin.Context) {
 	var req request.PageInfo
@@ -117,7 +129,7 @@ func (a *LandlordResourceApi) OffShelf(c *gin.Context) {
 // @Summary   [本期新增] 房东查看自己的档案
 // @Description 返回实名状态和脱敏后的对外电话，不返回对外电话明文。
 // @Produce   application/json
-// @Success   200   {object}  response.Response{data=object}  "房东档案"
+// @Success   200   {object}  response.Response{data=landlordProfileResponse}  "房东档案"
 // @Router    /landlord/profile [get]
 func (a *LandlordResourceApi) Profile(c *gin.Context) {
 	landlordID := utils.GetLandlordUserID(c)
@@ -134,10 +146,8 @@ func (a *LandlordResourceApi) Profile(c *gin.Context) {
 	}
 	// 只回脱敏值和状态。明文字段在 model 上已经是 json:"-"，
 	// 这里再显式挑字段返回，双重保险。
-	response.OkWithDetailed(gin.H{
-		"identityStatus":    profile.IdentityStatus,
-		"identityVerified":  profile.IsIdentityVerified(),
-		"publicPhoneMasked": profile.PublicPhoneMasked,
-		"firstAuthorizedAt": profile.FirstAuthorizedAt,
+	response.OkWithDetailed(landlordProfileResponse{
+		IdentityStatus: profile.IdentityStatus, IdentityVerified: profile.IsIdentityVerified(),
+		PublicPhoneMasked: profile.PublicPhoneMasked, FirstAuthorizedAt: profile.FirstAuthorizedAt,
 	}, "获取成功", c)
 }

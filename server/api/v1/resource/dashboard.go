@@ -36,8 +36,8 @@ type dashboardRequest struct {
 // @Description 按日期区间返回新增/活跃经纪人、新增房源、浏览、联系方式点击、邀约发出/授权/过期、有效会员和收款汇总。邀约过期只算 expired，角色冲突的 failed 不计入（R-25）。收款只汇总有效的后台登记记录（R-26）。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "start, end，格式 2006-01-02"
-// @Success   200   {object}  response.Response{data=object}  "统计结果"
+// @Param     data  body      dashboardRequest  true  "开始和结束日期，格式 2006-01-02"
+// @Success   200   {object}  response.Response{data=statisticsService.Dashboard}  "统计结果"
 // @Router    /house/statistics/dashboard [post]
 func (a *DashboardApi) Dashboard(c *gin.Context) {
 	var req dashboardRequest

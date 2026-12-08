@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	systemAPI "github.com/flipped-aurora/gin-vue-admin/server/api/v1/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
@@ -23,6 +25,72 @@ import (
 
 type LandlordInviteApi struct{}
 
+type inviteListData struct {
+	// List 当前页邀约记录。
+	List []houseService.InviteRecordView `json:"list"`
+	// Total 符合条件的邀约记录总数。
+	Total int64 `json:"total"`
+	// Page 当前页码，从 1 开始。
+	Page int `json:"page"`
+	// PageSize 每页条数。
+	PageSize int `json:"pageSize"`
+	// Summary 邀约状态数量汇总；无数据时为 null。
+	Summary *houseService.InviteRecordSummary `json:"summary"`
+}
+
+type inviteCreateResponse struct {
+	// InviteNo 邀约编号。
+	InviteNo string `json:"inviteNo"`
+	// InviteID 邀约记录 ID。
+	InviteID uint `json:"inviteId"`
+	// ShareToken 分享给房东使用的授权 token。
+	ShareToken string `json:"shareToken"`
+	// ExpiresAt 邀约失效时间。
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type invitePublicResource struct {
+	// Xiaoqu 房源所在小区。
+	Xiaoqu string `json:"xiaoqu"`
+	// DoorNo 房源门牌号；授权页展示邀约房源信息。
+	DoorNo string `json:"doorNo"`
+	// HouseType 户型。
+	HouseType string `json:"houseType"`
+	// RentType 租赁方式。
+	RentType string `json:"rentType"`
+	// Price 月租金，单位元。
+	Price int `json:"price"`
+	// Attachments 房源图片，按图片类型分组。
+	Attachments common.AttachmentMap `json:"attachments"`
+	// Feature 房源补充描述。
+	Feature string `json:"feature"`
+}
+
+type invitePublicResponse struct {
+	// InviteNo 邀约编号。
+	InviteNo string `json:"inviteNo"`
+	// Status 邀约状态。
+	Status string `json:"status"`
+	// ExpiresAt 邀约失效时间。
+	ExpiresAt time.Time `json:"expiresAt"`
+	// CanAuthorize 当前房东是否仍可提交授权。
+	CanAuthorize bool `json:"canAuthorize"`
+	// Resource 邀约房源摘要。
+	Resource invitePublicResource `json:"resource"`
+}
+
+type invitePhoneAuthResponse struct {
+	// MaskedPhone 微信授权后返回的脱敏手机号。
+	MaskedPhone string `json:"maskedPhone"`
+	// Token 房东后续操作使用的登录凭证。
+	Token string `json:"token"`
+}
+
+type inviteAuthorizeResponse struct {
+	// Result 授权提交结果及新建房源信息。
+	Result *houseService.AuthorizeResult `json:"result"`
+}
+
 // InviteList
 // @Tags      Center
 // @Summary   [本期新增] 经纪人邀请记录
@@ -32,7 +100,7 @@ type LandlordInviteApi struct{}
 // @Param     status    query  string  false  "状态"
 // @Param     page      query  int     false  "页码"
 // @Param     pageSize  query  int     false  "每页条数，上限100"
-// @Success   200 {object} response.Response{data=object}
+// @Success   200 {object} response.Response{data=inviteListData}
 // @Router    /center/invite/list [get]
 func (a *LandlordInviteApi) InviteList(c *gin.Context) {
 	inviterID := utils.GetAgentUserID(c)
@@ -64,7 +132,8 @@ func (a *LandlordInviteApi) InviteList(c *gin.Context) {
 
 // InviteCreateReq 经纪人创建邀约。
 type InviteCreateReq struct {
-	InviteID uint `json:"inviteId"` // 可选：基于本人之前的邀约重新发起
+	// InviteID 可选；传入本人已有邀约 ID 时基于该邀约重新发起。
+	InviteID uint `json:"inviteId"`
 	houseService.InviteDraftRequest
 }
 
@@ -75,7 +144,7 @@ type InviteCreateReq struct {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      InviteCreateReq  true  "参数"
-// @Success   200   {object}  response.Response{data=object}  "邀约编号和分享token"
+// @Success   200   {object}  response.Response{data=inviteCreateResponse}  "邀约编号和分享token"
 // @Router    /center/invite/create [post]
 func (a *LandlordInviteApi) Create(c *gin.Context) {
 	var req InviteCreateReq
@@ -105,11 +174,8 @@ func (a *LandlordInviteApi) Create(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{
-		"inviteNo":   invite.InviteNo,
-		"inviteId":   invite.ID,
-		"shareToken": token, // 只在这次返回，库里存哈希
-		"expiresAt":  invite.ExpiresAt,
+	response.OkWithDetailed(inviteCreateResponse{
+		InviteNo: invite.InviteNo, InviteID: invite.ID, ShareToken: token, ExpiresAt: invite.ExpiresAt,
 	}, "创建成功", c)
 }
 
@@ -146,7 +212,7 @@ func (a *LandlordInviteApi) Cancel(c *gin.Context) {
 // @Description 凭分享 token 回显邀约、房源和已有图片；不返回手机号。
 // @Produce   application/json
 // @Param     token  query     string  true  "分享token"
-// @Success   200   {object}  response.Response{data=object}  "授权页数据"
+// @Success   200   {object}  response.Response{data=invitePublicResponse}  "授权页数据"
 // @Router    /center/invite/public [get]
 func (a *LandlordInviteApi) Public(c *gin.Context) {
 	token := c.Query("token")
@@ -165,19 +231,12 @@ func (a *LandlordInviteApi) Public(c *gin.Context) {
 	// 授权前只显示待验证，不返回任何手机号（原型 16）。
 	// 这是公开接口，谁拿到链接都能调，响应体里不能有联系方式。
 	resource.Phone = ""
-	response.OkWithDetailed(gin.H{
-		"inviteNo":     invite.InviteNo,
-		"status":       invite.Status,
-		"expiresAt":    invite.ExpiresAt,
-		"canAuthorize": houseService.CanAuthorizeInvite(invite),
-		"resource": gin.H{
-			"xiaoqu":      resource.Xiaoqu,
-			"doorNo":      resource.DoorNo,
-			"houseType":   resource.HouseType,
-			"rentType":    resource.RentType,
-			"price":       resource.Price,
-			"attachments": resource.Attachments,
-			"feature":     resource.Feature,
+	response.OkWithDetailed(invitePublicResponse{
+		InviteNo: invite.InviteNo, Status: invite.Status, ExpiresAt: invite.ExpiresAt,
+		CanAuthorize: houseService.CanAuthorizeInvite(invite),
+		Resource: invitePublicResource{
+			Xiaoqu: resource.Xiaoqu, DoorNo: resource.DoorNo, HouseType: resource.HouseType,
+			RentType: resource.RentType, Price: resource.Price, Attachments: resource.Attachments, Feature: resource.Feature,
 		},
 	}, "获取成功", c)
 }
@@ -195,7 +254,7 @@ type InvitePhoneAuthReq struct {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data body InvitePhoneAuthReq true "邀约和微信授权参数"
-// @Success   200 {object} response.Response{data=object} "脱敏手机号和房东token"
+// @Success   200 {object} response.Response{data=invitePhoneAuthResponse} "脱敏手机号和房东token"
 // @Router    /center/invite/phone [post]
 func (a *LandlordInviteApi) PhoneAuth(c *gin.Context) {
 	var req InvitePhoneAuthReq
@@ -235,7 +294,7 @@ func (a *LandlordInviteApi) PhoneAuth(c *gin.Context) {
 		response.FailWithMessage("登录失败，请重试", c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"maskedPhone": house.MaskPhone(mobile), "token": token}, "手机号授权成功", c)
+	response.OkWithDetailed(invitePhoneAuthResponse{MaskedPhone: house.MaskPhone(mobile), Token: token}, "手机号授权成功", c)
 }
 
 // Authorize
@@ -246,7 +305,7 @@ func (a *LandlordInviteApi) PhoneAuth(c *gin.Context) {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      houseService.AuthorizeRequest  true  "房东授权参数"
-// @Success   200   {object}  response.Response{data=object}  "授权结果"
+// @Success   200   {object}  response.Response{data=inviteAuthorizeResponse}  "授权结果"
 // @Router    /center/invite/authorize [post]
 func (a *LandlordInviteApi) Authorize(c *gin.Context) {
 	var req houseService.AuthorizeRequest
@@ -270,7 +329,7 @@ func (a *LandlordInviteApi) Authorize(c *gin.Context) {
 		return
 	}
 
-	response.OkWithDetailed(gin.H{"result": result}, "授权成功", c)
+	response.OkWithDetailed(inviteAuthorizeResponse{Result: result}, "授权成功", c)
 }
 
 // resolveLandlordWxIdentity exchanges both one-time codes with WeChat. Never

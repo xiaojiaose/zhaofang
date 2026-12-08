@@ -4,6 +4,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/popup"
+	popupService "github.com/flipped-aurora/gin-vue-admin/server/service/popup"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -12,6 +13,7 @@ import (
 // 首页弹窗投放（原型 01b，R-23）。
 
 type PopupApi struct{}
+type activePopupResponse = popupService.ActiveAd
 
 // audienceOf 把 token 里的身份类型映射成弹窗受众值。
 //
@@ -32,7 +34,7 @@ func audienceOf(c *gin.Context) string {
 // @Description 按受众和每人展示次数筛选。返回 null 表示不弹。同一会话重复调用不重复计数。
 // @Produce   application/json
 // @Param     sessionId  query  string  false  "本次打开的会话标识，不传则服务端生成"
-// @Success   200  {object}  response.Response{data=object}  "弹窗内容，null 表示不弹"
+// @Success   200  {object}  response.Response{data=activePopupResponse}  "弹窗内容，data 为 null 表示不弹"
 // @Router    /center/popup/active [get]
 func (a *PopupApi) Active(c *gin.Context) {
 	userID := utils.GetUserID(c)
@@ -53,7 +55,9 @@ func (a *PopupApi) Active(c *gin.Context) {
 
 // popupCloseRequest 关闭弹窗参数。
 type popupCloseRequest struct {
-	Version   int    `json:"version" binding:"required"`
+	// Version 弹窗版本号。
+	Version int `json:"version" binding:"required"`
+	// SessionID 获取弹窗时返回的会话标识。
 	SessionID string `json:"sessionId" binding:"required"`
 }
 
@@ -63,7 +67,7 @@ type popupCloseRequest struct {
 // @Description 用会话标识定位展示记录。幂等，重复调用不报错。
 // @accept    application/json
 // @Produce   application/json
-// @Param     data  body      object  true  "version, sessionId"
+// @Param     data  body      popupCloseRequest  true  "弹窗版本和会话标识"
 // @Success   200   {object}  response.Response  "记录成功"
 // @Router    /center/popup/close [post]
 func (a *PopupApi) Close(c *gin.Context) {

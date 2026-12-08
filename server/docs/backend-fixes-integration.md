@@ -1,5 +1,24 @@
 # 本期后端修复：接口联调说明
 
+## Apifox 测试经纪人/房东短信登录
+
+`POST /wx/login` 本地测试可在 `config.yaml` 的 `system` 下配置专用手机号和测试码：
+
+```yaml
+system:
+  env: local
+  wx-login-test-mobile: "需要测试的账号手机号"
+  wx-login-test-code: "自行设置的测试码"
+```
+
+仅当 `system.env` 为 `local`、手机号和测试码都精确匹配时，Apifox 请求只需：
+
+```json
+{"mobile":"测试账号手机号","smn":"你设置的测试码"}
+```
+
+此时服务端从这个账号已绑定的 OpenID 登录，不需要 `code`、微信会话或实际短信。其他手机号和配置环境仍走完整的真实短信与微信 code 校验。测试账号必须已存在、已绑定 OpenID 且未被禁用；接口不会创建账号或改绑 OpenID。测试码字段不对外返回，生产环境不要设置测试手机号和测试码。
+
 ## 房东授权
 
 邀约授权分两步：`POST /center/invite/phone` 提供微信登录凭证 `openidCode` 和手机号授权凭证 `mobileCode`，服务端换取手机号、识别或创建房东并返回房东 JWT 和脱敏手机号；`POST /center/invite/authorize` 使用该 JWT 和 `shareToken` 提交发布。请求中直接提供的手机号和 OpenID 不作为身份依据。联调需要真实微信小程序配置及可用的微信授权环境。

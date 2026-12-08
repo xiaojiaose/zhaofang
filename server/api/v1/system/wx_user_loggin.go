@@ -24,14 +24,28 @@ import (
 
 type WxUserApi struct{}
 
+// wxLoginResponse documents the common envelope for agent and landlord login.
+// The user object's concrete fields depend on role: system.SysUser for agents,
+// human.WxUser for landlords.
+type wxLoginResponse struct {
+	// User 登录用户资料；字段结构由 role 决定，经纪人为 SysUser，房东为 WxUser。
+	User interface{} `json:"user" swaggertype:"object"`
+	// Token 登录凭证。
+	Token string `json:"token"`
+	// ExpiresAt 登录凭证过期时间戳，Unix 秒。
+	ExpiresAt int64 `json:"expiresAt"`
+	// Role 登录身份：agent 经纪人，landlord 房东。
+	Role string `json:"role,omitempty"`
+}
+
 // GetWxMobile
 // @Tags Center
 // @Summary [本期变更] 微信手机号授权登录
-// @Description 沿用原有微信登录与手机号授权参数，识别已有经纪人或房东并返回对应角色 token；普通登录不创建账号。
+// @Description 沿用微信登录与手机号授权参数，识别已有经纪人或房东并返回对应角色 token；普通登录不创建账号。user 的字段由 role 决定，经纪人为 SysUser，房东为 WxUser。
 // @accept application/json
 // @Produce application/json
 // @Param data body systemReq.WxMobileLogin true "微信登录及手机号授权参数"
-// @Success 200 {object} response.Response{data=object} "用户、角色、token 和过期时间"
+// @Success 200 {object} response.Response{data=wxLoginResponse} "用户、角色、token 和过期时间；user 字段根据 role 返回经纪人或房东资料"
 // @Router /wx/getMobile [post]
 func (wx *WxUserApi) GetWxMobile(c *gin.Context) {
 	var req systemReq.WxMobileLogin
@@ -98,11 +112,11 @@ func updateUserInfoIfChanged(h *system.SysUser, userInfo *systemReq.UserInfo) {
 // WxLogin
 // @Tags Center
 // @Summary [本期变更] 经纪人和房东统一微信登录
-// @Description 沿用 mobile、smn、code 参数，通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。
+// @Description 通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。本地 Apifox 测试码场景可省略 code，user 的字段由 role 决定。
 // @accept application/json
 // @Produce application/json
 // @Param data body systemReq.WxLogin true "登录参数"
-// @Success 200 {object} response.Response{data=object} "用户、角色、token 和过期时间"
+// @Success 200 {object} response.Response{data=wxLoginResponse} "用户、角色、token 和过期时间；user 字段根据 role 返回经纪人或房东资料"
 // @Router /wx/login [post]
 func (wx *WxUserApi) WxLogin(c *gin.Context) {
 	var req systemReq.WxLogin
@@ -110,31 +124,42 @@ func (wx *WxUserApi) WxLogin(c *gin.Context) {
 		response.FailWithMessage("登录参数不完整", c)
 		return
 	}
-	if err := utils.Verify(req, utils.WxLoginVerify); err != nil || req.Code == "" {
+	testLogin := isWxLoginTestCode(req.Mobile, req.Smn)
+	if err := utils.Verify(req, utils.WxLoginVerify); err != nil || (!testLogin && req.Code == "") {
 		response.FailWithMessage("登录参数不完整", c)
 		return
 	}
-	verified, err := utils.ConsumeSMSCode(req.Mobile, req.Smn)
-	if err != nil {
-		response.FailWithMessage("验证码服务暂不可用", c)
-		return
+	if !testLogin {
+		verified, err := utils.ConsumeSMSCode(req.Mobile, req.Smn)
+		if err != nil {
+			response.FailWithMessage("验证码服务暂不可用", c)
+			return
+		}
+		if !verified {
+			response.FailWithMessage("验证码不正确或已过期", c)
+			return
+		}
 	}
-	if !verified {
-		response.FailWithMessage("验证码不正确或已过期", c)
-		return
+	var account *wxLoginAccount
+	var err error
+	if testLogin {
+		account, err = findWxLoginAccountByStoredMobile(req.Mobile)
+	} else {
+		var openid string
+		openid, err = resolveWxOpenID(req.Code)
+		if err != nil || openid == "" {
+			response.FailWithMessage("微信登录凭证无效", c)
+			return
+		}
+		account, err = findWxLoginAccount(openid, req.Mobile)
 	}
-	openid, err := resolveWxOpenID(req.Code)
-	if err != nil || openid == "" {
-		response.FailWithMessage("微信登录凭证无效", c)
-		return
-	}
-
-	account, err := findWxLoginAccount(openid, req.Mobile)
 	if err != nil {
 		if errors.Is(err, errLoginAccountDisabled) {
 			response.NoAuth(err.Error(), c)
 		} else if errors.Is(err, errLoginAccountNotFound) || errors.Is(err, errLoginIdentityConflict) {
 			response.FailWithMessage(err.Error(), c)
+		} else if errors.Is(err, errWxLoginTestOpenIDMissing) {
+			response.FailWithMessage("测试账号尚未绑定微信，请先用小程序登录一次", c)
 		} else {
 			global.GVA_LOG.Warn("微信登录失败", zap.Error(err))
 			response.FailWithMessage("登录失败，请稍后重试", c)
@@ -146,6 +171,16 @@ func (wx *WxUserApi) WxLogin(c *gin.Context) {
 		return
 	}
 	wx.TokenNext(c, account.agent)
+}
+
+// isWxLoginTestCode allows API-client testing without an SMS only when the
+// server is explicitly in local mode and both a test mobile and code are set.
+// Restricting the code to one account avoids turning it into a universal login
+// bypass for every user in the database.
+func isWxLoginTestCode(mobile, code string) bool {
+	cfg := global.GVA_CONFIG.System
+	return cfg.Env == "local" && cfg.WxLoginTestMobile != "" && cfg.WxLoginTestCode != "" &&
+		mobile == cfg.WxLoginTestMobile && code == cfg.WxLoginTestCode
 }
 
 func (wx *WxUserApi) landlordTokenNext(c *gin.Context, user *human.WxUser) {

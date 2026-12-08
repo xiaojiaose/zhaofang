@@ -150,6 +150,16 @@ func TestUnifiedWxLoginRolesAndBoundaries(t *testing.T) {
 		}
 	}
 
+	// Local Apifox path: no SMS cache entry and no WeChat code are required.
+	global.GVA_CONFIG.System.Env = "local"
+	global.GVA_CONFIG.System.WxLoginTestMobile = agent.Phone
+	global.GVA_CONFIG.System.WxLoginTestCode = "739204"
+	code, role, token := login(fmt.Sprintf(`{"mobile":%q,"smn":"739204"}`, agent.Phone))
+	if code != 0 || role != "agent" || token == "" {
+		t.Fatalf("local Apifox login without SMS or WeChat code failed: code=%d role=%q", code, role)
+	}
+	checkToken(token, "/agent", 204)
+
 	if _, err := findWxLoginAccount("other-openid", landlord.Mobile); !errors.Is(err, errLoginIdentityConflict) {
 		t.Fatalf("landlord account must not silently rebind: %v", err)
 	}

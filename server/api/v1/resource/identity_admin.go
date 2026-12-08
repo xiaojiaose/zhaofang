@@ -4,6 +4,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	humanService "github.com/flipped-aurora/gin-vue-admin/server/service/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
@@ -13,6 +14,7 @@ import (
 // 实名记录的后台查询与删除（规格 §8.2 的 /identity/admin/list、/identity/admin/delete）。
 
 type IdentityAdminApi struct{}
+type identityVerificationResponse = human.IdentityVerification
 
 // IdentityList
 // @Tags      IdentityAdmin
@@ -27,7 +29,7 @@ type IdentityAdminApi struct{}
 // @Param     end           query  string  false  "结束日期 2006-01-02（含当日）"
 // @Param     page          query  int     false  "页码"
 // @Param     pageSize      query  int     false  "每页条数，上限 100"
-// @Success   200  {object}  response.Response{data=object}  "实名记录列表"
+// @Success   200  {object}  response.Response{data=response.PageResult{list=[]human.IdentityVerification}}  "实名记录列表"
 // @Router    /house/identity/admin/list [get]
 func (a *IdentityAdminApi) IdentityList(c *gin.Context) {
 	start, end, err := parseDateRangeQuery(c)

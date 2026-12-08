@@ -23,6 +23,50 @@ import (
 type HouseResourceApi struct {
 }
 
+type refreshResourceResponse struct {
+	// ExpiresAt 刷新后房源新的展示到期时间。
+	ExpiresAt *time.Time `json:"expiresAt"`
+}
+
+type houseCallTokenResponse struct {
+	// CallToken 联系房东时使用的一次性呼叫凭证。
+	CallToken string `json:"callToken"`
+	// ExpiresAt 呼叫凭证过期时间。
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type houseMobileResponse struct {
+	// Mobile 房东联系电话。
+	Mobile string `json:"mobile"`
+	// ContactViewQuotaTotal 当前可查看房东联系方式的总次数；不适用时省略。
+	ContactViewQuotaTotal *int `json:"contactViewQuotaTotal,omitempty"`
+}
+
+type createResourceResponse struct {
+	// ResourceID 新建房源 ID。
+	ResourceID uint `json:"resourceId"`
+}
+
+type contactViewQuotaResponse struct {
+	// Remaining 当前剩余的房东电话查看次数。
+	Remaining int `json:"remaining"`
+	// Unlimited 是否拥有不限次数的查看权益。
+	Unlimited bool `json:"unlimited"`
+}
+
+type landlordDirectListResponse struct {
+	// List 当前页房东直租房源。
+	List []houseService.LandlordDirectItem `json:"list"`
+	// Total 符合条件的房源总数。
+	Total int64 `json:"total"`
+	// Page 当前页码，从 1 开始。
+	Page int `json:"page"`
+	// PageSize 每页条数。
+	PageSize int `json:"pageSize"`
+	// ContactViewQuota 当前用户查看房东电话的剩余权益。
+	ContactViewQuota contactViewQuotaResponse `json:"contactViewQuota"`
+}
+
 var houseType = map[string]string{
 	"房东房源": "房东房源",
 	"1居":   "1居",
@@ -160,7 +204,7 @@ func (h *HouseResourceApi) States(c *gin.Context) {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseRefreshReq  true  "参数"
-// @Success   200   {object}  response.Response{data=object}  "新的到期时间"
+// @Success   200   {object}  response.Response{data=refreshResourceResponse}  "新的到期时间"
 // @Router    /center/house/refresh [post]
 func (h *HouseResourceApi) Refresh(c *gin.Context) {
 	var req request.HouseRefreshReq
@@ -176,7 +220,7 @@ func (h *HouseResourceApi) Refresh(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"expiresAt": expiresAt}, "刷新成功", c)
+	response.OkWithDetailed(refreshResourceResponse{ExpiresAt: expiresAt}, "刷新成功", c)
 }
 
 // Promote
@@ -207,7 +251,7 @@ func (h *HouseResourceApi) Promote(c *gin.Context) {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseCallTokenReq  true  "参数"
-// @Success   200   {object}  response.Response{data=object}  "呼叫凭证"
+// @Success   200   {object}  response.Response{data=houseCallTokenResponse}  "呼叫凭证"
 // @Router    /center/house/call/token [post]
 func (h *HouseResourceApi) CallToken(c *gin.Context) {
 	var req request.HouseCallTokenReq
@@ -246,10 +290,7 @@ func (h *HouseResourceApi) CallToken(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{
-		"callToken": token,
-		"expiresAt": record.ExpiresAt,
-	}, "获取成功", c)
+	response.OkWithDetailed(houseCallTokenResponse{CallToken: token, ExpiresAt: record.ExpiresAt}, "获取成功", c)
 }
 
 // PlaceCall
@@ -279,7 +320,7 @@ func (h *HouseResourceApi) PlaceCall(c *gin.Context) {
 // @Description 普通房源返回经纪人联系方式；房东直租需有可用虚拟号并消耗查看次数，24 小时内重复查看不重复扣次。虚拟号未开放时不扣次。
 // @Produce  application/json
 // @Param    data  query    string  true  "id"
-// @Success  200   {object}  response.Response{data=map[string]interface{}}  "结果 {'mobile': '13222222222', 'contactViewQuotaTotal': 9}"
+// @Success  200   {object}  response.Response{data=houseMobileResponse}  "手机号以及适用时的剩余直租查看次数"
 // @Router   /center/house/mobile [get]
 func (h *HouseResourceApi) GetMobile(c *gin.Context) {
 	var req request.GetById
@@ -316,7 +357,7 @@ func (h *HouseResourceApi) GetMobile(c *gin.Context) {
 			response.FailWithMessage(err.Error(), c)
 			return
 		}
-		response.OkWithDetailed(gin.H{"mobile": binding.MaskedPhone, "contactViewQuotaTotal": remaining}, "获取成功", c)
+		response.OkWithDetailed(houseMobileResponse{Mobile: binding.MaskedPhone, ContactViewQuotaTotal: &remaining}, "获取成功", c)
 		return
 	}
 	if len(info.Phone) == 0 {
@@ -326,7 +367,7 @@ func (h *HouseResourceApi) GetMobile(c *gin.Context) {
 		}
 		info.Phone = u.Phone
 	}
-	data := map[string]interface{}{"mobile": info.Phone}
+	data := houseMobileResponse{Mobile: info.Phone}
 
 	err = ResourceService.FollowViewClickAdd(uint(req.ID), "click")
 	if err != nil {
@@ -781,7 +822,7 @@ func (h *HouseResourceApi) ListByUserId(c *gin.Context) {
 // @Description 经纪人发布普通房源需完成实名并有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。
 // @Produce  application/json
 // @Param    data  body      house.Resource  true  "初始化内容"
-// @Success  200   {object}  response.Response{data=object}  "结果，包含 resourceId"
+// @Success  200   {object}  response.Response{data=createResourceResponse}  "结果，包含 resourceId"
 // @Router   /center/house/create [post]
 func (h *HouseResourceApi) Create(c *gin.Context) {
 	var req house.Resource
@@ -839,7 +880,7 @@ func (h *HouseResourceApi) Create(c *gin.Context) {
 			return
 		}
 	}
-	response.OkWithDetailed(gin.H{"resourceId": req.ID}, "创建成功", c)
+	response.OkWithDetailed(createResourceResponse{ResourceID: req.ID}, "创建成功", c)
 }
 
 // @Tags      Center
@@ -1026,7 +1067,9 @@ func (h *HouseResourceApi) FilterArea(c *gin.Context) {
 }
 
 type landlordDirectListRequest struct {
-	Page     int `json:"page"`
+	// Page 页码，从 1 开始；未传时由服务端采用默认值。
+	Page int `json:"page"`
+	// PageSize 每页条数；未传时由服务端采用默认值。
 	PageSize int `json:"pageSize"`
 }
 
@@ -1037,7 +1080,7 @@ type landlordDirectListRequest struct {
 // @accept    application/json
 // @Produce   application/json
 // @Param     data body landlordDirectListRequest true "分页参数"
-// @Success   200 {object} response.Response{data=object}
+// @Success   200 {object} response.Response{data=landlordDirectListResponse}
 // @Router    /center/house/landlordDirect/list [post]
 func (h *HouseResourceApi) LandlordDirectList(c *gin.Context) {
 	var req landlordDirectListRequest
@@ -1066,15 +1109,9 @@ func (h *HouseResourceApi) LandlordDirectList(c *gin.Context) {
 	if quota := quotas[membershipModel.EntitlementLandlordContact]; quota != nil {
 		remaining = quota.Remaining
 	}
-	response.OkWithData(gin.H{
-		"list":     items,
-		"total":    total,
-		"page":     normalizedListPage(req.Page),
-		"pageSize": normalizedListPageSize(req.PageSize),
-		"contactViewQuota": gin.H{
-			"remaining": remaining,
-			"unlimited": false,
-		},
+	response.OkWithData(landlordDirectListResponse{
+		List: items, Total: total, Page: normalizedListPage(req.Page), PageSize: normalizedListPageSize(req.PageSize),
+		ContactViewQuota: contactViewQuotaResponse{Remaining: remaining, Unlimited: false},
 	}, c)
 }
 
@@ -1100,7 +1137,7 @@ func normalizedListPageSize(pageSize int) int {
 // @Summary  获取房源筛选选项
 // @Description 增加房东房源、返佣和团队房源相关筛选项。
 // @Produce  application/json
-// @Success  200   {object}  response.Response{data=map[string]map[string]string}  "结果"
+// @Success  200   {object}  response.Response{data=map[string]interface{}}  "筛选项和团队房源权限"
 // @Router   /center/options [get]
 func (h *HouseResourceApi) FilterOptions(c *gin.Context) {
 
@@ -1123,7 +1160,7 @@ func (h *HouseResourceApi) FilterOptions(c *gin.Context) {
 // @Summary  获取新版房型筛选选项
 // @Description 增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。
 // @Produce  application/json
-// @Success  200   {object}  response.Response{data=map[string]interface{}}  "结果"
+// @Success  200   {object}  response.Response{data=map[string]interface{}}  "房型和筛选项"
 // @Router   /center/type/options [get]
 func (h *HouseResourceApi) FilterTypeOptions(c *gin.Context) {
 
@@ -1136,11 +1173,9 @@ func (h *HouseResourceApi) FilterTypeOptions(c *gin.Context) {
 		"houseType":   options,
 		"price":       map[string]string{"1": "500以下", "2": "500-1000元", "3": "1000-1500元", "4": "1500-2000元", "5": "2000-2500元", "6": "2500-3000元", "7": "3000元以上"},
 		"houseSource": map[string]string{"2": "有返佣", "3": "房东房源"},
-		//"houseSource": map[string]string{"2": "有返佣"},
 	}
 	if userHasTeamPermission(utils.GetUserID(c)) {
 		re["houseSource"] = map[string]string{"2": "有返佣", "3": "房东房源", "4": "团队房源"}
-		//re["houseSource"] = map[string]string{"2": "有返佣", "4": "团队房源"}
 	}
 	response.OkWithDetailed(re, "获取成功", c)
 
