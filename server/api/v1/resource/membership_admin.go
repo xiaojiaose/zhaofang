@@ -31,7 +31,7 @@ type paymentRegisterRequest struct {
 	UserID uint `json:"userId" binding:"required"`
 	// ProductType 商品类型：membership 会员套餐，package 独立权益包。
 	ProductType string `json:"productType" binding:"required"`
-	// ProductCode 后台商品配置编码。
+	// ProductCode 后台商品配置编码。默认会员套餐：free（注册会员）、basic（初级会员）、premium（高级会员）；默认独立权益包：publish_pack_10（录房包·10套）、landlord_contact_5（直租查看包·5次）。实际可用编码以商品配置列表为准。
 	ProductCode string `json:"productCode" binding:"required"`
 	// Amount 收款金额，单位分。前端传分，不传元——
 	// 传元会在前端做一次浮点乘法，1980 这种金额会变成 1979.9999999。
@@ -54,7 +54,7 @@ type paymentRegisterRequest struct {
 // PaymentRegister
 // @Tags      MembershipAdmin
 // @Summary   [本期新增] 开通会员权益
-// @Description 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包），productCode 使用商品配置编码；amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。操作人从后台 token 读取。收款与权益在同一事务中创建，使用相同 idempotencyKey 重试不会重复发放。
+// @Description 后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包）。默认 productCode：membership 可用 free（注册会员）、basic（初级会员）、premium（高级会员）；package 可用 publish_pack_10（录房包·10套）、landlord_contact_5（直租查看包·5次）。商品编码可由后台配置调整，最终以 /house/membership/product/list 返回为准。amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。操作人从后台 token 读取。收款与权益在同一事务中创建，使用相同 idempotencyKey 重试不会重复发放。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      paymentRegisterRequest  true  "收款和权益发放参数"
