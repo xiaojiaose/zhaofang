@@ -615,7 +615,14 @@ func (service *ResourceService) GetPage(xiaoquId, userId uint, appStatus string,
 		db = db.Where("owner = ?", userId)
 	}
 
-	if len(appStatus) > 0 {
+	switch appStatus {
+	case "待审核", "未审核", "pending":
+		// Unreviewed records are stored as an empty approval_status; accept
+		// NULL as well for legacy rows created before the field was populated.
+		db = db.Where("approval_status = ? OR approval_status IS NULL", house.ResourceApprovalNone)
+	case "":
+		// No approval filter.
+	default:
 		db = db.Where("approval_status = ?", appStatus)
 	}
 
@@ -645,10 +652,16 @@ func (service *ResourceService) GetPage(xiaoquId, userId uint, appStatus string,
 		db = db.Where("commission_price > 0")
 	}
 	switch Other.HasPic {
-	case "true":
+	case "true", "1":
 		db = db.Where("has_pic = ?", true)
-	case "false":
+	case "false", "0":
 		db = db.Where("has_pic = ?", false)
+	}
+	switch Other.IsPromoted {
+	case "true", "1":
+		db = db.Where("is_promoted = ?", true)
+	case "false", "0":
+		db = db.Where("is_promoted = ?", false)
 	}
 
 	if Other.RentType != "" {

@@ -32,7 +32,7 @@ type popupSaveRequest struct {
 	// Audience 受众：all / agent / landlord，空按 all 处理。
 	Audience string `json:"audience"`
 	// MaxShowCount 每人最多展示次数，0 表示每次打开都展示。
-	MaxShowCount int `json:"maxShowCount"`
+	MaxShowCount *int `json:"maxShowCount"`
 	// Enabled 保存后是否启用该版本。
 	Enabled bool `json:"enabled"`
 	// StartsAt / EndsAt 投放时间窗口，格式 2006-01-02 15:04:05，可空。
@@ -67,6 +67,10 @@ func (a *PopupAdminApi) PopupSave(c *gin.Context) {
 		response.FailWithMessage("投放结束时间格式应为 2006-01-02 15:04:05", c)
 		return
 	}
+	maxShowCount := 1
+	if req.MaxShowCount != nil {
+		maxShowCount = *req.MaxShowCount
+	}
 
 	ad, err := PopupAdService.Save(popupService.SaveRequest{
 		Title: req.Title,
@@ -75,7 +79,7 @@ func (a *PopupAdminApi) PopupSave(c *gin.Context) {
 			Images: req.Images,
 		},
 		Audience:     req.Audience,
-		MaxShowCount: req.MaxShowCount,
+		MaxShowCount: maxShowCount,
 		Enabled:      req.Enabled,
 		StartsAt:     startsAt,
 		EndsAt:       endsAt,

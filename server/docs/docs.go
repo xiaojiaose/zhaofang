@@ -984,7 +984,7 @@ const docTemplate = `{
         },
         "/api/house/list": {
             "post": {
-                "description": "列表新增发布人微信资料和返佣、团队房源相关数据。",
+                "description": "列表新增发布人微信资料和返佣、团队房源相关数据。approvalStatus 可传“待审核”“通过”或“未通过”；不传时不按审核状态筛选。“待审核”会匹配空值及 NULL 的历史记录。isPromoted 和 hasPic 可分别传字符串 true/false 筛选是否推广及是否有图。",
                 "consumes": [
                     "application/json"
                 ],
@@ -18033,6 +18033,14 @@ const docTemplate = `{
                 "desc": {
                     "description": "排序方式",
                     "type": "boolean"
+                },
+                "hasPic": {
+                    "description": "是否有图片：true/false",
+                    "type": "string"
+                },
+                "isPromoted": {
+                    "description": "是否推广：true/false",
+                    "type": "string"
                 },
                 "keyword": {
                     "description": "关键字",

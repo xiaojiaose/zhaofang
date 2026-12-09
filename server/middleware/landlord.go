@@ -45,6 +45,20 @@ func AgentAuth() gin.HandlerFunc {
 	}
 }
 
+// AgentOrLandlordAuth allows the shared, identity-neutral mini-program
+// lookups used by both agent and landlord flows.
+func AgentOrLandlordAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		claimType := utils.GetClaimType(c)
+		if claimType != utils.ClaimTypeAgent && claimType != utils.ClaimTypeLandlord {
+			response.NoAuth("请先登录", c)
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
 // AgentOrSystemAuth preserves existing system-user access while preventing
 // landlord IDs from being interpreted as IDs from sys_users.
 func AgentOrSystemAuth() gin.HandlerFunc {
