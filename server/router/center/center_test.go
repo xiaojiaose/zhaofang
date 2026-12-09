@@ -17,6 +17,18 @@ func TestInviteImageRouteRegisteredPublicly(t *testing.T) {
 	t.Fatal("missing public invitation image upload route")
 }
 
+func TestXiaoquListRouteRegisteredForSharedAgentLandlordAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	for _, route := range router.Routes() {
+		if route.Method == "POST" && route.Path == "/authenticated/center/xiaoqu/list" {
+			return
+		}
+	}
+	t.Fatal("missing shared authenticated xiaoqu list route")
+}
+
 func TestInvitePhoneIsPublicAndPublishRequiresLandlordAuth(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

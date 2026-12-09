@@ -46,7 +46,7 @@ type PopupAd struct {
 	// 0 是特殊值，表示"每次打开都展示"（原型 01b 明确写了这个语义）。
 	// 不能用 -1 或 null 表达——运营在后台看到的是一个数字输入框，
 	// 填 0 是最自然的"不限制"写法。
-	MaxShowCount int `json:"maxShowCount" gorm:"default:1;comment:每人最多展示次数，0为每次都展示"`
+	MaxShowCount int `json:"maxShowCount" gorm:"comment:每人最多展示次数，0为每次都展示"`
 
 	Enabled bool `json:"enabled" gorm:"default:false;index;comment:是否启用"`
 

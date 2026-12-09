@@ -116,6 +116,8 @@ type SearchNameResource struct {
 	Phone          string    `json:"phone"`          // 手机号
 	ApprovalStatus string    `json:"approvalStatus"` // 审批状态
 	Status         string    `json:"status"`         // 房源状态：待出租、已下架
+	IsPromoted     string    `json:"isPromoted"`     // 是否推广：true/false
+	HasPic         string    `json:"hasPic"`         // 是否有图片：true/false
 	UpdatedAtStart time.Time `json:"updatedAtStart"` // 最后编辑时间开始
 	UpdatedAtLast  time.Time `json:"updatedAtLast"`  // 最后编辑时间结束
 }
@@ -151,6 +153,7 @@ type SearchOther struct {
 	HouseType      string    `json:"houseType"`      // 房屋类型
 	HasCommission  string    `json:"hasCommission"`  // 是否有返佣
 	Status         string    `json:"status"`         // 房源状态：待出租、已下架
+	IsPromoted     string    `json:"isPromoted"`     // 是否推广：true/false
 }
 
 // HouseStateReq 房源上下架与批量审核的入参。

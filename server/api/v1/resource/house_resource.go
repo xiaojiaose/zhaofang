@@ -103,7 +103,7 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 
 // @Tags      Admin
 // @Summary   后台房源审核列表
-// @Description 列表新增发布人微信资料和返佣、团队房源相关数据。
+// @Description 列表新增发布人微信资料和返佣、团队房源相关数据。approvalStatus 可传“待审核”“通过”或“未通过”；不传时不按审核状态筛选。“待审核”会匹配空值及 NULL 的历史记录。isPromoted 和 hasPic 可分别传字符串 true/false 筛选是否推广及是否有图。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.SearchNameResource   true  "分页获取API列表"
@@ -143,6 +143,8 @@ func (h *HouseResourceApi) List(c *gin.Context) {
 	list, total, err = ResourceService.GetPage(pageInfo.XiaoquId, uId, pageInfo.ApprovalStatus, "", pageInfo.PageInfo, pageInfo.OrderKey, pageInfo.Desc, request.SearchOther{
 		Phone:          pageInfo.Phone,
 		Status:         pageInfo.Status,
+		IsPromoted:     pageInfo.IsPromoted,
+		HasPic:         pageInfo.HasPic,
 		UpdatedAtStart: pageInfo.UpdatedAtStart,
 		UpdatedAtLast:  pageInfo.UpdatedAtLast,
 	})

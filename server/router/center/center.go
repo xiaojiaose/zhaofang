@@ -37,13 +37,14 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 	// 不依赖每个 handler 自己判身份。
 	landlordRouter := Router.Group("landlord").Use(middleware.LandlordAuth())
 	landlordCenterRouter := Router.Group("center").Use(middleware.LandlordAuth())
+	sharedCenterRecordRouter := Router.Group("center").Use(middleware.AgentOrLandlordAuth(), middleware.OperationRecord())
 	fileUploadApi := v1.ApiGroupApp.ExampleApiGroup.FileUploadAndDownloadApi
 
 	{
 		houseRouterRecord.GET("index", centerApi.WxProfile) //
 		houseRouterRecord.GET("profile", centerApi.WxProfile)
 		houseRouterRecord.POST("profile", centerApi.SetWxProfile)
-		houseRouterRecord.POST("xiaoqu/list", xiaoQuApi.List) //
+		sharedCenterRecordRouter.POST("xiaoqu/list", xiaoQuApi.List)
 		houseRouterRecord.GET("xiaoqu/show", xiaoQuApi.Show)
 		public.GET("distance", xiaoQuApi.Distance)         //
 		public.GET("distanceTree", xiaoQuApi.DistanceTree) //
