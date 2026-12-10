@@ -110,6 +110,24 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 // @Success   200   {object}  response.Response{data=response.PageResult{list=[]house.Resource},msg=string}  "分页获取API列表,返回包括列表,总数,页码,每页数量"
 // @Router    /api/house/list [post]
 func (h *HouseResourceApi) List(c *gin.Context) {
+	h.listResources(c, "")
+}
+
+// LandlordDirectReviewList returns a paginated, server-filtered list for the
+// admin landlord-direct review page.
+// @Tags Admin
+// @Summary [本期新增] 后台房东直租房源审核列表
+// @Description 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。
+// @Accept application/json
+// @Produce application/json
+// @Param data body request.SearchNameResource true "分页和筛选条件"
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.ResourceVisitResponse}}
+// @Router /house/landlordDirect/list [post]
+func (h *HouseResourceApi) LandlordDirectReviewList(c *gin.Context) {
+	h.listResources(c, house.ResourceSourceLandlordDirect)
+}
+
+func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string) {
 	var pageInfo request.SearchNameResource
 	err := c.ShouldBindJSON(&pageInfo)
 	if err != nil {
@@ -140,8 +158,13 @@ func (h *HouseResourceApi) List(c *gin.Context) {
 	//	}
 	//}
 
+	sourceType := pageInfo.SourceType
+	if forcedSourceType != "" {
+		sourceType = forcedSourceType
+	}
 	list, total, err = ResourceService.GetPage(pageInfo.XiaoquId, uId, pageInfo.ApprovalStatus, "", pageInfo.PageInfo, pageInfo.OrderKey, pageInfo.Desc, request.SearchOther{
 		Phone:          pageInfo.Phone,
+		SourceType:     sourceType,
 		Status:         pageInfo.Status,
 		IsPromoted:     pageInfo.IsPromoted,
 		HasPic:         pageInfo.HasPic,

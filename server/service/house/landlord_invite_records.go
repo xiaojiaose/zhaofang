@@ -213,6 +213,11 @@ func inviteRecordStatus(invite model.LandlordInvite, resource model.Resource, re
 		if resource.Status == model.ResourceStatusOnShelf && resource.ApprovalStatus == model.ResourceApprovalPassed {
 			return InviteRecordStatusOnShelf
 		}
+		// 房东授权后新建的房源初始为「已下架 + 未审核」；
+		// 未审核状态优先于房源 status，否则会误显示为「已下架」。
+		if resource.ApprovalStatus == model.ResourceApprovalNone {
+			return InviteRecordStatusPendingReview
+		}
 		if resource.Status == model.ResourceStatusOffShelf {
 			return InviteRecordStatusOffShelf
 		}
