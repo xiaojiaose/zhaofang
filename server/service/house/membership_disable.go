@@ -3,6 +3,7 @@ package house
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -23,6 +24,7 @@ func (service *ResourceService) DisableMembershipPayment(paymentID, operatorID u
 	if paymentID == 0 || operatorID == 0 {
 		return errors.New("停用参数不完整")
 	}
+	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return errors.New("请填写停用原因")
 	}
@@ -94,7 +96,7 @@ func (service *ResourceService) DisableMembershipPayment(paymentID, operatorID u
 					UserID: lot.UserID, EntitlementType: lot.EntitlementType, EntitlementLotID: lot.ID,
 					Action: "reverse", ChangeAmount: -remaining, BalanceAfter: 0,
 					SourceType: "disable", SourceID: paymentID, OperatorID: operatorID,
-					IdempotencyKey: fmt.Sprintf("grant:%s:disable:%s", payment.IdempotencyKey, lot.EntitlementType),
+					IdempotencyKey: fmt.Sprintf("grant:%d:disable:%s", paymentID, lot.EntitlementType),
 					Remark:         reason,
 				}
 				if err := tx.Create(&reverse).Error; err != nil {
@@ -104,7 +106,7 @@ func (service *ResourceService) DisableMembershipPayment(paymentID, operatorID u
 			if err := (&auditService.RecorderService{}).Record(tx, auditService.Event{
 				EventType: auditModel.EventEntitlementDisabled, ObjectType: auditModel.ObjectEntitlement, ObjectID: lot.ID,
 				OperatorID: operatorID, OperatorType: auditModel.OperatorAdmin, Source: auditModel.SourceAdmin,
-				BeforeState: membershipModel.LotStatusActive, AfterState: membershipModel.LotStatusCancelled,
+				BeforeState: lot.Status, AfterState: membershipModel.LotStatusCancelled,
 				Reason: "membership_disabled", ReasonText: reason,
 				Detail: map[string]interface{}{"paymentId": paymentID, "entitlementType": lot.EntitlementType, "revokedAmount": remaining},
 			}); err != nil {
