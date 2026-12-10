@@ -8221,6 +8221,67 @@ const docTemplate = `{
                 }
             }
         },
+        "/house/landlordDirect/list": {
+            "post": {
+                "description": "服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "[本期新增] 后台房东直租房源审核列表",
+                "parameters": [
+                    {
+                        "description": "分页和筛选条件",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.SearchNameResource"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/response.ResourceVisitResponse"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/house/membership/package/save": {
             "post": {
                 "description": "按编码新增或更新。录房包和直租查看包都走这个接口，由 entitlementType 区分。",
@@ -18060,6 +18121,10 @@ const docTemplate = `{
                 },
                 "phone": {
                     "description": "手机号",
+                    "type": "string"
+                },
+                "sourceType": {
+                    "description": "房源来源",
                     "type": "string"
                 },
                 "status": {

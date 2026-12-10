@@ -614,6 +614,9 @@ func (service *ResourceService) GetPage(xiaoquId, userId uint, appStatus string,
 	if userId != 0 {
 		db = db.Where("owner = ?", userId)
 	}
+	if Other.SourceType != "" {
+		db = db.Where("source_type = ?", Other.SourceType)
+	}
 
 	switch appStatus {
 	case "待审核", "未审核", "pending":

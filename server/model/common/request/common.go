@@ -116,6 +116,7 @@ type SearchNameResource struct {
 	Phone          string    `json:"phone"`          // 手机号
 	ApprovalStatus string    `json:"approvalStatus"` // 审批状态
 	Status         string    `json:"status"`         // 房源状态：待出租、已下架
+	SourceType     string    `json:"sourceType"`     // 房源来源
 	IsPromoted     string    `json:"isPromoted"`     // 是否推广：true/false
 	HasPic         string    `json:"hasPic"`         // 是否有图片：true/false
 	UpdatedAtStart time.Time `json:"updatedAtStart"` // 最后编辑时间开始
@@ -145,6 +146,7 @@ type SearchHouseResource struct {
 
 type SearchOther struct {
 	Phone          string    `json:"phone"`          // 手机号
+	SourceType     string    `json:"sourceType"`     // 房源来源
 	HasPic         string    `json:"hasPic"`         // 是否有图片
 	UpdatedAtStart time.Time `json:"updatedAtStart"` // 开始时间
 	UpdatedAtLast  time.Time `json:"updatedAtLast"`  // 结束时间

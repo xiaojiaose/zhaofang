@@ -57,3 +57,42 @@ func TestInviteRecordsAggregatesWithoutViewerIdentity(t *testing.T) {
 		t.Fatalf("unexpected summary: %+v", summary)
 	}
 }
+
+func TestAuthorizedInviteStatusUsesReviewStateBeforeOffShelfState(t *testing.T) {
+	now := time.Now()
+	invite := model.LandlordInvite{Status: model.InviteStatusAuthorized}
+	cases := []struct {
+		name     string
+		resource model.Resource
+		want     string
+	}{
+		{
+			name:     "authorized but waiting for review",
+			resource: model.Resource{Status: model.ResourceStatusOffShelf, ApprovalStatus: model.ResourceApprovalNone},
+			want:     InviteRecordStatusPendingReview,
+		},
+		{
+			name:     "reviewed and published",
+			resource: model.Resource{Status: model.ResourceStatusOnShelf, ApprovalStatus: model.ResourceApprovalPassed},
+			want:     InviteRecordStatusOnShelf,
+		},
+		{
+			name:     "reviewed then taken off shelf",
+			resource: model.Resource{Status: model.ResourceStatusOffShelf, ApprovalStatus: model.ResourceApprovalPassed},
+			want:     InviteRecordStatusOffShelf,
+		},
+		{
+			name:     "rejected review remains off shelf",
+			resource: model.Resource{Status: model.ResourceStatusOffShelf, ApprovalStatus: model.ResourceApprovalRejected},
+			want:     InviteRecordStatusOffShelf,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := inviteRecordStatus(invite, tc.resource, true, now)
+			if got != tc.want {
+				t.Fatalf("status = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

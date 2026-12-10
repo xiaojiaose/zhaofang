@@ -113,3 +113,40 @@ func TestGetPageFiltersPromotionAndPictures(t *testing.T) {
 		}
 	}
 }
+
+func TestGetPageFiltersSourceTypeBeforePagination(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:house-list-source-filter?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&houseModel.Resource{}); err != nil {
+		t.Fatal(err)
+	}
+	previousDB := global.GVA_DB
+	global.GVA_DB = db
+	t.Cleanup(func() { global.GVA_DB = previousDB })
+
+	resources := []houseModel.Resource{
+		{DoorNo: "agent-1", SourceType: houseModel.ResourceSourceAgent},
+		{DoorNo: "landlord-1", SourceType: houseModel.ResourceSourceLandlordDirect},
+		{DoorNo: "agent-2", SourceType: houseModel.ResourceSourceAgent},
+		{DoorNo: "landlord-2", SourceType: houseModel.ResourceSourceLandlordDirect},
+	}
+	for i := range resources {
+		if err := db.Create(&resources[i]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	service := &ResourceService{}
+	for page, wantDoorNo := range []string{"landlord-1", "landlord-2"} {
+		list, total, err := service.GetPage(0, 0, "", "", request.PageInfo{Page: page + 1, PageSize: 1}, "id", false, request.SearchOther{SourceType: houseModel.ResourceSourceLandlordDirect})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := list.([]houseModel.Resource)
+		if total != 2 || len(rows) != 1 || rows[0].DoorNo != wantDoorNo {
+			t.Fatalf("page %d returned total=%d rows=%+v, want %q", page+1, total, rows, wantDoorNo)
+		}
+	}
+}
