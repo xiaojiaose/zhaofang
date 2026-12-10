@@ -8274,6 +8274,101 @@
                 }
             }
         },
+        "/house/membership/disable": {
+            "post": {
+                "description": "停用指定收款对应的会员/权益包；保留收款记录。已用权益不返还，额度不足时按最近上架/推广优先下架或取消推广。必须填写原因。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 立即停用会员权益",
+                "parameters": [
+                    {
+                        "description": "收款ID和停用原因",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.membershipDisableRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/list": {
+            "post": {
+                "description": "按手机号和状态分页返回每笔会员/独立权益包开通，权益数量使用开通时实际发放快照，不读取当前商品默认配置。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 会员及权益开通列表",
+                "parameters": [
+                    {
+                        "description": "手机号、状态和分页参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.membershipAdminListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/membership.AdminGrantListItem"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/house/membership/package/save": {
             "post": {
                 "description": "按编码新增或更新。录房包和直租查看包都走这个接口，由 entitlementType 区分。",
@@ -16166,6 +16261,76 @@
                 }
             }
         },
+        "membership.AdminGrantBenefit": {
+            "type": "object",
+            "properties": {
+                "allocated": {
+                    "type": "integer"
+                },
+                "entitlementType": {
+                    "type": "string"
+                },
+                "remaining": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.AdminGrantListItem": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "benefits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.AdminGrantBenefit"
+                    }
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "paymentId": {
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "productCode": {
+                    "type": "string"
+                },
+                "productName": {
+                    "type": "string"
+                },
+                "productType": {
+                    "type": "string"
+                },
+                "remainingDays": {
+                    "type": "integer"
+                },
+                "startsAt": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "statusLabel": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                },
+                "userName": {
+                    "type": "string"
+                }
+            }
+        },
         "membership.CenterView": {
             "type": "object",
             "properties": {
@@ -18739,6 +18904,38 @@
                 "total": {
                     "description": "Total 符合筛选条件的邀约总数。",
                     "type": "integer"
+                }
+            }
+        },
+        "resource.membershipAdminListRequest": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.membershipDisableRequest": {
+            "type": "object",
+            "required": [
+                "paymentId",
+                "reason"
+            ],
+            "properties": {
+                "paymentId": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
                 }
             }
         },

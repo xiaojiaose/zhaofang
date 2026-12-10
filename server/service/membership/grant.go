@@ -492,7 +492,15 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 			projected[item.ID] = item.AllocatedAmount
 		}
 		for _, lot := range lots {
-			if lot.UsedAmount > 0 || (membership.IsSlotEntitlement(lot.EntitlementType) && projected[lot.ID] > 0) {
+			if lot.UsedAmount > 0 {
+				return errors.New("该收款对应的权益已被使用，不能作废，请转人工处理")
+			}
+			if lot.Status == membership.LotStatusCancelled {
+				// A manual disable may already have revoked this benefit. Keep the
+				// consumed-benefit guard above, but do not count/reverse it twice.
+				continue
+			}
+			if membership.IsSlotEntitlement(lot.EntitlementType) && projected[lot.ID] > 0 {
 				return errors.New("该收款对应的权益已被使用，不能作废，请转人工处理")
 			}
 			if membership.IsSlotEntitlement(lot.EntitlementType) && lot.Status == membership.LotStatusActive && !lot.StartsAt.After(time.Now()) && (lot.ExpiresAt == nil || lot.ExpiresAt.After(time.Now())) {
@@ -527,6 +535,9 @@ func (service *GrantService) CancelPayment(paymentID, operatorID uint, reason st
 		}
 
 		for _, lot := range lots {
+			if lot.Status == membership.LotStatusCancelled {
+				continue
+			}
 			if err := tx.Model(&membership.MembershipUserBenefit{}).
 				Where("id = ?", lot.ID).
 				Update("status", membership.LotStatusCancelled).Error; err != nil {

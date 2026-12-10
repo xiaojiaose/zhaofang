@@ -48,6 +48,7 @@
   "/src/view/layout/setting/modules/layout/index.vue": "LayoutSettings",
   "/src/view/layout/tabs/index.vue": "HistoryComponent",
   "/src/view/login/index.vue": "Login",
+  "/src/view/membership/index.vue": "MembershipGrantList",
   "/src/view/person/person.vue": "Person",
   "/src/view/post/index.vue": "Index",
   "/src/view/reward/index.vue": "RewardList",

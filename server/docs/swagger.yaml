@@ -2006,6 +2006,52 @@ definitions:
         description: VerifiedAt 核验通过时间。失败或待核验时为空。
         type: string
     type: object
+  membership.AdminGrantBenefit:
+    properties:
+      allocated:
+        type: integer
+      entitlementType:
+        type: string
+      remaining:
+        type: integer
+      total:
+        type: integer
+      used:
+        type: integer
+    type: object
+  membership.AdminGrantListItem:
+    properties:
+      amount:
+        type: integer
+      benefits:
+        items:
+          $ref: '#/definitions/membership.AdminGrantBenefit'
+        type: array
+      expiresAt:
+        type: string
+      paymentId:
+        type: integer
+      phone:
+        type: string
+      productCode:
+        type: string
+      productName:
+        type: string
+      productType:
+        type: string
+      remainingDays:
+        type: integer
+      startsAt:
+        type: string
+      status:
+        type: string
+      statusLabel:
+        type: string
+      userId:
+        type: integer
+      userName:
+        type: string
+    type: object
   membership.CenterView:
     properties:
       entitlements:
@@ -3884,6 +3930,27 @@ definitions:
       total:
         description: Total 符合筛选条件的邀约总数。
         type: integer
+    type: object
+  resource.membershipAdminListRequest:
+    properties:
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      phone:
+        type: string
+      status:
+        type: string
+    type: object
+  resource.membershipDisableRequest:
+    properties:
+      paymentId:
+        type: integer
+      reason:
+        type: string
+    required:
+    - paymentId
+    - reason
     type: object
   resource.membershipProductList:
     properties:
@@ -10439,6 +10506,62 @@ paths:
       summary: '[本期新增] 后台房东直租房源审核列表'
       tags:
       - Admin
+  /house/membership/disable:
+    post:
+      consumes:
+      - application/json
+      description: 停用指定收款对应的会员/权益包；保留收款记录。已用权益不返还，额度不足时按最近上架/推广优先下架或取消推广。必须填写原因。
+      parameters:
+      - description: 收款ID和停用原因
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/resource.membershipDisableRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: '[本期新增] 立即停用会员权益'
+      tags:
+      - MembershipAdmin
+  /house/membership/list:
+    post:
+      consumes:
+      - application/json
+      description: 按手机号和状态分页返回每笔会员/独立权益包开通，权益数量使用开通时实际发放快照，不读取当前商品默认配置。
+      parameters:
+      - description: 手机号、状态和分页参数
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/resource.membershipAdminListRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/membership.AdminGrantListItem'
+                        type: array
+                    type: object
+              type: object
+      summary: '[本期新增] 会员及权益开通列表'
+      tags:
+      - MembershipAdmin
   /house/membership/package/save:
     post:
       consumes:

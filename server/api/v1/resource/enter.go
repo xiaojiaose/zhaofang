@@ -28,6 +28,7 @@ var (
 	MembershipGrantService       = service.ServiceGroupApp.MembershipServiceGroup.GrantService
 	MembershipProductService     = service.ServiceGroupApp.MembershipServiceGroup.ProductService
 	MembershipEntitlementService = service.ServiceGroupApp.MembershipServiceGroup.EntitlementService
+	MembershipAdminListService   = service.ServiceGroupApp.MembershipServiceGroup.AdminGrantListService
 	// 弹窗配置（R-23）
 	PopupAdService = service.ServiceGroupApp.PopupServiceGroup.AdService
 	// 功能开关（R-22）

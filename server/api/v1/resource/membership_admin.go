@@ -21,6 +21,18 @@ import (
 
 type MembershipAdminApi struct{}
 
+type membershipAdminListRequest struct {
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+	Phone    string `json:"phone"`
+	Status   string `json:"status"`
+}
+
+type membershipDisableRequest struct {
+	PaymentID uint   `json:"paymentId" binding:"required"`
+	Reason    string `json:"reason" binding:"required"`
+}
+
 // paymentRegisterRequest 登记线下收款。
 //
 // 不复用 membershipService.GrantRequest 做 binding：那个结构体带 OperatorID，
@@ -200,6 +212,55 @@ func (a *MembershipAdminApi) PaymentList(c *gin.Context) {
 		Page:     req.Page,
 		PageSize: req.PageSize,
 	}, "获取成功", c)
+}
+
+// MemberList returns one paginated row per membership or benefit-package grant.
+// @Tags MembershipAdmin
+// @Summary [本期新增] 会员及权益开通列表
+// @Description 按手机号和状态分页返回每笔会员/独立权益包开通，权益数量使用开通时实际发放快照，不读取当前商品默认配置。
+// @Accept json
+// @Produce json
+// @Param data body membershipAdminListRequest true "手机号、状态和分页参数"
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]membershipService.AdminGrantListItem}}
+// @Router /house/membership/list [post]
+func (a *MembershipAdminApi) MemberList(c *gin.Context) {
+	var req membershipAdminListRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("查询参数不合法", c)
+		return
+	}
+	list, total, page, pageSize, err := MembershipAdminListService.List(membershipService.AdminGrantListQuery{
+		Phone: req.Phone, Status: req.Status, Page: req.Page, PageSize: req.PageSize,
+	})
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(response.PageResult{List: list, Total: total, Page: page, PageSize: pageSize}, "获取成功", c)
+}
+
+// DisableGrant immediately revokes a membership/package grant but keeps the
+// original offline payment active for revenue reporting.
+// @Tags MembershipAdmin
+// @Summary [本期新增] 立即停用会员权益
+// @Description 停用指定收款对应的会员/权益包；保留收款记录。已用权益不返还，额度不足时按最近上架/推广优先下架或取消推广。必须填写原因。
+// @Accept json
+// @Produce json
+// @Param data body membershipDisableRequest true "收款ID和停用原因"
+// @Success 200 {object} response.Response
+// @Router /house/membership/disable [post]
+func (a *MembershipAdminApi) DisableGrant(c *gin.Context) {
+	var req membershipDisableRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("请填写收款记录和停用原因", c)
+		return
+	}
+	if err := ResourceService.DisableMembershipPayment(req.PaymentID, utils.GetUserID(c), req.Reason); err != nil {
+		global.GVA_LOG.Error("立即停用会员权益失败", zap.Uint("paymentID", req.PaymentID), zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("权益已停用", c)
 }
 
 // ProductList
