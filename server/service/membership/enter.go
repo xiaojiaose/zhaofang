@@ -14,6 +14,7 @@ type ServiceGroup struct {
 	ProductService
 	GrantService
 	EntitlementService
+	AdminGrantListService
 	// 公司与成员（原型 11/12，R-27）
 	CompanyService
 }

@@ -39,6 +39,7 @@ const (
 	EventEntitlementExpired  = "entitlement.expired"  // 批次到期
 	EventEntitlementMigrated = "entitlement.migrated" // 占用迁移到其他批次
 	EventEntitlementGranted  = "entitlement.granted"  // 发放
+	EventEntitlementDisabled = "entitlement.disabled" // 后台停用权益
 
 	// 收款
 	EventPaymentRegistered = "payment.registered" // 登记

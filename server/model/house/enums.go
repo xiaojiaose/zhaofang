@@ -62,6 +62,8 @@ const (
 	OffShelfReasonMembershipExpired = "membership_expired"
 	// OffShelfReasonEntitlementExpired 权益批次到期且无法迁移到其他批次。
 	OffShelfReasonEntitlementExpired = "entitlement_expired"
+	// OffShelfReasonMembershipDisabled 后台立即停用会员/权益后，有效录房额度不足。
+	OffShelfReasonMembershipDisabled = "membership_disabled"
 )
 
 // 签约周期，对应本期新增的 Resource.RentalPeriod 字段。

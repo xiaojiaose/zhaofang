@@ -61,7 +61,9 @@ func (s *ApiRouter) InitApiAuthRouter(Router *gin.RouterGroup) {
 		// 全部挂 OperationRecord：这些操作会改用户的付费权益，必须留审计。
 		houseRecordRouter.POST("membership/payment", membershipApi.PaymentRegister)
 		houseRecordRouter.POST("membership/payment/cancel", membershipApi.PaymentCancel)
+		houseRecordRouter.POST("membership/disable", membershipApi.DisableGrant)
 		houseRecordRouter.POST("membership/payment/list", membershipApi.PaymentList)
+		houseRouter.POST("membership/list", membershipApi.MemberList)
 		houseRecordRouter.GET("membership/product/list", membershipApi.ProductList)
 		houseRecordRouter.POST("membership/plan/save", membershipApi.PlanSave)
 		houseRecordRouter.POST("membership/package/save", membershipApi.PackageSave)
