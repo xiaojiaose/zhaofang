@@ -49,26 +49,29 @@ export const matchMemberAgent = (phone) => {
 }
 
 // 作废收款（对应列表里的「停用」）：不删记录，生成反向权益流水
+// 后端 paymentCancelRequest：paymentId、reason 均为必填
 // @Summary 作废线下收款
 // @Router /house/membership/payment/cancel [post]
-export const disableMember = (id) => {
+export const disableMember = (paymentId, reason = '后台停用会员') => {
   return service({
     url: '/house/membership/payment/cancel',
     method: 'post',
     data: {
-      id,
-      paymentId: id
+      paymentId,
+      reason
     }
   })
 }
 
 // 查看某个用户的会员权益明细（含各权益汇总与批次），供排查额度问题
+// 列表里为每行补「剩余」时会批量调用，不挂全局 loading，避免整屏遮罩闪烁
 // @Summary 查看某个用户的权益明细
 // @Router /house/membership/user [get]
 export const getMemberDetail = (userId) => {
   return service({
     url: '/house/membership/user',
     method: 'get',
-    params: { userId }
+    params: { userId },
+    donNotShowLoading: true
   })
 }

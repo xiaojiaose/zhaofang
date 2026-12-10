@@ -11,6 +11,19 @@ export const getHouseList = (data) => {
   })
 }
 
+// @Summary 后台房东直租房源审核列表
+// @Description 服务端固定筛选 source_type=landlord_direct 后再分页
+// @Produce  application/json
+// @Param data body {"approvalStatus": "string","page": 0,"pageSize": 0,"phone": "string","xiaoquId": 0,"updatedAtStart": "","updatedAtLast": ""}
+// @Router /house/landlordDirect/list [post]
+export const getLandlordDirectList = (data) => {
+  return service({
+    url: '/house/landlordDirect/list',
+    method: 'post',
+    data: data
+  })
+}
+
 // @Summary 房源上下架
 // @Produce  application/json
 // @Param data body {"ids": [0],"state": 0}

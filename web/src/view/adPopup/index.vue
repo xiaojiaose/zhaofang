@@ -1,31 +1,6 @@
 <template>
   <div class="ad-page">
     <div class="ad-config">
-      <div class="config-header">
-        <div class="config-title">
-          弹窗状态
-          <el-tag
-            :type="currentVersion?.enabled ? 'success' : 'info'"
-            size="small"
-          >
-            {{ statusText }}
-          </el-tag>
-          <span v-if="currentVersion" class="version-badge">
-            v{{ currentVersion.version }}
-          </span>
-        </div>
-        <div class="header-actions">
-          <el-button
-            v-if="currentVersion"
-            :type="currentVersion.enabled ? 'default' : 'success'"
-            @click="handleToggle(currentVersion)"
-          >
-            {{ currentVersion.enabled ? '停用弹窗' : '启用弹窗' }}
-          </el-button>
-          <el-button type="primary" @click="handleSave">保存</el-button>
-        </div>
-      </div>
-
       <div class="field">
         <div class="field-label">弹出身份</div>
         <el-checkbox-group v-model="form.identities">
@@ -58,26 +33,48 @@
       </div>
 
       <div class="field">
-        <div class="field-label">配图</div>
-        <div class="inline-row">
-          <el-input v-model="imageUrl" placeholder="图片链接，填好点添加" />
-          <el-button type="primary" @click="handleAddImage">添加图片</el-button>
-        </div>
+        <div class="field-label">配图（仅一张）</div>
         <div v-if="form.images.length" class="image-list">
-          <div v-for="(img, index) in form.images" :key="index" class="image-item">
-            <el-image :src="img" fit="cover" class="image-thumb" />
-            <el-button link type="danger" @click="form.images.splice(index, 1)">
-              移除
-            </el-button>
+          <div class="image-item">
+            <el-image
+              :src="form.images[0]"
+              fit="cover"
+              class="image-thumb"
+              :preview-src-list="form.images"
+              preview-teleported
+            />
+            <el-button link type="danger" @click="handleRemoveImage">移除</el-button>
           </div>
+          <div class="field-hint">已添加 1 张配图，要更换请先移除</div>
         </div>
-        <div v-else class="field-hint">还没有配图，弹窗只显示文字</div>
+        <template v-else>
+          <div class="inline-row image-row">
+            <el-input
+              v-model="imageUrl"
+              class="url-input"
+              placeholder="粘贴图片链接，或点右侧本地上传"
+            />
+            <el-button type="primary" @click="handleAddImage">添加链接</el-button>
+            <el-upload
+              ref="uploadRef"
+              class="upload-inline"
+              :show-file-list="false"
+              :auto-upload="false"
+              :on-change="handleUploadImage"
+              accept="image/*"
+            >
+              <el-button :loading="uploading">本地上传</el-button>
+            </el-upload>
+          </div>
+          <div class="field-hint">链接与本地上传二选一，只能添加一张；不加则弹窗只显示文字</div>
+        </template>
       </div>
 
       <div class="save-row">
         <div class="save-actions">
           <el-checkbox v-model="autoEnable">保存后立即启用</el-checkbox>
           <el-button link type="primary" @click="handleResetForm">清空表单</el-button>
+          <el-button type="primary" class="save-btn" @click="handleSave">保存</el-button>
         </div>
         <div class="field-hint">每次保存都会生成新版本；需要改历史版本可点右侧「载入」</div>
       </div>
@@ -86,7 +83,6 @@
     <div class="ad-preview">
       <div class="preview-header">
         <span class="preview-title">小程序端预览</span>
-        <span class="preview-tip">改动后实时更新</span>
       </div>
 
       <div class="phone-frame">
@@ -174,6 +170,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { getAdPopup, saveAdPopup, toggleAdPopup } from '@/api/adPopup'
+import { uploadFile } from '@/api/center'
 
 defineOptions({ name: 'AdPopup' })
 
@@ -187,10 +184,11 @@ const createEmptyForm = () => ({
 })
 const form = ref(createEmptyForm())
 const imageUrl = ref('')
+const uploadRef = ref(null)
+const uploading = ref(false)
 const autoEnable = ref(true)
 
 const versions = ref([])
-const currentVersion = ref(null)
 const listLoading = ref(false)
 const total = ref(0)
 
@@ -215,11 +213,6 @@ const timesText = computed(() =>
     ? `每人弹 ${form.value.timesPerUser} 次`
     : '每次打开都弹'
 )
-
-const statusText = computed(() => {
-  if (!currentVersion.value) return '未配置'
-  return currentVersion.value.enabled ? '弹出中' : '未启用'
-})
 
 // 后端字段命名不统一（camelCase / PascalCase / snake_case），统一按小写去分隔符匹配
 const normalizeKey = (key) => String(key).replace(/[_\-\s]/g, '').toLowerCase()
@@ -396,7 +389,8 @@ const applyVersion = (item) => {
     timesPerUser: item.timesPerUser,
     title: item.title,
     content: item.content,
-    images: [...item.images]
+    // 配图只保留一张，历史版本若存了多张也只载入第一张
+    images: item.images.slice(0, 1)
   }
 }
 
@@ -412,24 +406,74 @@ const fetchVersions = async () => {
     if (res.code === 0) {
       versions.value = (res.data?.list || []).map(normalizeVersion)
       total.value = Number(res.data?.total) || versions.value.length
-      // 优先展示正在投放的版本，没有则展示最新版本（只用于顶部状态，不回填表单）
-      const target =
-        versions.value.find((item) => item.enabled) || versions.value[0] || null
-      currentVersion.value = target
     }
   } finally {
     listLoading.value = false
   }
 }
 
+// 配图只允许一张：链接与本地上传二选一，写入时统一覆盖
+const MAX_IMAGES = 1
+
 const handleAddImage = () => {
+  if (form.value.images.length >= MAX_IMAGES) {
+    ElMessage.warning('只能添加一张配图，请先移除当前图片')
+    return
+  }
   const url = imageUrl.value.trim()
   if (!url) {
     ElMessage.warning('请输入图片链接')
     return
   }
-  form.value.images.push(url)
+  form.value.images = [url]
   imageUrl.value = ''
+}
+
+const handleRemoveImage = () => {
+  form.value.images = []
+  imageUrl.value = ''
+}
+
+// 本地上传：先传到 OSS 拿 url，之后与链接图一样存进 images，保存时统一提交
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024
+
+const handleUploadImage = async (file) => {
+  const raw = file?.raw
+  if (!raw) return
+  if (form.value.images.length >= MAX_IMAGES) {
+    ElMessage.warning('只能添加一张配图，请先移除当前图片')
+    uploadRef.value?.clearFiles()
+    return
+  }
+  if (!String(raw.type || '').startsWith('image/')) {
+    ElMessage.warning('只能上传图片文件')
+    uploadRef.value?.clearFiles()
+    return
+  }
+  if (raw.size > MAX_IMAGE_SIZE) {
+    ElMessage.warning('图片不能超过 10MB')
+    uploadRef.value?.clearFiles()
+    return
+  }
+  uploading.value = true
+  try {
+    const payload = new FormData()
+    payload.append('file', raw)
+    const res = await uploadFile(payload)
+    if (res.code === 0 && res.data?.url) {
+      form.value.images = [res.data.url]
+      imageUrl.value = ''
+      ElMessage.success('上传成功')
+    } else {
+      ElMessage.error(res.msg || '上传失败')
+    }
+  } catch {
+    ElMessage.error('上传失败')
+  } finally {
+    uploading.value = false
+    // 清空内部文件列表，否则重复选同一个文件不会再触发 change
+    uploadRef.value?.clearFiles()
+  }
 }
 
 const handleSave = async () => {
@@ -452,7 +496,8 @@ const handleSave = async () => {
     images: form.value.images,
     // 界面中文 ↔ 后端受众字符串（all / agent / landlord）
     audience: toAudienceValue(form.value.identities),
-    maxShowCount: Number(form.value.timesPerUser) || 0
+    // 0 是合法值（每次打开都弹），不要用 || 1 兜底
+    maxShowCount: Math.max(0, Math.floor(Number(form.value.timesPerUser) || 0))
   }
   const res = await saveAdPopup(payload)
   if (res.code !== 0) return
@@ -505,33 +550,6 @@ onMounted(fetchVersions)
   padding: 16px;
 }
 
-.config-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #ebeef5;
-  margin-bottom: 16px;
-}
-
-.config-title {
-  font-size: 14px;
-  color: #303133;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  .version-badge {
-    font-size: 12px;
-    color: #909399;
-  }
-}
-
-.header-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .field {
   margin-bottom: 18px;
 }
@@ -560,6 +578,21 @@ onMounted(fetchVersions)
   color: #909399;
 }
 
+// 配图行：链接输入占满剩余宽度，本地上传按钮跟在后面；窄屏自动换行
+.image-row {
+  flex-wrap: wrap;
+
+  .url-input {
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .upload-inline {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 .image-list {
   margin-top: 10px;
   display: flex;
@@ -585,12 +618,19 @@ onMounted(fetchVersions)
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid #ebeef5;
 
   .save-actions {
     display: flex;
     align-items: center;
     gap: 12px;
+    width: 100%;
+  }
+
+  .save-btn {
+    margin-left: auto;
+    min-width: 88px;
   }
 
   .field-hint {
