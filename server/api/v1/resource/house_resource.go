@@ -8,6 +8,7 @@ import (
 	response2 "github.com/flipped-aurora/gin-vue-admin/server/model/house/response"
 	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -117,11 +118,11 @@ func (h *HouseResourceApi) List(c *gin.Context) {
 // admin landlord-direct review page.
 // @Tags Admin
 // @Summary [本期新增] 后台房东直租房源审核列表
-// @Description 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。
+// @Description 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。approval_status 为空的房源响应 status 返回“待审核”，不直接返回存储层的“已下架”。
 // @Accept application/json
 // @Produce application/json
 // @Param data body request.SearchNameResource true "分页和筛选条件"
-// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.ResourceVisitResponse}}
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.LandlordDirectReviewResponse}}
 // @Router /house/landlordDirect/list [post]
 func (h *HouseResourceApi) LandlordDirectReviewList(c *gin.Context) {
 	h.listResources(c, house.ResourceSourceLandlordDirect)
@@ -189,6 +190,50 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 			userMap[user.ID] = user
 		}
 	}
+	var landlordReviewMeta map[uint]houseService.LandlordDirectReviewMeta
+	if forcedSourceType == house.ResourceSourceLandlordDirect {
+		resourceIDs := make([]uint, 0, len(resourceList))
+		for _, item := range resourceList {
+			resourceIDs = append(resourceIDs, item.ID)
+		}
+		landlordReviewMeta, err = ResourceService.LoadLandlordDirectReviewMeta(resourceIDs)
+		if err != nil {
+			global.GVA_LOG.Error("获取房东直租审核信息失败!", zap.Error(err))
+			response.FailWithMessage("获取失败", c)
+			return
+		}
+	}
+	if forcedSourceType == house.ResourceSourceLandlordDirect {
+		result := make([]response2.LandlordDirectReviewResponse, 0, len(resourceList))
+		for _, item := range resourceList {
+			item.Status = landlordDirectReviewStatus(item.Status, item.ApprovalStatus)
+			row := response2.LandlordDirectReviewResponse{ResourceVisitResponse: response2.ResourceVisitResponse{Resource: item}}
+			if user, ok := userMap[item.Owner]; ok {
+				row.WxNo = user.WxNo
+				row.WxNickName = user.WxNickName
+				row.HeaderImg = user.HeaderImg
+				row.Phone = user.Phone
+			}
+			if meta, ok := landlordReviewMeta[item.ID]; ok {
+				row.LandlordName = meta.LandlordName
+				row.LandlordVerified = meta.LandlordVerified
+				row.LandlordAuthorizedPhone = meta.LandlordAuthorizedPhone
+				row.LandlordPublicPhone = meta.LandlordPublicPhone
+				row.SubmitterUserID = meta.SubmitterUserID
+				row.SubmitterName = meta.SubmitterName
+				row.SubmitterPhone = meta.SubmitterPhone
+				row.SubmitterCompany = meta.SubmitterCompany
+				row.SubmitterSource = meta.SubmitterSource
+				row.PromiseSnapshot = meta.PromiseSnapshot
+			}
+			result = append(result, row)
+		}
+		response.OkWithDetailed(response.PageResult{
+			List: result, Total: total, Page: pageInfo.Page, PageSize: pageInfo.PageSize,
+		}, "获取成功", c)
+		return
+	}
+
 	var result []response2.ResourceVisitResponse
 	for _, item := range resourceList {
 		row := response2.ResourceVisitResponse{Resource: item}
@@ -208,6 +253,17 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 	}, "获取成功", c)
 
 	return
+}
+
+// landlordDirectReviewStatus exposes the business status expected by the
+// landlord-direct review page. A newly authorized or resubmitted listing is
+// stored as off-shelf with an empty approval status until an admin reviews it;
+// that combination must be shown as pending review instead of off-shelf.
+func landlordDirectReviewStatus(status, approvalStatus string) string {
+	if approvalStatus == house.ResourceApprovalNone {
+		return "待审核"
+	}
+	return status
 }
 
 // @Tags      Admin

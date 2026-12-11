@@ -19,6 +19,21 @@ type ResourceVisitResponse struct {
 	Phone      string `json:"phone"`      // 手机号
 }
 
+// LandlordDirectReviewResponse is the admin-only projection for the landlord-direct review page.
+type LandlordDirectReviewResponse struct {
+	ResourceVisitResponse
+	LandlordName            string `json:"landlordName"`
+	LandlordVerified        bool   `json:"landlordVerified"`
+	LandlordAuthorizedPhone string `json:"landlordAuthorizedPhone"`
+	LandlordPublicPhone     string `json:"landlordPublicPhone"`
+	SubmitterUserID         uint   `json:"submitterUserId"`
+	SubmitterName           string `json:"submitterName"`
+	SubmitterPhone          string `json:"submitterPhone"`
+	SubmitterCompany        string `json:"submitterCompany"`
+	SubmitterSource         string `json:"submitterSource"`
+	PromiseSnapshot         string `json:"promiseSnapshot"`
+}
+
 type MyResourceResponse struct {
 	house.Resource
 	WxNo               string `json:"wxNo"`               // 微信号

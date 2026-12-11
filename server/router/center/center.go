@@ -127,6 +127,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		houseRouter.GET("company/members", companyApi.Members)
 		houseRouterRecord.POST("company/joinRequests", companyApi.JoinRequests)
 		houseRouterRecord.POST("company/review", companyApi.Review)
+		houseRouterRecord.POST("company/addMember", companyApi.DirectAddMember)
 		houseRouterRecord.POST("company/removeMember", companyApi.RemoveMember)
 		houseRouterRecord.GET("reward/recent", resourceApi.RewardRecent)
 		houseRouterRecord.POST("reward/apply", resourceApi.RewardApply)

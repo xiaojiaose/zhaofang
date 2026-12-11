@@ -218,6 +218,55 @@ func (a *CompanyApi) Members(c *gin.Context) {
 	response.OkWithDetailed(list, "获取成功", c)
 }
 
+// DirectAddMember
+// @Tags Company
+// @Summary [本期新增] 公司管理员直接添加经纪人
+// @Description 公司管理员按手机号将已有经纪人直接加入当前公司，成功后立即成为普通成员，不生成待审核申请。手机号必须对应已启用的经纪人账号。
+// @Accept json
+// @Produce json
+// @Param data body companyDirectAddRequest true "经纪人手机号"
+// @Success 200 {object} response.Response{data=membershipService.MemberView}
+// @Router /center/company/addMember [post]
+func (a *CompanyApi) DirectAddMember(c *gin.Context) {
+	var req companyDirectAddRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("参数不完整", c)
+		return
+	}
+	operatorID := utils.GetAgentUserID(c)
+	company, member, err := CompanyService.MyCompany(operatorID)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if company == nil || member == nil || !member.IsAdmin() {
+		response.FailWithMessage("只有公司管理员可以添加经纪人", c)
+		return
+	}
+	userID, err := CompanyService.ResolveCompanyUser(0, req.Phone)
+	if err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if err := CompanyService.DirectAddMember(company.ID, userID, operatorID); err != nil {
+		global.GVA_LOG.Error("公司管理员直接添加经纪人失败", zap.Uint("companyID", company.ID), zap.Uint("userID", userID), zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	list, err := CompanyService.ListMembers(company.ID)
+	if err != nil {
+		response.FailWithMessage("添加成功，但查询成员失败", c)
+		return
+	}
+	for _, item := range list {
+		if item.UserID == userID {
+			response.OkWithDetailed(item, "已直接加入公司", c)
+			return
+		}
+	}
+	response.FailWithMessage("添加成功，但未找到成员记录", c)
+}
+
 // RemoveMember
 // @Tags      Company
 // @Summary   [本期新增] 移除成员（管理员）

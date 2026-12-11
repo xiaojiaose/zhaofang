@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	humanModel "github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/accountidentity"
@@ -78,13 +79,77 @@ func (service *CompanyService) RemoveMember(companyID, userID, operatorID uint) 
 	})
 }
 
+// DirectAddMember adds an existing agent to the operator's company immediately.
+// This is the mini-program company-admin flow; it does not create a pending
+// CompanyJoinRequest. The database unique index on company_members.user_id is
+// the final guard against joining two companies concurrently.
+func (service *CompanyService) DirectAddMember(companyID, userID, operatorID uint) error {
+	if companyID == 0 || userID == 0 || operatorID == 0 {
+		return errors.New("参数不完整")
+	}
+
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var company membership.Company
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&company, companyID).Error; err != nil {
+			return err
+		}
+		if !company.IsSelectable() {
+			return ErrCompanyDisabled
+		}
+		if err := service.assertReviewerIsAdmin(tx, operatorID, companyID); err != nil {
+			return err
+		}
+
+		var user system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("经纪人账号不存在")
+			}
+			return err
+		}
+		if user.AuthorityId != 555 || user.Enable != 1 {
+			return errors.New("该手机号不是经纪人账号")
+		}
+
+		var existing membership.CompanyMember
+		err := tx.Where("user_id = ?", userID).First(&existing).Error
+		switch {
+		case err == nil && existing.CompanyID == companyID:
+			return errors.New("该经纪人已经是本公司成员")
+		case err == nil:
+			return ErrAlreadyJoined
+		case !errors.Is(err, gorm.ErrRecordNotFound):
+			return err
+		}
+
+		now := time.Now()
+		if err := tx.Create(&membership.CompanyMember{
+			CompanyID: companyID,
+			UserID:    userID,
+			Role:      membership.CompanyRoleMember,
+			JoinedAt:  &now,
+		}).Error; err != nil {
+			return err
+		}
+		// If the same agent had already applied to this company, close that
+		// request as approved so the admin list cannot keep showing a stale
+		// pending row after direct addition.
+		return tx.Model(&membership.CompanyJoinRequest{}).
+			Where("company_id = ? AND user_id = ? AND status = ?", companyID, userID, membership.JoinPending).
+			Updates(map[string]interface{}{
+				"status": membership.JoinApproved, "reviewer_id": operatorID, "reviewed_at": now,
+			}).Error
+	})
+}
+
 // MemberView 成员列表项。
 type MemberView struct {
-	UserID   uint       `json:"userId"`
-	NickName string     `json:"nickName"`
-	Phone    string     `json:"phone"`
-	Role     string     `json:"role"`
-	JoinedAt *time.Time `json:"joinedAt"`
+	UserID     uint       `json:"userId"`
+	NickName   string     `json:"nickName"`
+	Phone      string     `json:"phone"`
+	Role       string     `json:"role"`
+	IsVerified bool       `json:"isVerified"`
+	JoinedAt   *time.Time `json:"joinedAt"`
 }
 
 // ListMembers 公司成员列表（原型 11）。
@@ -115,13 +180,18 @@ func (service *CompanyService) ListMembers(companyID uint) ([]MemberView, error)
 	for _, u := range users {
 		userMap[u.ID] = u
 	}
+	verifiedMap, err := agentVerifiedMap(global.GVA_DB, ids)
+	if err != nil {
+		return nil, err
+	}
 
 	list := make([]MemberView, 0, len(members))
 	for _, m := range members {
 		item := MemberView{
-			UserID:   m.UserID,
-			Role:     m.Role,
-			JoinedAt: m.JoinedAt,
+			UserID:     m.UserID,
+			Role:       m.Role,
+			IsVerified: verifiedMap[m.UserID],
+			JoinedAt:   m.JoinedAt,
 		}
 		if u, ok := userMap[m.UserID]; ok {
 			item.NickName = u.NickName
@@ -130,6 +200,26 @@ func (service *CompanyService) ListMembers(companyID uint) ([]MemberView, error)
 		list = append(list, item)
 	}
 	return list, nil
+}
+
+// agentVerifiedMap returns the current verified state for a batch of agents.
+// The identity table is the source of truth; this keeps member and application
+// lists to one additional query instead of an N+1 query per row.
+func agentVerifiedMap(db *gorm.DB, userIDs []uint) (map[uint]bool, error) {
+	result := make(map[uint]bool, len(userIDs))
+	if len(userIDs) == 0 {
+		return result, nil
+	}
+	var verifiedIDs []uint
+	if err := db.Model(&humanModel.IdentityVerification{}).
+		Where("identity_type = ? AND result = ? AND user_id IN ?", humanModel.IdentityTypeAgent, humanModel.IdentityVerified, userIDs).
+		Pluck("user_id", &verifiedIDs).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range verifiedIDs {
+		result[id] = true
+	}
+	return result, nil
 }
 
 // MyCompany 用户当前所属公司。

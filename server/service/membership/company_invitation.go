@@ -70,8 +70,9 @@ func (service *CompanyService) ApplyToCompany(companyID, userID uint, name, phon
 
 type CompanyInvitationView struct {
 	model.CompanyJoinRequest
-	NickName string `json:"nickName"`
-	Phone    string `json:"phone"`
+	NickName   string `json:"nickName"`
+	Phone      string `json:"phone"`
+	IsVerified bool   `json:"isVerified"`
 }
 
 // PendingCompanyApplication returns the latest pending application or
@@ -104,7 +105,11 @@ func (service *CompanyService) PendingCompanyApplication(userID uint) (*CompanyI
 	if name == "" {
 		name = user.Username
 	}
-	return &CompanyInvitationView{CompanyJoinRequest: row, NickName: name, Phone: user.Phone}, &company, nil
+	verifiedMap, err := agentVerifiedMap(global.GVA_DB, []uint{userID})
+	if err != nil {
+		return nil, nil, err
+	}
+	return &CompanyInvitationView{CompanyJoinRequest: row, NickName: name, Phone: user.Phone, IsVerified: verifiedMap[userID]}, &company, nil
 }
 
 // CreateCompanyInvitation records an operations-initiated request. The user
@@ -184,6 +189,10 @@ func (service *CompanyService) CompanyInvitations(companyID uint, status string,
 	for _, user := range users {
 		userMap[user.ID] = user
 	}
+	verifiedMap, err := agentVerifiedMap(global.GVA_DB, ids)
+	if err != nil {
+		return nil, 0, err
+	}
 	result := make([]CompanyInvitationView, 0, len(rows))
 	for _, row := range rows {
 		user := userMap[row.UserID]
@@ -194,7 +203,7 @@ func (service *CompanyService) CompanyInvitations(companyID uint, status string,
 		if name == "" {
 			name = user.Username
 		}
-		result = append(result, CompanyInvitationView{CompanyJoinRequest: row, NickName: name, Phone: user.Phone})
+		result = append(result, CompanyInvitationView{CompanyJoinRequest: row, NickName: name, Phone: user.Phone, IsVerified: verifiedMap[row.UserID]})
 	}
 	return result, total, nil
 }
