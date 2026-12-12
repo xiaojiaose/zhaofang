@@ -5,15 +5,21 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	"gorm.io/gorm"
 )
 
 // 邀约的后台查询（规格 8.2 的 /invite/admin/list）。
 
 // InviteAdminQuery 后台邀约查询条件。全部可选。
 type InviteAdminQuery struct {
-	Status        string
-	InviterUserID uint
-	ResourceID    uint
+	Status          string
+	InviterUserID   uint
+	ResourceID      uint
+	Xiaoqu          string
+	DoorNo          string
+	AuthorizedPhone string
+	InviterPhone    string
 	// Start / End 创建时间区间，半开 [Start, End)。
 	// 和数据中心统计同一个口径，避免两处对"一天"的理解不一致。
 	Start *time.Time
@@ -47,22 +53,7 @@ func (service *LandlordInviteService) AdminList(q InviteAdminQuery) ([]house.Lan
 		q.PageSize = 20
 	}
 
-	db := global.GVA_DB.Model(&house.LandlordInvite{})
-	if q.Status != "" {
-		db = db.Where("status = ?", q.Status)
-	}
-	if q.InviterUserID != 0 {
-		db = db.Where("inviter_user_id = ?", q.InviterUserID)
-	}
-	if q.ResourceID != 0 {
-		db = db.Where("resource_id = ?", q.ResourceID)
-	}
-	if q.Start != nil {
-		db = db.Where("created_at >= ?", *q.Start)
-	}
-	if q.End != nil {
-		db = db.Where("created_at < ?", *q.End)
-	}
+	db := inviteAdminQueryDB(q, true)
 
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
@@ -82,16 +73,7 @@ func (service *LandlordInviteService) AdminList(q InviteAdminQuery) ([]house.Lan
 // 一条 GROUP BY 而不是五条 COUNT：五条查询会扫同一个索引五遍，
 // 而且中间有新邀约进来时各状态的数字对不上总数。
 func (service *LandlordInviteService) StatusSummary(q InviteAdminQuery) (*InviteStatusSummary, error) {
-	db := global.GVA_DB.Model(&house.LandlordInvite{})
-	if q.InviterUserID != 0 {
-		db = db.Where("inviter_user_id = ?", q.InviterUserID)
-	}
-	if q.Start != nil {
-		db = db.Where("created_at >= ?", *q.Start)
-	}
-	if q.End != nil {
-		db = db.Where("created_at < ?", *q.End)
-	}
+	db := inviteAdminQueryDB(q, false)
 
 	type row struct {
 		Status string
@@ -121,4 +103,41 @@ func (service *LandlordInviteService) StatusSummary(q InviteAdminQuery) (*Invite
 		}
 	}
 	return summary, nil
+}
+
+// inviteAdminQueryDB applies shared filters to the list and state summary.
+// Status and resource ID are list-only so the summary can show every state.
+func inviteAdminQueryDB(q InviteAdminQuery, includeStatus bool) *gorm.DB {
+	db := global.GVA_DB.Model(&house.LandlordInvite{})
+	if includeStatus && q.Status != "" {
+		db = db.Where("status = ?", q.Status)
+	}
+	if q.InviterUserID != 0 {
+		db = db.Where("inviter_user_id = ?", q.InviterUserID)
+	}
+	if includeStatus && q.ResourceID != 0 {
+		db = db.Where("resource_id = ?", q.ResourceID)
+	}
+	if q.Start != nil {
+		db = db.Where("created_at >= ?", *q.Start)
+	}
+	if q.End != nil {
+		db = db.Where("created_at < ?", *q.End)
+	}
+	if q.AuthorizedPhone != "" {
+		db = db.Where("authorized_phone LIKE ?", "%"+q.AuthorizedPhone+"%")
+	}
+	if q.InviterPhone != "" {
+		users := global.GVA_DB.Model(&system.SysUser{}).Select("id").Where("phone LIKE ?", "%"+q.InviterPhone+"%")
+		db = db.Where("inviter_user_id IN (?)", users)
+	}
+	if q.Xiaoqu != "" {
+		resources := global.GVA_DB.Model(&house.Resource{}).Select("id").Where("xiaoqu LIKE ?", "%"+q.Xiaoqu+"%")
+		db = db.Where("(resource_id IN (?) OR draft_resource LIKE ?)", resources, "%\"xiaoqu\":\"%"+q.Xiaoqu+"%\"%")
+	}
+	if q.DoorNo != "" {
+		resources := global.GVA_DB.Model(&house.Resource{}).Select("id").Where("door_no LIKE ?", "%"+q.DoorNo+"%")
+		db = db.Where("(resource_id IN (?) OR draft_resource LIKE ?)", resources, "%\"door_no\":\"%"+q.DoorNo+"%\"%")
+	}
+	return db
 }

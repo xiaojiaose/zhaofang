@@ -1,11 +1,16 @@
 package house
 
 import (
+	"errors"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
 	houseModel "github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	humanModel "github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	systemModel "github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
+	"gorm.io/gorm"
 )
 
 // LandlordDirectReviewMeta contains the admin-only landlord and submitter data
@@ -21,6 +26,7 @@ type LandlordDirectReviewMeta struct {
 	SubmitterCompany        string
 	SubmitterSource         string
 	PromiseSnapshot         string
+	WechatAdded             bool
 }
 
 // LoadLandlordDirectReviewMeta loads all review-side relations in batches.
@@ -88,6 +94,14 @@ func (service *ResourceService) LoadLandlordDirectReviewMeta(resourceIDs []uint)
 	for _, identity := range identities {
 		identityMap[identity.UserID] = identity
 	}
+	var contactActions []houseModel.LandlordContactAction
+	if err := global.GVA_DB.Where("resource_id IN ? AND action = ? AND added = ?", resourceIDs, houseModel.LandlordContactActionAddWechat, true).Find(&contactActions).Error; err != nil {
+		return nil, err
+	}
+	wechatAdded := make(map[uint]bool, len(contactActions))
+	for _, action := range contactActions {
+		wechatAdded[action.ResourceID] = true
+	}
 
 	var submitters []systemModel.SysUser
 	if len(inviterIDs) > 0 {
@@ -125,6 +139,7 @@ func (service *ResourceService) LoadLandlordDirectReviewMeta(resourceIDs []uint)
 
 	for _, resourceID := range resourceIDs {
 		meta := LandlordDirectReviewMeta{}
+		meta.WechatAdded = wechatAdded[resourceID]
 		invite, invited := inviteByResource[resourceID]
 		if invited {
 			meta.SubmitterUserID = invite.InviterUserID
@@ -183,6 +198,43 @@ func (service *ResourceService) LoadLandlordDirectReviewMeta(resourceIDs []uint)
 		result[resourceID] = meta
 	}
 	return result, nil
+}
+
+// SetLandlordDirectWechat records whether the backend operator has added the
+// landlord on WeChat. The operation is idempotent per resource and action.
+func (service *ResourceService) SetLandlordDirectWechat(resourceID, operatorID uint, added bool) error {
+	if resourceID == 0 || operatorID == 0 {
+		return errors.New("房源和操作人不能为空")
+	}
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		var resource houseModel.Resource
+		if err := tx.Where("id = ? AND source_type = ?", resourceID, houseModel.ResourceSourceLandlordDirect).First(&resource).Error; err != nil {
+			return err
+		}
+		var action houseModel.LandlordContactAction
+		err := tx.Where("resource_id = ? AND action = ?", resourceID, houseModel.LandlordContactActionAddWechat).First(&action).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			action = houseModel.LandlordContactAction{ResourceID: resourceID, Action: houseModel.LandlordContactActionAddWechat, Added: added, OperatorID: operatorID}
+			if err := tx.Create(&action).Error; err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		} else {
+			if action.Added == added {
+				return nil
+			}
+			if err := tx.Model(&action).Updates(map[string]interface{}{"added": added, "operator_id": operatorID}).Error; err != nil {
+				return err
+			}
+		}
+		return (&auditService.RecorderService{}).Record(tx, auditService.Event{
+			EventType: auditModel.EventContactWechatMarked, ObjectType: auditModel.ObjectResource, ObjectID: resourceID,
+			OperatorID: operatorID, OperatorType: auditModel.OperatorAdmin, Source: auditModel.SourceAdmin,
+			BeforeState: "", AfterState: map[bool]string{true: "added", false: "not_added"}[added],
+			Detail: map[string]interface{}{"added": added},
+		})
+	})
 }
 
 func uniqueUint(values []uint) []uint {

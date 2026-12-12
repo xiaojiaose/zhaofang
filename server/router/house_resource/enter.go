@@ -43,6 +43,8 @@ func (s *ApiRouter) InitApiAuthRouter(Router *gin.RouterGroup) {
 		houseRouter.GET("view", resourceApi.View)
 		houseRecordRouter.POST("list", resourceApi.List)
 		houseRecordRouter.POST("landlordDirect/list", resourceApi.LandlordDirectReviewList)
+		houseRecordRouter.POST("landlordDirect/all", resourceApi.LandlordDirectAllList)
+		houseRecordRouter.POST("landlordDirect/addWechat", resourceApi.LandlordDirectWechat)
 		houseRecordRouter.POST("del", resourceApi.DeleteByUserId)
 		houseRecordRouter.POST("my", resourceApi.ListByUserId)
 		houseRecordRouter.POST("edit", resourceApi.Edit)

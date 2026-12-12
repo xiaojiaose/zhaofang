@@ -32,6 +32,7 @@ type LandlordDirectReviewResponse struct {
 	SubmitterCompany        string `json:"submitterCompany"`
 	SubmitterSource         string `json:"submitterSource"`
 	PromiseSnapshot         string `json:"promiseSnapshot"`
+	WechatAdded             bool   `json:"wechatAdded"`
 }
 
 type MyResourceResponse struct {

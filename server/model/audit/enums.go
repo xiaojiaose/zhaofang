@@ -32,8 +32,9 @@ const (
 	EventResourceEdited   = "resource.edited"    // 编辑
 
 	// 联系方式（§10.3 明确要求授权必须有审计）
-	EventContactRevealed = "contact.revealed" // 查看联系方式并扣次
-	EventContactDedupe   = "contact.dedupe"   // 命中 24 小时去重，未扣次
+	EventContactRevealed     = "contact.revealed"      // 查看联系方式并扣次
+	EventContactDedupe       = "contact.dedupe"        // 命中 24 小时去重，未扣次
+	EventContactWechatMarked = "contact.wechat_marked" // 后台标记是否已添加微信
 
 	// 权益
 	EventEntitlementExpired  = "entitlement.expired"  // 批次到期

@@ -14,6 +14,33 @@ import (
 	"go.uber.org/zap"
 )
 
+type landlordDirectWechatRequest struct {
+	ResourceID uint  `json:"resourceId" binding:"required"`
+	Added      *bool `json:"added" binding:"required"`
+}
+
+// LandlordDirectWechat marks whether an operator has added a landlord on WeChat.
+// @Tags Admin
+// @Summary 标记房东直租房源是否已添加微信
+// @Accept application/json
+// @Produce application/json
+// @Param data body landlordDirectWechatRequest true "房源和添加微信状态"
+// @Success 200 {object} response.Response
+// @Router /house/landlordDirect/addWechat [post]
+func (h *HouseResourceApi) LandlordDirectWechat(c *gin.Context) {
+	var req landlordDirectWechatRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if err := ResourceService.SetLandlordDirectWechat(req.ResourceID, utils.GetUserID(c), *req.Added); err != nil {
+		global.GVA_LOG.Error("标记房东微信状态失败", zap.Error(err))
+		response.FailWithMessage("操作失败", c)
+		return
+	}
+	response.Ok(c)
+}
+
 type HouseResourceApi struct {
 }
 
@@ -111,24 +138,38 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 // @Success   200   {object}  response.Response{data=response.PageResult{list=[]house.Resource},msg=string}  "分页获取API列表,返回包括列表,总数,页码,每页数量"
 // @Router    /api/house/list [post]
 func (h *HouseResourceApi) List(c *gin.Context) {
-	h.listResources(c, "")
+	h.listResources(c, "", false)
 }
 
-// LandlordDirectReviewList returns a paginated, server-filtered list for the
-// admin landlord-direct review page.
+// LandlordDirectReviewList returns only pending landlord-direct resources for
+// the admin review page.
 // @Tags Admin
 // @Summary [本期新增] 后台房东直租房源审核列表
-// @Description 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。approval_status 为空的房源响应 status 返回“待审核”，不直接返回存储层的“已下架”。
+// @Description 服务端固定筛选 source_type=landlord_direct 和待审核状态后再分页，支持上架状态和编辑时间筛选。
 // @Accept application/json
 // @Produce application/json
 // @Param data body request.SearchNameResource true "分页和筛选条件"
 // @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.LandlordDirectReviewResponse}}
 // @Router /house/landlordDirect/list [post]
 func (h *HouseResourceApi) LandlordDirectReviewList(c *gin.Context) {
-	h.listResources(c, house.ResourceSourceLandlordDirect)
+	h.listResources(c, house.ResourceSourceLandlordDirect, true)
 }
 
-func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string) {
+// LandlordDirectAllList returns all landlord-direct resources for the separate
+// admin landlord-direct inventory page.
+// @Tags Admin
+// @Summary [本期新增] 后台房东直租房源全部列表
+// @Description 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。
+// @Accept application/json
+// @Produce application/json
+// @Param data body request.SearchNameResource true "分页和筛选条件"
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.LandlordDirectReviewResponse}}
+// @Router /house/landlordDirect/all [post]
+func (h *HouseResourceApi) LandlordDirectAllList(c *gin.Context) {
+	h.listResources(c, house.ResourceSourceLandlordDirect, false)
+}
+
+func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string, pendingOnly bool) {
 	var pageInfo request.SearchNameResource
 	err := c.ShouldBindJSON(&pageInfo)
 	if err != nil {
@@ -142,6 +183,12 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 
 	if pageInfo.PageInfo.PageSize == 0 {
 		pageInfo.PageInfo.PageSize = 50
+	}
+	if pendingOnly {
+		// The review page is intentionally limited to resources awaiting a
+		// decision. Ignore a client supplied approvalStatus so it cannot turn
+		// this endpoint into an all-status landlord-direct list.
+		pageInfo.ApprovalStatus = "待审核"
 	}
 	var (
 		list  interface{}
@@ -225,6 +272,7 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 				row.SubmitterCompany = meta.SubmitterCompany
 				row.SubmitterSource = meta.SubmitterSource
 				row.PromiseSnapshot = meta.PromiseSnapshot
+				row.WechatAdded = meta.WechatAdded
 			}
 			result = append(result, row)
 		}

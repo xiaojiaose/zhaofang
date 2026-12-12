@@ -1576,6 +1576,78 @@ definitions:
         description: 更新时间
         type: string
     type: object
+  house.InviteAdminItem:
+    properties:
+      ID:
+        type: integer
+      agentPromiseAt:
+        type: string
+      authorizedAt:
+        type: string
+      authorizedPhone:
+        type: string
+      commissionAmount:
+        description: CommissionAmount 佣金金额。平台不自动结算，只记录。
+        type: integer
+      commissionEnabled:
+        description: |-
+          CommissionEnabled 房东是否给经纪人佣金（R-13）。
+          单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，
+          前者是填了 0，后者是没选这一项，前端展示也不一样。
+        type: boolean
+      createdAt:
+        description: 创建时间
+        type: string
+      doorNo:
+        type: string
+      expiresAt:
+        description: ExpiresAt 创建时 +48 小时。过期任务按它和 status 一起判断。
+        type: string
+      failReason:
+        description: FailReason status = failed 时的原因码。
+        type: string
+      inviteGroupId:
+        description: 同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。
+        type: integer
+      inviteNo:
+        description: |-
+          InviteNo 对外的邀约编号，给运营和客服报单号用。
+          不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。
+        type: string
+      inviterName:
+        type: string
+      inviterPhone:
+        type: string
+      inviterUserId:
+        description: InviterUserID 发起邀约的经纪人，指向 sys_users.id。
+        type: integer
+      landlordName:
+        type: string
+      landlordUserId:
+        description: |-
+          LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。
+          授权前为 0——那时还不知道是谁，甚至账号可能还不存在。
+        type: integer
+      promiseSnapshot:
+        description: |-
+          PromiseSnapshot 权利人和房源真实性承诺的快照（JSON）。
+
+          存快照而不是只存一个布尔：承诺文案以后会改版，
+          要能证明房东当时勾的是哪个版本的文案。
+        type: string
+      rentType:
+        type: string
+      resourceId:
+        description: ResourceID 在房东确认授权、创建房源后才有值。
+        type: integer
+      status:
+        type: string
+      updatedAt:
+        description: 更新时间
+        type: string
+      xiaoqu:
+        type: string
+    type: object
   house.InviteRecordSummary:
     properties:
       contactViewedCount:
@@ -1671,64 +1743,6 @@ definitions:
         type: integer
     required:
     - id
-    type: object
-  house.LandlordInvite:
-    properties:
-      ID:
-        type: integer
-      agentPromiseAt:
-        type: string
-      authorizedAt:
-        type: string
-      commissionAmount:
-        description: CommissionAmount 佣金金额。平台不自动结算，只记录。
-        type: integer
-      commissionEnabled:
-        description: |-
-          CommissionEnabled 房东是否给经纪人佣金（R-13）。
-          单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，
-          前者是填了 0，后者是没选这一项，前端展示也不一样。
-        type: boolean
-      createdAt:
-        description: 创建时间
-        type: string
-      expiresAt:
-        description: ExpiresAt 创建时 +48 小时。过期任务按它和 status 一起判断。
-        type: string
-      failReason:
-        description: FailReason status = failed 时的原因码。
-        type: string
-      inviteGroupId:
-        description: 同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。
-        type: integer
-      inviteNo:
-        description: |-
-          InviteNo 对外的邀约编号，给运营和客服报单号用。
-          不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。
-        type: string
-      inviterUserId:
-        description: InviterUserID 发起邀约的经纪人，指向 sys_users.id。
-        type: integer
-      landlordUserId:
-        description: |-
-          LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。
-          授权前为 0——那时还不知道是谁，甚至账号可能还不存在。
-        type: integer
-      promiseSnapshot:
-        description: |-
-          PromiseSnapshot 权利人和房源真实性承诺的快照（JSON）。
-
-          存快照而不是只存一个布尔：承诺文案以后会改版，
-          要能证明房东当时勾的是哪个版本的文案。
-        type: string
-      resourceId:
-        description: ResourceID 在房东确认授权、创建房源后才有值。
-        type: integer
-      status:
-        type: string
-      updatedAt:
-        description: 更新时间
-        type: string
     type: object
   house.LandlordOffShelfRequest:
     properties:
@@ -3927,7 +3941,7 @@ definitions:
       list:
         description: List 当前页邀约记录。
         items:
-          $ref: '#/definitions/house.LandlordInvite'
+          $ref: '#/definitions/house.InviteAdminItem'
         type: array
       page:
         description: Page 当前页码，从 1 开始。
@@ -3942,6 +3956,16 @@ definitions:
       total:
         description: Total 符合筛选条件的邀约总数。
         type: integer
+    type: object
+  resource.landlordDirectWechatRequest:
+    properties:
+      added:
+        type: boolean
+      resourceId:
+        type: integer
+    required:
+    - added
+    - resourceId
     type: object
   resource.membershipAdminListRequest:
     properties:
@@ -4525,6 +4549,8 @@ definitions:
       view:
         description: 浏览次数
         type: integer
+      wechatAdded:
+        type: boolean
       wxNickName:
         description: 微信昵称
         type: string
@@ -10669,6 +10695,22 @@ paths:
         in: query
         name: resourceId
         type: integer
+      - description: 小区名称
+        in: query
+        name: xiaoqu
+        type: string
+      - description: 门牌号
+        in: query
+        name: doorNo
+        type: string
+      - description: 房东授权手机号
+        in: query
+        name: authorizedPhone
+        type: string
+      - description: 邀约人手机号
+        in: query
+        name: inviterPhone
+        type: string
       - description: 开始日期 2006-01-02
         in: query
         name: start
@@ -10721,12 +10763,66 @@ paths:
       summary: '[本期新增] 设置经纪人的邀约资格'
       tags:
       - InviteAdmin
+  /house/landlordDirect/addWechat:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 房源和添加微信状态
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/resource.landlordDirectWechatRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: 标记房东直租房源是否已添加微信
+      tags:
+      - Admin
+  /house/landlordDirect/all:
+    post:
+      consumes:
+      - application/json
+      description: 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。
+      parameters:
+      - description: 分页和筛选条件
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.SearchNameResource'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.LandlordDirectReviewResponse'
+                        type: array
+                    type: object
+              type: object
+      summary: '[本期新增] 后台房东直租房源全部列表'
+      tags:
+      - Admin
   /house/landlordDirect/list:
     post:
       consumes:
       - application/json
-      description: 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。approval_status
-        为空的房源响应 status 返回“待审核”，不直接返回存储层的“已下架”。
+      description: 服务端固定筛选 source_type=landlord_direct 和待审核状态后再分页，支持上架状态和编辑时间筛选。
       parameters:
       - description: 分页和筛选条件
         in: body
