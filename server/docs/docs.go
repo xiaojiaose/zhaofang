@@ -5849,6 +5849,44 @@ const docTemplate = `{
                 }
             }
         },
+        "/center/invite/resubmit": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "修改被驳回的邀约房源并重新提交审核",
+                "parameters": [
+                    {
+                        "description": "被驳回房源修改内容",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.InviteRejectedResubmitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/center/membership/center": {
             "get": {
                 "description": "一次返回当前会员、各权益总量/已用/剩余、批次明细、即将到期提醒、套餐对比和可购买的独立包。",
@@ -7325,6 +7363,7 @@ const docTemplate = `{
         },
         "/house/approvalState": {
             "post": {
+                "description": "state=2 时必须提供 rejectReasonCode；选择 other 时必须填写 rejectReasonText。",
                 "consumes": [
                     "application/json"
                 ],
@@ -16037,6 +16076,12 @@ const docTemplate = `{
                 "price": {
                     "type": "integer"
                 },
+                "rejectReason": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
                 "resourceId": {
                     "type": "integer"
                 },
@@ -16051,6 +16096,35 @@ const docTemplate = `{
                 },
                 "xiaoqu": {
                     "type": "string"
+                }
+            }
+        },
+        "house.InviteRejectedResubmitRequest": {
+            "type": "object",
+            "required": [
+                "resourceId"
+            ],
+            "properties": {
+                "attachments": {
+                    "$ref": "#/definitions/common.AttachmentMap"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "xiaoquId": {
+                    "type": "integer"
                 }
             }
         },
@@ -16178,6 +16252,12 @@ const docTemplate = `{
                 "price": {
                     "type": "integer"
                 },
+                "rejectReason": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
                 "rentType": {
                     "type": "string"
                 },
@@ -16199,6 +16279,12 @@ const docTemplate = `{
                 "ID": {
                     "description": "主键ID",
                     "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
                 },
                 "approval_status": {
                     "description": "审批状态",
@@ -17846,6 +17932,12 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                },
+                "rejectReasonCode": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
                 },
                 "state": {
                     "description": "1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）",
@@ -19609,6 +19701,12 @@ const docTemplate = `{
                     "description": "主键ID",
                     "type": "integer"
                 },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
+                },
                 "approval_status": {
                     "description": "审批状态",
                     "type": "string"
@@ -19890,6 +19988,12 @@ const docTemplate = `{
                     "description": "主键ID",
                     "type": "integer"
                 },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
+                },
                 "approval_status": {
                     "description": "审批状态",
                     "type": "string"
@@ -20089,6 +20193,12 @@ const docTemplate = `{
                 "ID": {
                     "description": "主键ID",
                     "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
                 },
                 "approval_status": {
                     "description": "审批状态",

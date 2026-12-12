@@ -118,12 +118,12 @@ func (service *ResourceService) approvalSnapshot(ids []uint) map[uint]string {
 // 通过和驳回分成两种事件类型而不是共用一个带状态字段的事件：
 // 后台最常问的问题是"最近驳回了哪些房源"，分开之后按事件类型就能筛，
 // 共用的话每次都要带上状态条件，而且容易漏。
-func (service *ResourceService) recordApprovalAudit(ids []uint, beforeApprovals map[uint]string, afterApproval string) {
+func (service *ResourceService) recordApprovalAudit(ids []uint, beforeApprovals map[uint]string, afterApproval string, reasonCode, reasonText string) {
 	eventType := auditModel.EventResourceApproved
-	reasonText := "审核通过"
+	defaultReasonText := "审核通过"
 	if afterApproval != house.ResourceApprovalPassed {
 		eventType = auditModel.EventResourceRejected
-		reasonText = "审核驳回"
+		defaultReasonText = "审核驳回"
 	}
 
 	recorder := auditService.RecorderService{}
@@ -133,6 +133,13 @@ func (service *ResourceService) recordApprovalAudit(ids []uint, beforeApprovals 
 		if before == afterApproval {
 			continue
 		}
+		eventReasonText := defaultReasonText
+		if afterApproval == house.ResourceApprovalRejected {
+			eventReasonText = house.RejectReasonLabel(reasonCode)
+			if reasonText != "" {
+				eventReasonText += "：" + reasonText
+			}
+		}
 		events = append(events, auditService.Event{
 			EventType:   eventType,
 			ObjectType:  auditModel.ObjectResource,
@@ -140,7 +147,9 @@ func (service *ResourceService) recordApprovalAudit(ids []uint, beforeApprovals 
 			Source:      auditModel.SourceAdmin,
 			BeforeState: before,
 			AfterState:  afterApproval,
-			ReasonText:  reasonText,
+			ReasonText:  eventReasonText,
+			Reason:      reasonCode,
+			Detail:      map[string]string{"reasonCode": reasonCode, "reasonText": reasonText},
 		})
 	}
 	recorder.RecordBatchQuietly(events)

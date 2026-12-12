@@ -1677,6 +1677,10 @@ definitions:
         type: string
       price:
         type: integer
+      rejectReason:
+        type: string
+      rejectReasonText:
+        type: string
       resourceId:
         type: integer
       status:
@@ -1687,6 +1691,25 @@ definitions:
         type: integer
       xiaoqu:
         type: string
+    type: object
+  house.InviteRejectedResubmitRequest:
+    properties:
+      attachments:
+        $ref: '#/definitions/common.AttachmentMap'
+      doorNo:
+        type: string
+      houseType:
+        type: string
+      price:
+        type: integer
+      rentType:
+        type: string
+      resourceId:
+        type: integer
+      xiaoquId:
+        type: integer
+    required:
+    - resourceId
     type: object
   house.InviteStatusSummary:
     properties:
@@ -1774,6 +1797,10 @@ definitions:
         type: integer
       price:
         type: integer
+      rejectReason:
+        type: string
+      rejectReasonText:
+        type: string
       rentType:
         type: string
       stateLabel:
@@ -1794,6 +1821,10 @@ definitions:
         type: integer
       approval_status:
         description: 审批状态
+        type: string
+      approvalRejectReasonCode:
+        type: string
+      approvalRejectReasonText:
         type: string
       area:
         description: 房源面积
@@ -3043,6 +3074,10 @@ definitions:
         items:
           type: integer
         type: array
+      rejectReasonCode:
+        type: string
+      rejectReasonText:
+        type: string
       state:
         description: 1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）
         type: integer
@@ -4360,6 +4395,10 @@ definitions:
       approval_status:
         description: 审批状态
         type: string
+      approvalRejectReasonCode:
+        type: string
+      approvalRejectReasonText:
+        type: string
       area:
         description: 房源面积
         type: string
@@ -4601,6 +4640,10 @@ definitions:
       approval_status:
         description: 审批状态
         type: string
+      approvalRejectReasonCode:
+        type: string
+      approvalRejectReasonText:
+        type: string
       area:
         description: 房源面积
         type: string
@@ -4787,6 +4830,10 @@ definitions:
         type: integer
       approval_status:
         description: 审批状态
+        type: string
+      approvalRejectReasonCode:
+        type: string
+      approvalRejectReasonText:
         type: string
       area:
         description: 房源面积
@@ -9329,6 +9376,29 @@ paths:
       summary: '[本期新增] 按分享token获取授权页数据'
       tags:
       - Center
+  /center/invite/resubmit:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 被驳回房源修改内容
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/house.InviteRejectedResubmitRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 修改被驳回的邀约房源并重新提交审核
+      tags:
+      - Center
   /center/membership/center:
     get:
       description: 一次返回当前会员、各权益总量/已用/剩余、批次明细、即将到期提醒、套餐对比和可购买的独立包。
@@ -10182,6 +10252,7 @@ paths:
     post:
       consumes:
       - application/json
+      description: state=2 时必须提供 rejectReasonCode；选择 other 时必须填写 rejectReasonText。
       parameters:
       - description: 分页获取API列表
         in: body

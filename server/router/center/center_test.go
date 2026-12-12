@@ -52,6 +52,18 @@ func TestInvitePhoneIsPublicAndPublishRequiresLandlordAuth(t *testing.T) {
 	}
 }
 
+func TestRejectedInviteResubmitRouteRequiresAgentAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	for _, route := range router.Routes() {
+		if route.Method == "POST" && route.Path == "/authenticated/center/invite/resubmit" {
+			return
+		}
+	}
+	t.Fatal("missing authenticated rejected invitation resubmit route")
+}
+
 func TestPromotionAggregationRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

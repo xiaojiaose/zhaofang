@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
@@ -307,7 +308,12 @@ func (service *ResourceService) setOnShelfWithQuota(ids []uint, approval *string
 			}
 			if resource.Status == house.ResourceStatusOnShelf {
 				if approval != nil {
-					if err := tx.Model(&house.Resource{}).Where("id = ?", resource.ID).Update("approval_status", *approval).Error; err != nil {
+					updates := map[string]interface{}{"approval_status": *approval}
+					if *approval == house.ResourceApprovalPassed {
+						updates["approval_reject_reason_code"] = ""
+						updates["approval_reject_reason_text"] = ""
+					}
+					if err := tx.Model(&house.Resource{}).Where("id = ?", resource.ID).Updates(updates).Error; err != nil {
 						return err
 					}
 				}
@@ -321,6 +327,10 @@ func (service *ResourceService) setOnShelfWithQuota(ids []uint, approval *string
 			}
 			if approval != nil {
 				updates["approval_status"] = *approval
+				if *approval == house.ResourceApprovalPassed {
+					updates["approval_reject_reason_code"] = ""
+					updates["approval_reject_reason_text"] = ""
+				}
 			}
 			if err := tx.Model(&house.Resource{}).Where("id = ?", resource.ID).Updates(updates).Error; err != nil {
 				return err
@@ -488,7 +498,7 @@ func (service *ResourceService) SetState(ids []uint, value string) error {
 
 // setOffShelf updates state and cancels promotion in one transaction.
 // Provider unbinding happens after commit and can be retried.
-func (service *ResourceService) setOffShelf(ids []uint, approval *string) error {
+func (service *ResourceService) setOffShelf(ids []uint, approval *string, rejection ...string) error {
 	unique := make(map[uint]struct{}, len(ids))
 	for _, id := range ids {
 		if id != 0 {
@@ -511,6 +521,10 @@ func (service *ResourceService) setOffShelf(ids []uint, approval *string) error 
 			updates := map[string]interface{}{"status": house.ResourceStatusOffShelf, "is_promoted": false}
 			if approval != nil {
 				updates["approval_status"] = *approval
+				if *approval == house.ResourceApprovalRejected && len(rejection) == 2 {
+					updates["approval_reject_reason_code"] = rejection[0]
+					updates["approval_reject_reason_text"] = rejection[1]
+				}
 			}
 			if err := tx.Model(&house.Resource{}).Where("id = ?", resource.ID).Updates(updates).Error; err != nil {
 				return err
@@ -535,15 +549,35 @@ func (service *ResourceService) setOffShelf(ids []uint, approval *string) error 
 }
 
 func (service *ResourceService) SetApprovalStatus(ids []uint, approvalStatus string, status string) error {
+	return service.SetApprovalStatusWithReason(ids, approvalStatus, status, "", "")
+}
+
+func (service *ResourceService) SetApprovalStatusWithReason(ids []uint, approvalStatus string, status string, reasonCode string, reasonText string) error {
+	if approvalStatus == house.ResourceApprovalRejected {
+		if !house.IsValidRejectReason(reasonCode) {
+			return errors.New("请选择有效的驳回原因")
+		}
+		if reasonCode == house.RejectReasonOther && strings.TrimSpace(reasonText) == "" {
+			return errors.New("选择其他原因时请填写补充说明")
+		}
+	}
 	before := service.approvalSnapshot(ids)
 	var err error
 	switch status {
 	case house.ResourceStatusOnShelf:
 		err = service.setOnShelfWithQuota(ids, &approvalStatus)
 	case house.ResourceStatusOffShelf:
-		err = service.setOffShelf(ids, &approvalStatus)
+		err = service.setOffShelf(ids, &approvalStatus, reasonCode, reasonText)
 	case "":
-		err = global.GVA_DB.Model(&house.Resource{}).Where("id IN ?", ids).Update("approval_status", approvalStatus).Error
+		updates := map[string]interface{}{"approval_status": approvalStatus}
+		if approvalStatus == house.ResourceApprovalRejected {
+			updates["approval_reject_reason_code"] = reasonCode
+			updates["approval_reject_reason_text"] = reasonText
+		} else if approvalStatus == house.ResourceApprovalPassed {
+			updates["approval_reject_reason_code"] = ""
+			updates["approval_reject_reason_text"] = ""
+		}
+		err = global.GVA_DB.Model(&house.Resource{}).Where("id IN ?", ids).Updates(updates).Error
 		if err == nil && global.Gva_ResourceSearch != nil {
 			_ = service.SyncIndexByIDs(ids)
 		}
@@ -553,7 +587,7 @@ func (service *ResourceService) SetApprovalStatus(ids []uint, approvalStatus str
 	if err != nil {
 		return err
 	}
-	service.recordApprovalAudit(ids, before, approvalStatus)
+	service.recordApprovalAudit(ids, before, approvalStatus, reasonCode, reasonText)
 	return nil
 }
 

@@ -36,6 +36,8 @@ type InviteRecordView struct {
 	Price              int        `json:"price"`
 	Status             string     `json:"status"`
 	StatusLabel        string     `json:"statusLabel"`
+	RejectReason       string     `json:"rejectReason"`
+	RejectReasonText   string     `json:"rejectReasonText"`
 	ExpiresAt          time.Time  `json:"expiresAt"`
 	AuthorizedAt       *time.Time `json:"authorizedAt"`
 	ViewedCount        int64      `json:"viewedCount"`
@@ -141,6 +143,10 @@ func (service *LandlordInviteService) buildInviteRecordViews(invites []model.Lan
 		}
 		item.Status = inviteRecordStatus(invite, resource, exists, time.Now())
 		item.StatusLabel = inviteRecordStatusLabel(item.Status)
+		if exists && resource.ApprovalStatus == model.ResourceApprovalRejected {
+			item.RejectReason = model.RejectReasonLabel(resource.ApprovalRejectReasonCode)
+			item.RejectReasonText = resource.ApprovalRejectReasonText
+		}
 		if c, ok := counts[invite.ResourceID]; ok {
 			item.ViewedCount, item.ContactViewedCount, item.ContactedCount = c.Viewed, c.ContactViewed, c.Contacted
 		}
@@ -210,6 +216,9 @@ func inviteRecordStatus(invite model.LandlordInvite, resource model.Resource, re
 		return InviteRecordStatusExpired
 	}
 	if invite.Status == model.InviteStatusAuthorized && resourceExists {
+		if resource.ApprovalStatus == model.ResourceApprovalRejected {
+			return InviteRecordStatusRejected
+		}
 		if resource.Status == model.ResourceStatusOnShelf && resource.ApprovalStatus == model.ResourceApprovalPassed {
 			return InviteRecordStatusOnShelf
 		}
@@ -232,6 +241,7 @@ const (
 	InviteRecordStatusOnShelf       = "on_shelf"
 	InviteRecordStatusExpired       = "expired"
 	InviteRecordStatusOffShelf      = "off_shelf"
+	InviteRecordStatusRejected      = "rejected"
 )
 
 func inviteRecordStatusLabel(status string) string {
@@ -246,6 +256,8 @@ func inviteRecordStatusLabel(status string) string {
 		return "已过期"
 	case InviteRecordStatusOffShelf:
 		return "已下架"
+	case InviteRecordStatusRejected:
+		return "未通过"
 	case model.InviteStatusCancelled:
 		return "已取消"
 	case model.InviteStatusFailed:

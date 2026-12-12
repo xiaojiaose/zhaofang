@@ -29,7 +29,7 @@ func TestInviteRecordsAggregatesWithoutViewerIdentity(t *testing.T) {
 	if err := db.Create(&resource).Error; err != nil {
 		t.Fatal(err)
 	}
-	invite := model.LandlordInvite{InviteNo: "invite-record-test", ResourceID: resource.ID, InviterUserID: 7, Status: model.InviteStatusAuthorized, ExpiresAt: now.Add(time.Hour), AuthorizedAt: &now}
+	invite := model.LandlordInvite{InviteNo: "invite-record-test", ShareTokenHash: "hash-invite-record-test", ResourceID: resource.ID, InviterUserID: 7, Status: model.InviteStatusAuthorized, ExpiresAt: now.Add(time.Hour), AuthorizedAt: &now}
 	if err := db.Create(&invite).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +55,33 @@ func TestInviteRecordsAggregatesWithoutViewerIdentity(t *testing.T) {
 	}
 	if summary.ViewedCount != 5 || summary.ContactViewedCount != 2 || summary.ContactedCount != 2 {
 		t.Fatalf("unexpected summary: %+v", summary)
+	}
+
+	rejectedResource := model.Resource{
+		Xiaoqu: "驳回测试小区", DoorNo: "1-2-301", SourceType: model.ResourceSourceLandlordDirect,
+		LandlordUserID: 9, Status: model.ResourceStatusOffShelf, ApprovalStatus: model.ResourceApprovalRejected,
+		ApprovalRejectReasonCode: model.RejectReasonDuplicate, ApprovalRejectReasonText: "同一套房源重复提交",
+	}
+	if err := db.Create(&rejectedResource).Error; err != nil {
+		t.Fatal(err)
+	}
+	rejectedInvite := model.LandlordInvite{InviteNo: "invite-record-rejected", ShareTokenHash: "hash-invite-record-rejected", ResourceID: rejectedResource.ID, InviterUserID: 7, LandlordUserID: 9, Status: model.InviteStatusAuthorized, ExpiresAt: now.Add(time.Hour), AuthorizedAt: &now}
+	if err := db.Create(&rejectedInvite).Error; err != nil {
+		t.Fatal(err)
+	}
+	list, _, _, err = (&LandlordInviteService{}).InviteRecords(InviteRecordQuery{InviterUserID: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rejected *InviteRecordView
+	for i := range list {
+		if list[i].ResourceID == rejectedResource.ID {
+			rejected = &list[i]
+			break
+		}
+	}
+	if rejected == nil || rejected.StatusLabel != "未通过" || rejected.RejectReason != "重复房源" || rejected.RejectReasonText != "同一套房源重复提交" {
+		t.Fatalf("unexpected rejected invite display: %+v", rejected)
 	}
 }
 
@@ -82,9 +109,9 @@ func TestAuthorizedInviteStatusUsesReviewStateBeforeOffShelfState(t *testing.T) 
 			want:     InviteRecordStatusOffShelf,
 		},
 		{
-			name:     "rejected review remains off shelf",
+			name:     "rejected review is shown as rejected",
 			resource: model.Resource{Status: model.ResourceStatusOffShelf, ApprovalStatus: model.ResourceApprovalRejected},
-			want:     InviteRecordStatusOffShelf,
+			want:     InviteRecordStatusRejected,
 		},
 	}
 	for _, tc := range cases {

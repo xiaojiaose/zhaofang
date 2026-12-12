@@ -12,6 +12,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"strings"
 )
 
 type landlordDirectWechatRequest struct {
@@ -99,6 +100,7 @@ func (h *HouseResourceApi) States(c *gin.Context) {
 
 // @Tags      Admin
 // @Summary   [本期变更] 批量审核房源
+// @Description state=2 时必须提供 rejectReasonCode；选择 other 时必须填写 rejectReasonText。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseStateReq   true  "分页获取API列表"
@@ -111,6 +113,12 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
+	if req.State == 2 {
+		if !house.IsValidRejectReason(req.RejectReasonCode) || (req.RejectReasonCode == house.RejectReasonOther && strings.TrimSpace(req.RejectReasonText) == "") {
+			response.FailWithMessage("请选择驳回原因；选择其他时请填写补充说明", c)
+			return
+		}
+	}
 
 	approvalStatus := house.ResourceApprovalRejected
 	status := ""
@@ -120,7 +128,7 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 	} else if req.State == 2 {
 		status = house.ResourceStatusOffShelf // 下架
 	}
-	err = ResourceService.SetApprovalStatus(req.Ids, approvalStatus, status)
+	err = ResourceService.SetApprovalStatusWithReason(req.Ids, approvalStatus, status, req.RejectReasonCode, req.RejectReasonText)
 	if err != nil {
 		global.GVA_LOG.Error("获取失败!", zap.Error(err))
 		response.FailWithMessage(err.Error(), c)

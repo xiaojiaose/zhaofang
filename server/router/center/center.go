@@ -83,6 +83,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 
 		// R-10/R-12：邀约。创建和取消是经纪人侧，挂鉴权组。
 		houseRouterRecord.POST("invite/create", inviteApi.Create)
+		houseRouterRecord.POST("invite/resubmit", inviteApi.ResubmitRejectedResource)
 		houseRouterRecord.POST("invite/cancel", inviteApi.Cancel)
 		houseRouter.GET("invite/list", inviteApi.InviteList)
 		// 授权页是公开的：房东点分享卡片进来时还没有账号，
