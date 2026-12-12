@@ -130,6 +130,31 @@ func (a *LandlordInviteApi) InviteList(c *gin.Context) {
 	response.OkWithData(gin.H{"list": list, "total": total, "page": page, "pageSize": pageSize, "summary": summary}, c)
 }
 
+// ResubmitRejectedResource lets the original inviter correct a rejected
+// landlord listing and send it back for review.
+// @Tags Center
+// @Summary 修改被驳回的邀约房源并重新提交审核
+// @Security ApiKeyAuth
+// @Accept application/json
+// @Produce application/json
+// @Param data body houseService.InviteRejectedResubmitRequest true "被驳回房源修改内容"
+// @Success 200 {object} response.Response
+// @Router /center/invite/resubmit [post]
+func (a *LandlordInviteApi) ResubmitRejectedResource(c *gin.Context) {
+	var req houseService.InviteRejectedResubmitRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	inviterID := utils.GetAgentUserID(c)
+	if err := InviteService.ResubmitRejectedInviteResource(inviterID, req); err != nil {
+		global.GVA_LOG.Error("修改被驳回的邀约房源失败", zap.Uint("inviterID", inviterID), zap.Uint("resourceID", req.ResourceID), zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已重新提交审核", c)
+}
+
 // InviteCreateReq 经纪人创建邀约。
 type InviteCreateReq struct {
 	// InviteID 可选；传入本人已有邀约 ID 时基于该邀约重新发起。

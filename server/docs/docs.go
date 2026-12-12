@@ -3900,6 +3900,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/center/company/addMember": {
+            "post": {
+                "description": "公司管理员按手机号将已有经纪人直接加入当前公司，成功后立即成为普通成员，不生成待审核申请。手机号必须对应已启用的经纪人账号。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 公司管理员直接添加经纪人",
+                "parameters": [
+                    {
+                        "description": "经纪人手机号",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyDirectAddRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/membership.MemberView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/center/company/apply": {
             "post": {
                 "description": "选择启用中的公司提交申请，公司管理员审核通过后加入。",
@@ -5803,6 +5849,44 @@ const docTemplate = `{
                 }
             }
         },
+        "/center/invite/resubmit": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "修改被驳回的邀约房源并重新提交审核",
+                "parameters": [
+                    {
+                        "description": "被驳回房源修改内容",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.InviteRejectedResubmitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/center/membership/center": {
             "get": {
                 "description": "一次返回当前会员、各权益总量/已用/剩余、批次明细、即将到期提醒、套餐对比和可购买的独立包。",
@@ -7279,6 +7363,7 @@ const docTemplate = `{
         },
         "/house/approvalState": {
             "post": {
+                "description": "state=2 时必须提供 rejectReasonCode；选择 other 时必须填写 rejectReasonText。",
                 "consumes": [
                     "application/json"
                 ],
@@ -8143,6 +8228,30 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "小区名称",
+                        "name": "xiaoqu",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "门牌号",
+                        "name": "doorNo",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "房东授权手机号",
+                        "name": "authorizedPhone",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "邀约人手机号",
+                        "name": "inviterPhone",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "开始日期 2006-01-02",
                         "name": "start",
                         "in": "query"
@@ -8221,9 +8330,103 @@ const docTemplate = `{
                 }
             }
         },
-        "/house/landlordDirect/list": {
+        "/house/landlordDirect/addWechat": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "标记房东直租房源是否已添加微信",
+                "parameters": [
+                    {
+                        "description": "房源和添加微信状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.landlordDirectWechatRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/landlordDirect/all": {
             "post": {
                 "description": "服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "[本期新增] 后台房东直租房源全部列表",
+                "parameters": [
+                    {
+                        "description": "分页和筛选条件",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.SearchNameResource"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/response.LandlordDirectReviewResponse"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/landlordDirect/list": {
+            "post": {
+                "description": "服务端固定筛选 source_type=landlord_direct 和待审核状态后再分页，支持上架状态和编辑时间筛选。",
                 "consumes": [
                     "application/json"
                 ],
@@ -8267,7 +8470,7 @@ const docTemplate = `{
                                                         "list": {
                                                             "type": "array",
                                                             "items": {
-                                                                "$ref": "#/definitions/response.ResourceVisitResponse"
+                                                                "$ref": "#/definitions/response.LandlordDirectReviewResponse"
                                                             }
                                                         }
                                                     }
@@ -13720,6 +13923,18 @@ const docTemplate = `{
                 }
             }
         },
+        "center.companyDirectAddRequest": {
+            "type": "object",
+            "required": [
+                "phone"
+            ],
+            "properties": {
+                "phone": {
+                    "description": "Phone 已存在的经纪人账号手机号。",
+                    "type": "string"
+                }
+            }
+        },
         "center.companyInvitationListRequest": {
             "type": "object",
             "properties": {
@@ -15731,6 +15946,92 @@ const docTemplate = `{
                 }
             }
         },
+        "house.InviteAdminItem": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "agentPromiseAt": {
+                    "type": "string"
+                },
+                "authorizedAt": {
+                    "type": "string"
+                },
+                "authorizedPhone": {
+                    "type": "string"
+                },
+                "commissionAmount": {
+                    "description": "CommissionAmount 佣金金额。平台不自动结算，只记录。",
+                    "type": "integer"
+                },
+                "commissionEnabled": {
+                    "description": "CommissionEnabled 房东是否给经纪人佣金（R-13）。\n单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，\n前者是填了 0，后者是没选这一项，前端展示也不一样。",
+                    "type": "boolean"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "description": "ExpiresAt 创建时 +48 小时。过期任务按它和 status 一起判断。",
+                    "type": "string"
+                },
+                "failReason": {
+                    "description": "FailReason status = failed 时的原因码。",
+                    "type": "string"
+                },
+                "inviteGroupId": {
+                    "description": "同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。",
+                    "type": "integer"
+                },
+                "inviteNo": {
+                    "description": "InviteNo 对外的邀约编号，给运营和客服报单号用。\n不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。",
+                    "type": "string"
+                },
+                "inviterName": {
+                    "type": "string"
+                },
+                "inviterPhone": {
+                    "type": "string"
+                },
+                "inviterUserId": {
+                    "description": "InviterUserID 发起邀约的经纪人，指向 sys_users.id。",
+                    "type": "integer"
+                },
+                "landlordName": {
+                    "type": "string"
+                },
+                "landlordUserId": {
+                    "description": "LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。\n授权前为 0——那时还不知道是谁，甚至账号可能还不存在。",
+                    "type": "integer"
+                },
+                "promiseSnapshot": {
+                    "description": "PromiseSnapshot 权利人和房源真实性承诺的快照（JSON）。\n\n存快照而不是只存一个布尔：承诺文案以后会改版，\n要能证明房东当时勾的是哪个版本的文案。",
+                    "type": "string"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "description": "ResourceID 在房东确认授权、创建房源后才有值。",
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "type": "string"
+                }
+            }
+        },
         "house.InviteRecordSummary": {
             "type": "object",
             "properties": {
@@ -15775,6 +16076,12 @@ const docTemplate = `{
                 "price": {
                     "type": "integer"
                 },
+                "rejectReason": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
                 "resourceId": {
                     "type": "integer"
                 },
@@ -15789,6 +16096,35 @@ const docTemplate = `{
                 },
                 "xiaoqu": {
                     "type": "string"
+                }
+            }
+        },
+        "house.InviteRejectedResubmitRequest": {
+            "type": "object",
+            "required": [
+                "resourceId"
+            ],
+            "properties": {
+                "attachments": {
+                    "$ref": "#/definitions/common.AttachmentMap"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "xiaoquId": {
+                    "type": "integer"
                 }
             }
         },
@@ -15872,71 +16208,6 @@ const docTemplate = `{
                 }
             }
         },
-        "house.LandlordInvite": {
-            "type": "object",
-            "properties": {
-                "ID": {
-                    "type": "integer"
-                },
-                "agentPromiseAt": {
-                    "type": "string"
-                },
-                "authorizedAt": {
-                    "type": "string"
-                },
-                "commissionAmount": {
-                    "description": "CommissionAmount 佣金金额。平台不自动结算，只记录。",
-                    "type": "integer"
-                },
-                "commissionEnabled": {
-                    "description": "CommissionEnabled 房东是否给经纪人佣金（R-13）。\n单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，\n前者是填了 0，后者是没选这一项，前端展示也不一样。",
-                    "type": "boolean"
-                },
-                "createdAt": {
-                    "description": "创建时间",
-                    "type": "string"
-                },
-                "expiresAt": {
-                    "description": "ExpiresAt 创建时 +48 小时。过期任务按它和 status 一起判断。",
-                    "type": "string"
-                },
-                "failReason": {
-                    "description": "FailReason status = failed 时的原因码。",
-                    "type": "string"
-                },
-                "inviteGroupId": {
-                    "description": "同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。",
-                    "type": "integer"
-                },
-                "inviteNo": {
-                    "description": "InviteNo 对外的邀约编号，给运营和客服报单号用。\n不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。",
-                    "type": "string"
-                },
-                "inviterUserId": {
-                    "description": "InviterUserID 发起邀约的经纪人，指向 sys_users.id。",
-                    "type": "integer"
-                },
-                "landlordUserId": {
-                    "description": "LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。\n授权前为 0——那时还不知道是谁，甚至账号可能还不存在。",
-                    "type": "integer"
-                },
-                "promiseSnapshot": {
-                    "description": "PromiseSnapshot 权利人和房源真实性承诺的快照（JSON）。\n\n存快照而不是只存一个布尔：承诺文案以后会改版，\n要能证明房东当时勾的是哪个版本的文案。",
-                    "type": "string"
-                },
-                "resourceId": {
-                    "description": "ResourceID 在房东确认授权、创建房源后才有值。",
-                    "type": "integer"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "updatedAt": {
-                    "description": "更新时间",
-                    "type": "string"
-                }
-            }
-        },
         "house.LandlordOffShelfRequest": {
             "type": "object",
             "required": [
@@ -15981,6 +16252,12 @@ const docTemplate = `{
                 "price": {
                     "type": "integer"
                 },
+                "rejectReason": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
                 "rentType": {
                     "type": "string"
                 },
@@ -16002,6 +16279,12 @@ const docTemplate = `{
                 "ID": {
                     "description": "主键ID",
                     "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
                 },
                 "approval_status": {
                     "description": "审批状态",
@@ -16497,6 +16780,9 @@ const docTemplate = `{
                 "inviterId": {
                     "type": "integer"
                 },
+                "isVerified": {
+                    "type": "boolean"
+                },
                 "nickName": {
                     "type": "string"
                 },
@@ -16646,6 +16932,9 @@ const docTemplate = `{
         "membership.MemberView": {
             "type": "object",
             "properties": {
+                "isVerified": {
+                    "type": "boolean"
+                },
                 "joinedAt": {
                     "type": "string"
                 },
@@ -17643,6 +17932,12 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                },
+                "rejectReasonCode": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
                 },
                 "state": {
                     "description": "1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）",
@@ -18890,7 +19185,7 @@ const docTemplate = `{
                     "description": "List 当前页邀约记录。",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/house.LandlordInvite"
+                        "$ref": "#/definitions/house.InviteAdminItem"
                     }
                 },
                 "page": {
@@ -18911,6 +19206,21 @@ const docTemplate = `{
                 },
                 "total": {
                     "description": "Total 符合筛选条件的邀约总数。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.landlordDirectWechatRequest": {
+            "type": "object",
+            "required": [
+                "added",
+                "resourceId"
+            ],
+            "properties": {
+                "added": {
+                    "type": "boolean"
+                },
+                "resourceId": {
                     "type": "integer"
                 }
             }
@@ -19384,6 +19694,249 @@ const docTemplate = `{
                 }
             }
         },
+        "response.LandlordDirectReviewResponse": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
+                },
+                "approval_status": {
+                    "description": "审批状态",
+                    "type": "string"
+                },
+                "area": {
+                    "description": "房源面积",
+                    "type": "string"
+                },
+                "attachments": {
+                    "description": "房源图片",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/common.AttachmentMap"
+                        }
+                    ]
+                },
+                "building_id": {
+                    "description": "楼栋ID",
+                    "type": "string"
+                },
+                "city": {
+                    "description": "所属城市",
+                    "type": "string"
+                },
+                "click": {
+                    "description": "电话获取次数",
+                    "type": "integer"
+                },
+                "commission_price": {
+                    "description": "返佣金额",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "district_ids": {
+                    "description": "所属商圈ID串",
+                    "type": "string"
+                },
+                "districts": {
+                    "description": "所属商圈",
+                    "type": "string"
+                },
+                "door_no": {
+                    "description": "门牌号",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "description": "到期时间，由上架/编辑/刷新三者中最新的时间 + 窗口天数算出（R-01）。\n房东来源房源不参与过期，该字段为空。",
+                    "type": "string"
+                },
+                "feature": {
+                    "description": "房源特色",
+                    "type": "string"
+                },
+                "floor": {
+                    "description": "楼层",
+                    "type": "string"
+                },
+                "follow": {
+                    "description": "关注次数",
+                    "type": "integer"
+                },
+                "hasPic": {
+                    "description": "是否有照片",
+                    "type": "boolean"
+                },
+                "headerImg": {
+                    "description": "头像",
+                    "type": "string"
+                },
+                "house_id": {
+                    "description": "房号ID",
+                    "type": "string"
+                },
+                "house_type": {
+                    "description": "房屋类型",
+                    "type": "string"
+                },
+                "is_promoted": {
+                    "description": "是否占用推广位。产品已确认\"置顶\"和\"推广\"是同一件事，不要再加 is_top。\n地图和列表排序依赖它，ZincSearch 也必须同步这个字段（R-04）。",
+                    "type": "boolean"
+                },
+                "is_team_house": {
+                    "description": "是否团队房源",
+                    "type": "boolean"
+                },
+                "landlordAuthorizedPhone": {
+                    "type": "string"
+                },
+                "landlordName": {
+                    "type": "string"
+                },
+                "landlordPublicPhone": {
+                    "type": "string"
+                },
+                "landlordVerified": {
+                    "type": "boolean"
+                },
+                "landlord_user_id": {
+                    "description": "房东用户 ID，指向 sys_users。只有房东来源的房源才有值，经纪人普通房源为 0。\n\n与 Owner 的分工（重要，不要搞反）：\n  Owner          永远是经纪人，含义不变。全仓库 45 处 owner 查询都按这个语义，\n                 包括录入额度统计（CountOnShelfByUser）、我的房源列表、\n                 团队房源标记、批量导入查重。改它会连带出错。\n  LandlordUserID 只表示房东是谁，不参与上面那些经纪人维度的查询。\n\n两个字段指向不同的表，这点最容易搞错：\n  Owner          → sys_users.id   （系统用户表，经纪人能登管理后台）\n  LandlordUserID → wx_users.id    （普通用户表，房东不能登后台）\n两张表各自自增，所以 Owner=5 和 LandlordUserID=5 毫无关系。\n不要把这两个值放进同一个变量传递，也不要拿一个去查另一张表。\n\n两种来源下两个字段的取值：\n  agent            Owner=经纪人  LandlordUserID=0\n  landlord_direct  Owner=0        LandlordUserID=房东\n\n经纪人邀约、房东授权产生的房源也是 landlord_direct：经纪人只是发起了\n邀约，房东提交的房源跟这个经纪人没有归属关系——不占他的额度、不进他的\n房源列表、他也不能编辑，所以在房源表上和房东自己发布的房源没有区别。\n邀约关系记在 house_landlord_invites 的 inviter_user_id 上，那里才是\n「谁邀约的」的唯一来源，用于邀请记录页的统计和佣金归属（R-13）。\n\n额度统计必须同时按 source_type 过滤，不能只靠 owner=0 兜底：\n漏了过滤条件时 owner=0 不会报错，只会静默算错。",
+                    "type": "integer"
+                },
+                "off_shelf_reason": {
+                    "description": "下架原因，取值见 enums.go 的 OffShelfReason*。",
+                    "type": "string"
+                },
+                "off_shelf_source": {
+                    "description": "下架操作来源：landlord_self（业主自助）或 support（客服代办）。\n原型 17 要求保存来源——客服代办的下架出纠纷时要能查到是谁操作的。\n取值见 service/house/landlord_resource.go 的 OffShelfSource*。",
+                    "type": "string"
+                },
+                "owner": {
+                    "description": "房源归属用户ID",
+                    "type": "integer"
+                },
+                "phone": {
+                    "description": "手机号",
+                    "type": "string"
+                },
+                "price": {
+                    "description": "房源价格",
+                    "type": "integer"
+                },
+                "promiseSnapshot": {
+                    "type": "string"
+                },
+                "promoted_at": {
+                    "description": "推广开始时间。取消推广时不清空，保留用于追溯。",
+                    "type": "string"
+                },
+                "published_at": {
+                    "description": "最近一次上架时间。重新上架会刷新。",
+                    "type": "string"
+                },
+                "region": {
+                    "description": "行政区",
+                    "type": "string"
+                },
+                "remarks": {
+                    "description": "备注信息",
+                    "type": "string"
+                },
+                "rent_type": {
+                    "description": "出租类型",
+                    "type": "string"
+                },
+                "rental_period": {
+                    "description": "签约周期，取值见 enums.go 的 RentalPeriod*。\n下架原因为 rented 时必填，只用于统计去化速度，不对外展示（R-09）。",
+                    "type": "string"
+                },
+                "room_code": {
+                    "description": "房间号",
+                    "type": "string"
+                },
+                "room_number": {
+                    "description": "房间数量",
+                    "type": "integer"
+                },
+                "shared": {
+                    "description": "分享次数",
+                    "type": "integer"
+                },
+                "short_commission": {
+                    "type": "integer"
+                },
+                "short_price": {
+                    "description": "长租价格和返佣使用既有的 Price、CommissionPrice。\n短租价格和返佣，可空。",
+                    "type": "integer"
+                },
+                "source_type": {
+                    "description": "房源来源，取值见 enums.go 的 ResourceSource*。\n决定三件事：是否参与 15 天过期下架、是否占用经纪人额度、是否进房东直租频道。\n存量数据为空串，迁移时统一回填为 agent。",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "状态",
+                    "type": "string"
+                },
+                "submitterCompany": {
+                    "type": "string"
+                },
+                "submitterName": {
+                    "type": "string"
+                },
+                "submitterPhone": {
+                    "type": "string"
+                },
+                "submitterSource": {
+                    "type": "string"
+                },
+                "submitterUserId": {
+                    "type": "integer"
+                },
+                "unit_id": {
+                    "description": "单元ID",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "updated_last_at": {
+                    "description": "最后编辑时间",
+                    "type": "string"
+                },
+                "view": {
+                    "description": "浏览次数",
+                    "type": "integer"
+                },
+                "wechatAdded": {
+                    "type": "boolean"
+                },
+                "wxNickName": {
+                    "description": "微信昵称",
+                    "type": "string"
+                },
+                "wxNo": {
+                    "description": "微信号",
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "description": "所属小区名称",
+                    "type": "string"
+                },
+                "xiaoqu_id": {
+                    "description": "所属小区ID",
+                    "type": "integer"
+                }
+            }
+        },
         "response.LoginResponse": {
             "type": "object",
             "properties": {
@@ -19434,6 +19987,12 @@ const docTemplate = `{
                 "ID": {
                     "description": "主键ID",
                     "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
                 },
                 "approval_status": {
                     "description": "审批状态",
@@ -19634,6 +20193,12 @@ const docTemplate = `{
                 "ID": {
                     "description": "主键ID",
                     "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
                 },
                 "approval_status": {
                     "description": "审批状态",

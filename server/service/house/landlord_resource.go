@@ -41,6 +41,8 @@ type LandlordResourceItem struct {
 	// 房源表上没有单一的状态字段能表达这些，要靠 status + approval_status
 	// 组合推导，所以在服务层算好，不让前端各自拼。
 	StateLabel        string               `json:"stateLabel"`
+	RejectReason      string               `json:"rejectReason"`
+	RejectReasonText  string               `json:"rejectReasonText"`
 	CommissionEnabled bool                 `json:"commissionEnabled"`
 	CommissionAmount  int                  `json:"commissionAmount"`
 	Attachments       common.AttachmentMap `json:"attachments"`
@@ -116,6 +118,10 @@ func (service *LandlordResourceService) GetMyResources(landlordUserID uint, page
 			StateLabel:  deriveStateLabel(item.Status, item.ApprovalStatus),
 			Attachments: item.Attachments,
 			UpdatedAt:   item.UpdatedLastAt.Format(time.DateTime),
+		}
+		if item.ApprovalStatus == house.ResourceApprovalRejected {
+			entry.RejectReason = house.RejectReasonLabel(item.ApprovalRejectReasonCode)
+			entry.RejectReasonText = item.ApprovalRejectReasonText
 		}
 		if c, ok := commissions[item.ID]; ok {
 			entry.CommissionEnabled = c.CommissionEnabled

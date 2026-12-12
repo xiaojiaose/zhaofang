@@ -8,10 +8,39 @@ import (
 	response2 "github.com/flipped-aurora/gin-vue-admin/server/model/house/response"
 	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"strings"
 )
+
+type landlordDirectWechatRequest struct {
+	ResourceID uint  `json:"resourceId" binding:"required"`
+	Added      *bool `json:"added" binding:"required"`
+}
+
+// LandlordDirectWechat marks whether an operator has added a landlord on WeChat.
+// @Tags Admin
+// @Summary 标记房东直租房源是否已添加微信
+// @Accept application/json
+// @Produce application/json
+// @Param data body landlordDirectWechatRequest true "房源和添加微信状态"
+// @Success 200 {object} response.Response
+// @Router /house/landlordDirect/addWechat [post]
+func (h *HouseResourceApi) LandlordDirectWechat(c *gin.Context) {
+	var req landlordDirectWechatRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if err := ResourceService.SetLandlordDirectWechat(req.ResourceID, utils.GetUserID(c), *req.Added); err != nil {
+		global.GVA_LOG.Error("标记房东微信状态失败", zap.Error(err))
+		response.FailWithMessage("操作失败", c)
+		return
+	}
+	response.Ok(c)
+}
 
 type HouseResourceApi struct {
 }
@@ -71,6 +100,7 @@ func (h *HouseResourceApi) States(c *gin.Context) {
 
 // @Tags      Admin
 // @Summary   [本期变更] 批量审核房源
+// @Description state=2 时必须提供 rejectReasonCode；选择 other 时必须填写 rejectReasonText。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      request.HouseStateReq   true  "分页获取API列表"
@@ -83,6 +113,12 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
+	if req.State == 2 {
+		if !house.IsValidRejectReason(req.RejectReasonCode) || (req.RejectReasonCode == house.RejectReasonOther && strings.TrimSpace(req.RejectReasonText) == "") {
+			response.FailWithMessage("请选择驳回原因；选择其他时请填写补充说明", c)
+			return
+		}
+	}
 
 	approvalStatus := house.ResourceApprovalRejected
 	status := ""
@@ -92,7 +128,7 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 	} else if req.State == 2 {
 		status = house.ResourceStatusOffShelf // 下架
 	}
-	err = ResourceService.SetApprovalStatus(req.Ids, approvalStatus, status)
+	err = ResourceService.SetApprovalStatusWithReason(req.Ids, approvalStatus, status, req.RejectReasonCode, req.RejectReasonText)
 	if err != nil {
 		global.GVA_LOG.Error("获取失败!", zap.Error(err))
 		response.FailWithMessage(err.Error(), c)
@@ -110,24 +146,38 @@ func (h *HouseResourceApi) ApprovalStatus(c *gin.Context) {
 // @Success   200   {object}  response.Response{data=response.PageResult{list=[]house.Resource},msg=string}  "分页获取API列表,返回包括列表,总数,页码,每页数量"
 // @Router    /api/house/list [post]
 func (h *HouseResourceApi) List(c *gin.Context) {
-	h.listResources(c, "")
+	h.listResources(c, "", false)
 }
 
-// LandlordDirectReviewList returns a paginated, server-filtered list for the
-// admin landlord-direct review page.
+// LandlordDirectReviewList returns only pending landlord-direct resources for
+// the admin review page.
 // @Tags Admin
 // @Summary [本期新增] 后台房东直租房源审核列表
+// @Description 服务端固定筛选 source_type=landlord_direct 和待审核状态后再分页，支持上架状态和编辑时间筛选。
+// @Accept application/json
+// @Produce application/json
+// @Param data body request.SearchNameResource true "分页和筛选条件"
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.LandlordDirectReviewResponse}}
+// @Router /house/landlordDirect/list [post]
+func (h *HouseResourceApi) LandlordDirectReviewList(c *gin.Context) {
+	h.listResources(c, house.ResourceSourceLandlordDirect, true)
+}
+
+// LandlordDirectAllList returns all landlord-direct resources for the separate
+// admin landlord-direct inventory page.
+// @Tags Admin
+// @Summary [本期新增] 后台房东直租房源全部列表
 // @Description 服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。
 // @Accept application/json
 // @Produce application/json
 // @Param data body request.SearchNameResource true "分页和筛选条件"
-// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.ResourceVisitResponse}}
-// @Router /house/landlordDirect/list [post]
-func (h *HouseResourceApi) LandlordDirectReviewList(c *gin.Context) {
-	h.listResources(c, house.ResourceSourceLandlordDirect)
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]response2.LandlordDirectReviewResponse}}
+// @Router /house/landlordDirect/all [post]
+func (h *HouseResourceApi) LandlordDirectAllList(c *gin.Context) {
+	h.listResources(c, house.ResourceSourceLandlordDirect, false)
 }
 
-func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string) {
+func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string, pendingOnly bool) {
 	var pageInfo request.SearchNameResource
 	err := c.ShouldBindJSON(&pageInfo)
 	if err != nil {
@@ -141,6 +191,12 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 
 	if pageInfo.PageInfo.PageSize == 0 {
 		pageInfo.PageInfo.PageSize = 50
+	}
+	if pendingOnly {
+		// The review page is intentionally limited to resources awaiting a
+		// decision. Ignore a client supplied approvalStatus so it cannot turn
+		// this endpoint into an all-status landlord-direct list.
+		pageInfo.ApprovalStatus = "待审核"
 	}
 	var (
 		list  interface{}
@@ -189,6 +245,51 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 			userMap[user.ID] = user
 		}
 	}
+	var landlordReviewMeta map[uint]houseService.LandlordDirectReviewMeta
+	if forcedSourceType == house.ResourceSourceLandlordDirect {
+		resourceIDs := make([]uint, 0, len(resourceList))
+		for _, item := range resourceList {
+			resourceIDs = append(resourceIDs, item.ID)
+		}
+		landlordReviewMeta, err = ResourceService.LoadLandlordDirectReviewMeta(resourceIDs)
+		if err != nil {
+			global.GVA_LOG.Error("获取房东直租审核信息失败!", zap.Error(err))
+			response.FailWithMessage("获取失败", c)
+			return
+		}
+	}
+	if forcedSourceType == house.ResourceSourceLandlordDirect {
+		result := make([]response2.LandlordDirectReviewResponse, 0, len(resourceList))
+		for _, item := range resourceList {
+			item.Status = landlordDirectReviewStatus(item.Status, item.ApprovalStatus)
+			row := response2.LandlordDirectReviewResponse{ResourceVisitResponse: response2.ResourceVisitResponse{Resource: item}}
+			if user, ok := userMap[item.Owner]; ok {
+				row.WxNo = user.WxNo
+				row.WxNickName = user.WxNickName
+				row.HeaderImg = user.HeaderImg
+				row.Phone = user.Phone
+			}
+			if meta, ok := landlordReviewMeta[item.ID]; ok {
+				row.LandlordName = meta.LandlordName
+				row.LandlordVerified = meta.LandlordVerified
+				row.LandlordAuthorizedPhone = meta.LandlordAuthorizedPhone
+				row.LandlordPublicPhone = meta.LandlordPublicPhone
+				row.SubmitterUserID = meta.SubmitterUserID
+				row.SubmitterName = meta.SubmitterName
+				row.SubmitterPhone = meta.SubmitterPhone
+				row.SubmitterCompany = meta.SubmitterCompany
+				row.SubmitterSource = meta.SubmitterSource
+				row.PromiseSnapshot = meta.PromiseSnapshot
+				row.WechatAdded = meta.WechatAdded
+			}
+			result = append(result, row)
+		}
+		response.OkWithDetailed(response.PageResult{
+			List: result, Total: total, Page: pageInfo.Page, PageSize: pageInfo.PageSize,
+		}, "获取成功", c)
+		return
+	}
+
 	var result []response2.ResourceVisitResponse
 	for _, item := range resourceList {
 		row := response2.ResourceVisitResponse{Resource: item}
@@ -208,6 +309,17 @@ func (h *HouseResourceApi) listResources(c *gin.Context, forcedSourceType string
 	}, "获取成功", c)
 
 	return
+}
+
+// landlordDirectReviewStatus exposes the business status expected by the
+// landlord-direct review page. A newly authorized or resubmitted listing is
+// stored as off-shelf with an empty approval status until an admin reviews it;
+// that combination must be shown as pending review instead of off-shelf.
+func landlordDirectReviewStatus(status, approvalStatus string) string {
+	if approvalStatus == house.ResourceApprovalNone {
+		return "待审核"
+	}
+	return status
 }
 
 // @Tags      Admin

@@ -10,6 +10,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/account"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
@@ -28,7 +29,7 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &account.IdentityLock{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &account.IdentityLock{}, &human.IdentityVerification{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldLog := global.GVA_DB, global.GVA_LOG
@@ -40,6 +41,9 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 		if err := db.Create(&users[i]).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := db.Create(&human.IdentityVerification{UserID: users[4].ID, IdentityType: human.IdentityTypeAgent, Result: human.IdentityVerified}).Error; err != nil {
+		t.Fatal(err)
 	}
 	service := &membershipService.CompanyService{}
 	company := membership.Company{Name: "测试公司", OwnerUserID: users[0].ID}
@@ -153,7 +157,7 @@ func TestCenterCompanyMembershipAndRemoval(t *testing.T) {
 		Total int                                       `json:"total"`
 	}{}
 	requests = call(users[0].ID, http.MethodPost, "/requests", `{}`)
-	if err := json.Unmarshal(requests["data"], &page); err != nil || page.Total != 2 || page.List[0].ApplicantName != "申请人" || page.List[0].ApplicantPhone != "13800000008" {
+	if err := json.Unmarshal(requests["data"], &page); err != nil || page.Total != 2 || page.List[0].ApplicantName != "申请人" || page.List[0].ApplicantPhone != "13800000008" || !page.List[0].IsVerified {
 		t.Fatalf("申请未进入审核列表: %s %v", requests["data"], err)
 	}
 	expect(call(users[3].ID, http.MethodPost, "/review", fmt.Sprintf(`{"requestId":%d,"approve":true}`, application.RequestID)), 7)

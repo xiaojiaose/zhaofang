@@ -10,6 +10,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/account"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
@@ -27,7 +28,7 @@ func TestCompanyAdminWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{}, &account.IdentityLock{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &human.IdentityVerification{}, &membership.Company{}, &membership.CompanyMember{}, &membership.CompanyJoinRequest{}, &account.IdentityLock{}); err != nil {
 		t.Fatal(err)
 	}
 	previousDB, previousLog := global.GVA_DB, global.GVA_LOG

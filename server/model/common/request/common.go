@@ -162,8 +162,10 @@ type SearchOther struct {
 // State 的口径在 /house/state、/house/approvalState、/center/house/state 三个接口上一致。
 // 上下架接口把 2 以外的所有值（含 0）都当上架处理，传错不会报错。
 type HouseStateReq struct {
-	Ids   []uint // 房源id
-	State int    // 1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）
+	Ids              []uint `json:"ids"`   // 房源id
+	State            int    `json:"state"` // 1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）
+	RejectReasonCode string `json:"rejectReasonCode"`
+	RejectReasonText string `json:"rejectReasonText"`
 }
 
 // HouseRefreshReq 刷新房源，续一个完整的过期窗口（R-01）。

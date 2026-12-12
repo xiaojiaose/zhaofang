@@ -85,3 +85,34 @@ const (
 	RejectReasonAlreadyRented = "already_rented" // 房源已出租
 	RejectReasonOther         = "other"          // 其他，必须填 reason_text
 )
+
+// IsValidRejectReason reports whether code is one of the fixed backend review reasons.
+func IsValidRejectReason(code string) bool {
+	switch code {
+	case RejectReasonBadImage, RejectReasonPriceMismatch, RejectReasonInfoMismatch,
+		RejectReasonDuplicate, RejectReasonAlreadyRented, RejectReasonOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// RejectReasonLabel returns the user-facing label for a fixed review reason.
+func RejectReasonLabel(code string) string {
+	switch code {
+	case RejectReasonBadImage:
+		return "图片不清晰 / 非实拍"
+	case RejectReasonPriceMismatch:
+		return "价格与区域行情不符"
+	case RejectReasonInfoMismatch:
+		return "信息与提交内容不符"
+	case RejectReasonDuplicate:
+		return "重复房源"
+	case RejectReasonAlreadyRented:
+		return "房源已出租"
+	case RejectReasonOther:
+		return "其他"
+	default:
+		return ""
+	}
+}

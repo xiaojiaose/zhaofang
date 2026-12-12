@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	humanModel "github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	model "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ func TestCompanyApplicationConcurrencyMySQL(t *testing.T) {
 	if err := db.Raw("SELECT DATABASE()").Scan(&database).Error; err != nil || database != "codex_company_audit" {
 		t.Fatal("只允许在指定隔离库运行")
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &model.Company{}, &model.CompanyMember{}, &model.CompanyJoinRequest{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &humanModel.IdentityVerification{}, &model.Company{}, &model.CompanyMember{}, &model.CompanyJoinRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	previous := global.GVA_DB

@@ -52,6 +52,18 @@ func TestInvitePhoneIsPublicAndPublishRequiresLandlordAuth(t *testing.T) {
 	}
 }
 
+func TestRejectedInviteResubmitRouteRequiresAgentAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	for _, route := range router.Routes() {
+		if route.Method == "POST" && route.Path == "/authenticated/center/invite/resubmit" {
+			return
+		}
+	}
+	t.Fatal("missing authenticated rejected invitation resubmit route")
+}
+
 func TestPromotionAggregationRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -92,18 +104,13 @@ func TestCompanyJoinRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
-	blocked := map[string]bool{
-		"/authenticated/center/company/addMember": true,
-	}
 	required := map[string]bool{
 		"/authenticated/center/company/apply":        false,
 		"/authenticated/center/company/joinRequests": false,
 		"/authenticated/center/company/review":       false,
+		"/authenticated/center/company/addMember":    false,
 	}
 	for _, route := range router.Routes() {
-		if blocked[route.Path] {
-			t.Fatalf("self-service company join route remains available: %s", route.Path)
-		}
 		if _, ok := required[route.Path]; ok && route.Method == "POST" {
 			required[route.Path] = true
 		}

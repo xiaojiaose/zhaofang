@@ -6,6 +6,11 @@ type companyMemberRequest struct {
 	UserID uint `json:"userId" binding:"required"`
 }
 
+type companyDirectAddRequest struct {
+	// Phone 已存在的经纪人账号手机号。
+	Phone string `json:"phone" binding:"required"`
+}
+
 type companyInvitationListRequest struct {
 	// Page 页码，从 1 开始。
 	Page int `json:"page"`

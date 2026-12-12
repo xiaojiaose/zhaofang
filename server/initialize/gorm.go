@@ -105,6 +105,7 @@ func RegisterTables() {
 		house.LandlordInvite{},
 		house.CallRecord{},
 		house.LandlordContactView{},
+		house.LandlordContactAction{},
 		house.ShareToken{},
 		house.BatchUploadRecord{},
 		house.DictHouse{},
