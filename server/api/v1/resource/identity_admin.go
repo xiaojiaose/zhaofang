@@ -19,7 +19,7 @@ type identityVerificationResponse = human.IdentityVerification
 // IdentityList
 // @Tags      IdentityAdmin
 // @Summary   [本期新增] 实名记录列表（后台）
-// @Description 按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，真实姓名字段不会返回，证件号明文从未入库。
+// @Description 按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回脱敏姓名、脱敏证件号和对应账号手机号；真实姓名字段不会返回，证件号明文从未入库。
 // @Produce   application/json
 // @Param     userId        query  string  false  "用户 ID"
 // @Param     identityType  query  string  false  "身份类型：agent/landlord"

@@ -71,7 +71,8 @@ type IdentityVerification struct {
 	VerifiedAt *time.Time `json:"verifiedAt" gorm:"comment:核验通过时间"`
 
 	// OperatorID 后台人工核验或删除时的操作人（sys_users.id）。
-	OperatorID uint `json:"operatorId" gorm:"comment:操作人ID"`
+	OperatorID uint   `json:"operatorId" gorm:"comment:操作人ID"`
+	Phone      string `json:"phone" gorm:"-"`
 }
 
 func (IdentityVerification) TableName() string {

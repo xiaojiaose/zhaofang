@@ -5,6 +5,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 )
 
 // 实名记录的后台查询（规格 8.2 的 /identity/admin/list）。
@@ -74,5 +75,53 @@ func (service *IdentityService) AdminList(q IdentityAdminQuery) ([]human.Identit
 		Offset((q.Page - 1) * q.PageSize).
 		Limit(q.PageSize).
 		Find(&list).Error
-	return list, total, err
+	if err != nil || len(list) == 0 {
+		return list, total, err
+	}
+	agentIDs := make([]uint, 0)
+	landlordIDs := make([]uint, 0)
+	for _, item := range list {
+		if item.IdentityType == human.IdentityTypeLandlord {
+			landlordIDs = append(landlordIDs, item.UserID)
+		} else if item.IdentityType == human.IdentityTypeAgent {
+			agentIDs = append(agentIDs, item.UserID)
+		}
+	}
+	agentPhones := map[uint]string{}
+	if len(agentIDs) > 0 {
+		var users []system.SysUser
+		if err := global.GVA_DB.Where("id IN ?", agentIDs).Find(&users).Error; err != nil {
+			return nil, 0, err
+		}
+		for _, user := range users {
+			agentPhones[user.ID] = user.Phone
+		}
+	}
+	landlordPhones := map[uint]string{}
+	if len(landlordIDs) > 0 {
+		var profiles []human.LandlordProfile
+		if err := global.GVA_DB.Where("wx_user_id IN ?", landlordIDs).Find(&profiles).Error; err != nil {
+			return nil, 0, err
+		}
+		for _, profile := range profiles {
+			landlordPhones[profile.WxUserID] = profile.AuthorizedPhone
+		}
+		var users []human.WxUser
+		if err := global.GVA_DB.Where("id IN ?", landlordIDs).Find(&users).Error; err != nil {
+			return nil, 0, err
+		}
+		for _, user := range users {
+			if landlordPhones[user.ID] == "" {
+				landlordPhones[user.ID] = user.Mobile
+			}
+		}
+	}
+	for index := range list {
+		if list[index].IdentityType == human.IdentityTypeLandlord {
+			list[index].Phone = landlordPhones[list[index].UserID]
+		} else {
+			list[index].Phone = agentPhones[list[index].UserID]
+		}
+	}
+	return list, total, nil
 }

@@ -9,6 +9,8 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	auditService "github.com/flipped-aurora/gin-vue-admin/server/service/audit"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -43,6 +45,10 @@ type LandlordResourceItem struct {
 	StateLabel        string               `json:"stateLabel"`
 	RejectReason      string               `json:"rejectReason"`
 	RejectReasonText  string               `json:"rejectReasonText"`
+	InviterUserID     uint                 `json:"inviterUserId"`
+	InviterName       string               `json:"inviterName"`
+	InviterCompany    string               `json:"inviterCompany"`
+	InvitedAt         string               `json:"invitedAt"`
 	CommissionEnabled bool                 `json:"commissionEnabled"`
 	CommissionAmount  int                  `json:"commissionAmount"`
 	Attachments       common.AttachmentMap `json:"attachments"`
@@ -105,6 +111,10 @@ func (service *LandlordResourceService) GetMyResources(landlordUserID uint, page
 
 	// 佣金在邀约表上，不在房源表上。一次批量查出来，避免 N+1。
 	commissions := service.loadCommissions(rows)
+	inviters, err := service.loadInviterDetails(rows)
+	if err != nil {
+		return nil, 0, err
+	}
 
 	list := make([]LandlordResourceItem, 0, len(rows))
 	for _, item := range rows {
@@ -126,6 +136,12 @@ func (service *LandlordResourceService) GetMyResources(landlordUserID uint, page
 		if c, ok := commissions[item.ID]; ok {
 			entry.CommissionEnabled = c.CommissionEnabled
 			entry.CommissionAmount = c.CommissionAmount
+		}
+		if inviter, ok := inviters[item.ID]; ok {
+			entry.InviterUserID = inviter.UserID
+			entry.InviterName = inviter.Name
+			entry.InviterCompany = inviter.Company
+			entry.InvitedAt = inviter.InvitedAt.Format(time.DateTime)
 		}
 		list = append(list, entry)
 	}
@@ -167,6 +183,83 @@ func (service *LandlordResourceService) loadCommissions(rows []house.Resource) m
 		result[info.ResourceID] = info
 	}
 	return result
+}
+
+type inviterDetail struct {
+	UserID    uint
+	Name      string
+	Company   string
+	InvitedAt time.Time
+}
+
+// loadInviterDetails resolves the authorized invitation that created each
+// resource, then batches the agent and company lookups for the landlord list.
+func (service *LandlordResourceService) loadInviterDetails(rows []house.Resource) (map[uint]inviterDetail, error) {
+	result := make(map[uint]inviterDetail)
+	if len(rows) == 0 {
+		return result, nil
+	}
+	resourceIDs := make([]uint, 0, len(rows))
+	for _, row := range rows {
+		resourceIDs = append(resourceIDs, row.ID)
+	}
+	var invites []house.LandlordInvite
+	if err := global.GVA_DB.Where("resource_id IN ? AND status = ?", resourceIDs, house.InviteStatusAuthorized).Find(&invites).Error; err != nil {
+		return nil, err
+	}
+	inviterIDs := make([]uint, 0, len(invites))
+	inviteByResource := make(map[uint]house.LandlordInvite, len(invites))
+	for _, invite := range invites {
+		if invite.InviterUserID == 0 {
+			continue
+		}
+		inviteByResource[invite.ResourceID] = invite
+		inviterIDs = append(inviterIDs, invite.InviterUserID)
+	}
+	inviterIDs = uniqueUint(inviterIDs)
+	agents := make(map[uint]system.SysUser, len(inviterIDs))
+	if len(inviterIDs) > 0 {
+		var users []system.SysUser
+		if err := global.GVA_DB.Where("id IN ?", inviterIDs).Find(&users).Error; err != nil {
+			return nil, err
+		}
+		for _, user := range users {
+			agents[user.ID] = user
+		}
+	}
+	var members []membership.CompanyMember
+	if len(inviterIDs) > 0 {
+		if err := global.GVA_DB.Where("user_id IN ?", inviterIDs).Find(&members).Error; err != nil {
+			return nil, err
+		}
+	}
+	companyIDs := make([]uint, 0, len(members))
+	memberCompany := make(map[uint]uint, len(members))
+	for _, member := range members {
+		memberCompany[member.UserID] = member.CompanyID
+		companyIDs = append(companyIDs, member.CompanyID)
+	}
+	companyIDs = uniqueUint(companyIDs)
+	companies := make(map[uint]membership.Company, len(companyIDs))
+	if len(companyIDs) > 0 {
+		var rows []membership.Company
+		if err := global.GVA_DB.Where("id IN ?", companyIDs).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, company := range rows {
+			companies[company.ID] = company
+		}
+	}
+	for resourceID, invite := range inviteByResource {
+		user := agents[invite.InviterUserID]
+		name := preferredUserName(user)
+		companyName := ""
+		if companyID, ok := memberCompany[invite.InviterUserID]; ok {
+			companyName = companies[companyID].Name
+		}
+		result[resourceID] = inviterDetail{UserID: invite.InviterUserID, Name: name, Company: companyName, InvitedAt: invite.CreatedAt}
+	}
+	return result, nil
 }
 
 // GetProfile 取房东档案。

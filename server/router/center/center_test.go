@@ -88,6 +88,18 @@ func TestLandlordDirectListRouteRegistered(t *testing.T) {
 	t.Fatal("missing landlord direct list route")
 }
 
+func TestLandlordHouseUploadRouteRegistered(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	(&CenterRouter{}).InitCenterAuthRouter(router.Group("/authenticated"), router.Group(""))
+	for _, route := range router.Routes() {
+		if route.Method == "POST" && route.Path == "/authenticated/landlord/house/upload" {
+			return
+		}
+	}
+	t.Fatal("missing landlord house upload route")
+}
+
 func TestLandlordLogoutRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
