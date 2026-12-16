@@ -8102,7 +8102,7 @@ const docTemplate = `{
         },
         "/house/identity/admin/list": {
             "get": {
-                "description": "按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回体只含脱敏姓名与脱敏证件号，真实姓名字段不会返回，证件号明文从未入库。",
+                "description": "按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回脱敏姓名、脱敏证件号和对应账号手机号；真实姓名字段不会返回，证件号明文从未入库。",
                 "produces": [
                     "application/json"
                 ],
@@ -9786,6 +9786,42 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK"
+                    }
+                }
+            }
+        },
+        "/landlord/house/upload": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "房东编辑房源图片上传",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "房源图片",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
                     }
                 }
             }
@@ -14206,6 +14242,15 @@ const docTemplate = `{
                     "description": "InviteNo 邀约编号。",
                     "type": "string"
                 },
+                "invitedAt": {
+                    "type": "string"
+                },
+                "inviterCompany": {
+                    "type": "string"
+                },
+                "inviterName": {
+                    "type": "string"
+                },
                 "resource": {
                     "description": "Resource 邀约房源摘要。",
                     "allOf": [
@@ -16249,6 +16294,18 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "invitedAt": {
+                    "type": "string"
+                },
+                "inviterCompany": {
+                    "type": "string"
+                },
+                "inviterName": {
+                    "type": "string"
+                },
+                "inviterUserId": {
+                    "type": "integer"
+                },
                 "price": {
                     "type": "integer"
                 },
@@ -16523,6 +16580,9 @@ const docTemplate = `{
                 "operatorId": {
                     "description": "OperatorID 后台人工核验或删除时的操作人（sys_users.id）。",
                     "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
                 },
                 "provider": {
                     "type": "string"

@@ -95,6 +95,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 
 		// 原型 17 / 17c / 17d：房东端房源管理。
 		landlordRouter.POST("house/my", landlordApi.MyList)
+		landlordRouter.POST("house/upload", landlordApi.Upload)
 		landlordRouter.POST("house/edit", landlordApi.Edit)
 		landlordRouter.POST("house/offShelf", landlordApi.OffShelf)
 		landlordRouter.GET("profile", landlordApi.Profile)

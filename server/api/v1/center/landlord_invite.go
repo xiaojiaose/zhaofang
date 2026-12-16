@@ -11,6 +11,8 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
+	membershipModel "github.com/flipped-aurora/gin-vue-admin/server/model/membership"
+	systemModel "github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	houseService "github.com/flipped-aurora/gin-vue-admin/server/service/house"
 	humanService "github.com/flipped-aurora/gin-vue-admin/server/service/human"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
@@ -74,7 +76,10 @@ type invitePublicResponse struct {
 	// ExpiresAt 邀约失效时间。
 	ExpiresAt time.Time `json:"expiresAt"`
 	// CanAuthorize 当前房东是否仍可提交授权。
-	CanAuthorize bool `json:"canAuthorize"`
+	CanAuthorize   bool      `json:"canAuthorize"`
+	InviterName    string    `json:"inviterName"`
+	InviterCompany string    `json:"inviterCompany"`
+	InvitedAt      time.Time `json:"invitedAt"`
 	// Resource 邀约房源摘要。
 	Resource invitePublicResource `json:"resource"`
 }
@@ -256,9 +261,30 @@ func (a *LandlordInviteApi) Public(c *gin.Context) {
 	// 授权前只显示待验证，不返回任何手机号（原型 16）。
 	// 这是公开接口，谁拿到链接都能调，响应体里不能有联系方式。
 	resource.Phone = ""
+	inviterName, inviterCompany := "", ""
+	if invite.InviterUserID != 0 {
+		var inviter systemModel.SysUser
+		if err := global.GVA_DB.First(&inviter, invite.InviterUserID).Error; err == nil {
+			inviterName = inviter.NickName
+			if inviterName == "" {
+				inviterName = inviter.WxNickName
+			}
+			if inviterName == "" {
+				inviterName = inviter.Username
+			}
+			var member membershipModel.CompanyMember
+			if err := global.GVA_DB.Where("user_id = ?", inviter.ID).First(&member).Error; err == nil && member.CompanyID != 0 {
+				var company membershipModel.Company
+				if err := global.GVA_DB.First(&company, member.CompanyID).Error; err == nil {
+					inviterCompany = company.Name
+				}
+			}
+		}
+	}
 	response.OkWithDetailed(invitePublicResponse{
 		InviteNo: invite.InviteNo, Status: invite.Status, ExpiresAt: invite.ExpiresAt,
 		CanAuthorize: houseService.CanAuthorizeInvite(invite),
+		InviterName:  inviterName, InviterCompany: inviterCompany, InvitedAt: invite.CreatedAt,
 		Resource: invitePublicResource{
 			Xiaoqu: resource.Xiaoqu, DoorNo: resource.DoorNo, HouseType: resource.HouseType,
 			RentType: resource.RentType, Price: resource.Price, Attachments: resource.Attachments, Feature: resource.Feature,

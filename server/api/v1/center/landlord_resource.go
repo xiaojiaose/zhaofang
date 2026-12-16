@@ -1,6 +1,7 @@
 package center
 
 import (
+	exampleAPI "github.com/flipped-aurora/gin-vue-admin/server/api/v1/example"
 	systemAPI "github.com/flipped-aurora/gin-vue-admin/server/api/v1/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/request"
@@ -20,6 +21,19 @@ import (
 // 两道各管一件事，少任何一道都会出问题。
 
 type LandlordResourceApi struct{}
+
+// Upload uploads an image for the authenticated landlord's house editing flow.
+// @Tags Landlord
+// @Summary 房东编辑房源图片上传
+// @Security ApiKeyAuth
+// @Accept multipart/form-data
+// @Produce application/json
+// @Param file formData file true "房源图片"
+// @Success 200 {object} response.Response
+// @Router /landlord/house/upload [post]
+func (a *LandlordResourceApi) Upload(c *gin.Context) {
+	(&exampleAPI.FileUploadAndDownloadApi{}).UploadFile1(c)
+}
 
 type landlordProfileResponse struct {
 	// IdentityStatus 实名状态。
