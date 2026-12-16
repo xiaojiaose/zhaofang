@@ -594,7 +594,7 @@ const docTemplate = `{
         },
         "/api/house/batchUpload": {
             "post": {
-                "description": "[新增接口] 按“本次 Excel 为准”同步当前用户房源：先下架旧上架房源，再把本次导入结果置为上架。支持上传时附带备注信息。示例文件见 server/docs/house-batch-upload-example.xlsx，字段说明见 server/docs/batch-upload-example.md。",
+                "description": "按“本次 Excel 为准”同步当前用户房源：先下架旧上架房源，再把本次导入结果置为上架。支持上传时附带备注信息。示例文件见 server/docs/house-batch-upload-example.xlsx，字段说明见 server/docs/batch-upload-example.md。",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -604,7 +604,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] Excel批量上传房源",
+                "summary": "Excel批量上传房源",
                 "parameters": [
                     {
                         "type": "file",
@@ -644,7 +644,7 @@ const docTemplate = `{
         },
         "/api/house/contactQuota/grant": {
             "post": {
-                "description": "[新增接口] 按经纪人手机号给账号充值房东房源联系方式查看次数。",
+                "description": "按经纪人手机号给账号充值房东房源联系方式查看次数。",
                 "consumes": [
                     "application/json"
                 ],
@@ -654,7 +654,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] 增加经纪人联系方式查看次数",
+                "summary": "增加经纪人联系方式查看次数",
                 "parameters": [
                     {
                         "description": "增加次数参数",
@@ -693,7 +693,7 @@ const docTemplate = `{
         },
         "/api/house/contactQuota/list": {
             "post": {
-                "description": "[新增接口] 返回充值和消耗流水，便于后台核对剩余次数和使用情况。",
+                "description": "返回充值和消耗流水，便于后台核对剩余次数和使用情况。",
                 "consumes": [
                     "application/json"
                 ],
@@ -703,7 +703,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] 查看联系方式次数流水",
+                "summary": "查看联系方式次数流水",
                 "parameters": [
                     {
                         "description": "查询参数",
@@ -742,14 +742,14 @@ const docTemplate = `{
         },
         "/api/house/create": {
             "post": {
-                "description": "[变更接口] 支持房东房源类型、返佣金额，并自动联动团队房源标识和发布人手机号。",
+                "description": "支持房东房源类型、返佣金额，并自动联动团队房源标识和发布人手机号。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 后台创建房源",
+                "summary": "[本期变更] 后台创建房源",
                 "parameters": [
                     {
                         "description": "初始化内容",
@@ -828,14 +828,14 @@ const docTemplate = `{
         },
         "/api/house/edit": {
             "post": {
-                "description": "[变更接口] 支持修改房东房源类型、返佣金额和房源补充字段。",
+                "description": "支持修改房东房源类型、返佣金额和房源补充字段。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 后台编辑房源",
+                "summary": "[本期变更] 后台编辑房源",
                 "parameters": [
                     {
                         "description": "初始化内容",
@@ -871,7 +871,7 @@ const docTemplate = `{
         },
         "/api/house/landlordContactView/action": {
             "post": {
-                "description": "[新增接口] 支持待审核记录流转到审核中、已通过未付款、已付款、未通过已拒绝。",
+                "description": "支持待审核记录流转到审核中、已通过未付款、已付款、未通过已拒绝。",
                 "consumes": [
                     "application/json"
                 ],
@@ -881,7 +881,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] 更新房东房源联系方式查看记录状态",
+                "summary": "更新房东房源联系方式查看记录状态",
                 "parameters": [
                     {
                         "description": "操作参数",
@@ -920,7 +920,7 @@ const docTemplate = `{
         },
         "/api/house/landlordContactView/list": {
             "post": {
-                "description": "[新增接口] 房东房源被有权限用户查看联系方式后会自动生成记录，后台可在此分页查看和筛选。",
+                "description": "房东房源被有权限用户查看联系方式后会自动生成记录，后台可在此分页查看和筛选。",
                 "consumes": [
                     "application/json"
                 ],
@@ -930,7 +930,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] 房东房源联系方式查看记录列表",
+                "summary": "房东房源联系方式查看记录列表",
                 "parameters": [
                     {
                         "description": "查询参数",
@@ -984,7 +984,7 @@ const docTemplate = `{
         },
         "/api/house/list": {
             "post": {
-                "description": "[变更接口] 列表新增发布人微信资料和返佣、团队房源相关数据。",
+                "description": "列表新增发布人微信资料和返佣、团队房源相关数据。approvalStatus 可传“待审核”“通过”或“未通过”；不传时不按审核状态筛选。“待审核”会匹配空值及 NULL 的历史记录。isPromoted 和 hasPic 可分别传字符串 true/false 筛选是否推广及是否有图。",
                 "consumes": [
                     "application/json"
                 ],
@@ -994,7 +994,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 后台房源审核列表",
+                "summary": "后台房源审核列表",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -1048,7 +1048,7 @@ const docTemplate = `{
         },
         "/api/house/my": {
             "post": {
-                "description": "[变更接口] 返回微信资料、返佣金额、已上架数量和剩余可上架数量。",
+                "description": "返回微信资料、返佣金额、已上架数量和剩余可上架数量。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1058,7 +1058,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 后台我的房源列表",
+                "summary": "[本期变更] 后台我的房源列表",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -1112,14 +1112,14 @@ const docTemplate = `{
         },
         "/api/house/options": {
             "get": {
-                "description": "[变更接口] 增加房东房源、返佣和团队房源相关筛选项。",
+                "description": "增加房东房源、返佣和团队房源相关筛选项。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 后台获取房源筛选选项",
+                "summary": "后台获取房源筛选选项",
                 "responses": {
                     "200": {
                         "description": "结果",
@@ -1150,7 +1150,7 @@ const docTemplate = `{
         },
         "/api/house/reward/action": {
             "post": {
-                "description": "[新增接口] 支持审核中、审核通过待发放、已发放、未通过等后台状态流转。",
+                "description": "支持审核中、审核通过待发放、已发放、未通过等后台状态流转。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1160,7 +1160,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] 后台操作成交有礼审核状态",
+                "summary": "后台操作成交有礼审核状态",
                 "parameters": [
                     {
                         "description": "操作参数",
@@ -1199,7 +1199,7 @@ const docTemplate = `{
         },
         "/api/house/reward/list": {
             "post": {
-                "description": "[新增接口] 后台只展示“发布人已确认”的成交有礼申请单。",
+                "description": "后台只展示“发布人已确认”的成交有礼申请单。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1209,7 +1209,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[新增] 后台成交有礼审核列表",
+                "summary": "后台成交有礼审核列表",
                 "parameters": [
                     {
                         "description": "查询参数",
@@ -1248,14 +1248,14 @@ const docTemplate = `{
         },
         "/api/house/statis/view": {
             "get": {
-                "description": "[变更接口] 增加出房有礼申请统计，并支持按手机号汇总房源相关数据。",
+                "description": "增加出房有礼申请统计，并支持按手机号汇总房源相关数据。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 数据中心",
+                "summary": "数据中心",
                 "parameters": [
                     {
                         "type": "string",
@@ -1303,14 +1303,14 @@ const docTemplate = `{
         },
         "/api/house/type/options": {
             "get": {
-                "description": "[变更接口] 增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。",
+                "description": "增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 后台获取新版房型筛选选项",
+                "summary": "后台获取新版房型筛选选项",
                 "responses": {
                     "200": {
                         "description": "结果",
@@ -1415,14 +1415,14 @@ const docTemplate = `{
         },
         "/api/statis/list": {
             "post": {
-                "description": "[变更接口] 返回房源发布人的微信资料，并支持新的筛选维度。",
+                "description": "返回房源发布人的微信资料，并支持新的筛选维度。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 帖子数据",
+                "summary": "帖子数据",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -1639,7 +1639,7 @@ const docTemplate = `{
                 "tags": [
                     "XiaoQu"
                 ],
-                "summary": "[修改] 删除楼盘字典节点",
+                "summary": "删除楼盘字典节点",
                 "parameters": [
                     {
                         "description": "楼盘字典删除参数",
@@ -1684,7 +1684,7 @@ const docTemplate = `{
                 "tags": [
                     "XiaoQu"
                 ],
-                "summary": "[新增] 获取小区楼盘字典树",
+                "summary": "获取小区楼盘字典树",
                 "parameters": [
                     {
                         "type": "integer",
@@ -1735,7 +1735,7 @@ const docTemplate = `{
                 "tags": [
                     "XiaoQu"
                 ],
-                "summary": "[修改] 保存楼盘字典新增和修改",
+                "summary": "保存楼盘字典新增和修改",
                 "parameters": [
                     {
                         "description": "楼盘字典新增/修改参数",
@@ -3900,6 +3900,349 @@ const docTemplate = `{
                 }
             }
         },
+        "/center/company/addMember": {
+            "post": {
+                "description": "公司管理员按手机号将已有经纪人直接加入当前公司，成功后立即成为普通成员，不生成待审核申请。手机号必须对应已启用的经纪人账号。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 公司管理员直接添加经纪人",
+                "parameters": [
+                    {
+                        "description": "经纪人手机号",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyDirectAddRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/membership.MemberView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/apply": {
+            "post": {
+                "description": "选择启用中的公司提交申请，公司管理员审核通过后加入。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 经纪人申请加入公司",
+                "parameters": [
+                    {
+                        "description": "公司ID和申请备注",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyApplyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.companyApplyResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/joinRequests": {
+            "post": {
+                "description": "只返回本公司的经纪人申请和后台邀请。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期变更] 公司管理员查看加入申请和后台邀请",
+                "parameters": [
+                    {
+                        "description": "分页和状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyInvitationListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/membership.CompanyInvitationView"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/list": {
+            "get": {
+                "description": "只返回启用中的公司（R-27：停用公司不能被选择）。支持按名称模糊搜索。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 可选择的公司列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "公司名称关键字",
+                        "name": "keyword",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "公司列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/membership.Company"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/members": {
+            "get": {
+                "description": "返回当前用户所属公司的成员。只能看自己公司的成员——公司 ID 从用户归属推导，不从请求参数取。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 公司成员列表",
+                "responses": {
+                    "200": {
+                        "description": "成员列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/membership.MemberView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/my": {
+            "get": {
+                "description": "返回当前用户所属公司、加入状态和自己的角色。joinStatus 为 approved（已加入）、pending（申请或邀请待审核）或 none（未申请）；待审核时 application 返回申请详情。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 我的公司",
+                "responses": {
+                    "200": {
+                        "description": "我的公司",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.myCompanyResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/removeMember": {
+            "post": {
+                "description": "不能移除公司管理员。移除后该用户可由后台加入其他公司。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期新增] 移除成员（管理员）",
+                "parameters": [
+                    {
+                        "description": "要移除的成员用户ID",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyMemberRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "已移除",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "msg": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/company/review": {
+            "post": {
+                "description": "approve 为 true 时加入公司，false 时拒绝。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Company"
+                ],
+                "summary": "[本期变更] 公司管理员审批加入申请和后台邀请",
+                "parameters": [
+                    {
+                        "description": "邀请审批",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.companyInvitationReviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/center/distance": {
             "get": {
                 "consumes": [
@@ -3924,7 +4267,8 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "lng",
                         "name": "lng",
-                        "in": "query"
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -4104,16 +4448,95 @@ const docTemplate = `{
                 }
             }
         },
-        "/center/house/create": {
+        "/center/house/call": {
             "post": {
-                "description": "[变更接口] 支持房东房源类型、返佣金额，并自动联动团队房源标识和发布人手机号。",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 创建房源",
+                "summary": "[本期新增] 使用呼叫凭证联系房东",
+                "parameters": [
+                    {
+                        "description": "呼叫凭证",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.HouseCallReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/call/token": {
+            "post": {
+                "description": "申请一个短期有效（5分钟）的呼叫凭证。需先解锁联系方式。虚拟号功能未对接供应商时返回「暂未开放」。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 申请虚拟号呼叫token",
+                "parameters": [
+                    {
+                        "description": "参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.HouseCallTokenReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "呼叫凭证",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.houseCallTokenResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/create": {
+            "post": {
+                "description": "经纪人发布普通房源需完成实名并有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期变更] 创建房源",
                 "parameters": [
                     {
                         "description": "初始化内容",
@@ -4127,7 +4550,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "结果",
+                        "description": "结果，包含 resourceId",
                         "schema": {
                             "allOf": [
                                 {
@@ -4137,7 +4560,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "string"
+                                            "$ref": "#/definitions/center.createResourceResponse"
                                         }
                                     }
                                 }
@@ -4158,7 +4581,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "删除房源",
+                "summary": "[本期变更] 删除房源",
                 "parameters": [
                     {
                         "type": "string",
@@ -4192,14 +4615,14 @@ const docTemplate = `{
         },
         "/center/house/edit": {
             "post": {
-                "description": "[变更接口] 支持修改房东房源类型、返佣金额和房源补充字段。",
+                "description": "仅录入人可编辑；有找房超市资格时可传 remarks，省略保留原备注，空字符串清空。私有房东电话通过单独接口维护。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 编辑房源",
+                "summary": "[本期变更] 编辑房源",
                 "parameters": [
                     {
                         "description": "初始化内容",
@@ -4233,9 +4656,9 @@ const docTemplate = `{
                 }
             }
         },
-        "/center/house/listByXiaoqu": {
+        "/center/house/landlordDirect/list": {
             "post": {
-                "description": "[变更接口] 普通用户查询时默认排除团队房源，保持与地图筛选口径一致。",
+                "description": "仅返回房东发布、审核通过且在架的房源。查看次数为当前经纪人的直租联系方式剩余额度；本期权益模型不支持不限次配置，unlimited 固定为 false。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4245,7 +4668,53 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 分页获取指定小区房源列表",
+                "summary": "[本期新增] 房东直租房源列表",
+                "parameters": [
+                    {
+                        "description": "分页参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.landlordDirectListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.landlordDirectListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/listByXiaoqu": {
+            "post": {
+                "description": "普通用户查询时默认排除团队房源，保持与地图筛选口径一致。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期变更] 分页获取指定小区房源列表",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -4299,14 +4768,14 @@ const docTemplate = `{
         },
         "/center/house/mobile": {
             "get": {
-                "description": "[变更接口] 房东房源查看联系方式前，会先校验并扣减当前登录用户的可用查看次数。",
+                "description": "普通房源返回经纪人联系方式；房东直租需有可用虚拟号并消耗查看次数，24 小时内重复查看不重复扣次。虚拟号未开放时不扣次。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 获取房源手机号（房东房源扣查看次数）",
+                "summary": "[本期变更] 获取房源手机号（房东房源扣查看次数）",
                 "parameters": [
                     {
                         "type": "string",
@@ -4318,7 +4787,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "结果 {'mobile': '13222222222', 'contactViewQuotaTotal': 9}",
+                        "description": "手机号以及适用时的剩余直租查看次数",
                         "schema": {
                             "allOf": [
                                 {
@@ -4328,8 +4797,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "additionalProperties": true
+                                            "$ref": "#/definitions/center.houseMobileResponse"
                                         }
                                     }
                                 }
@@ -4341,7 +4809,7 @@ const docTemplate = `{
         },
         "/center/house/my": {
             "post": {
-                "description": "[变更接口] 返回微信资料、返佣金额、已上架数量和剩余可上架数量。",
+                "description": "返回微信资料、返佣金额、已上架数量和剩余可上架数量。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4351,7 +4819,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 我的房源列表",
+                "summary": "[本期变更] 我的房源列表",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -4403,9 +4871,35 @@ const docTemplate = `{
                 }
             }
         },
-        "/center/house/share": {
+        "/center/house/private-phone": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 获取本人录入的私有房东电话",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "房源 ID",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
             "post": {
-                "description": "[新增接口] 为当前登录用户生成 7 天有效的房源地图分享 token。",
+                "description": "仅有找房超市权限的录入人可以保存或清除；空字符串表示清除。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4415,7 +4909,132 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 创建我的房源地图分享链接",
+                "summary": "[本期新增] 保存找房超市私有房东电话",
+                "parameters": [
+                    {
+                        "description": "房源和电话",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.privateLandlordPhoneRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "本人录入的私有电话",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.privateLandlordPhoneResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/promote": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 开启、取消或替换房源推广",
+                "parameters": [
+                    {
+                        "description": "推广参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.HousePromotionReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/refresh": {
+            "post": {
+                "description": "刷新在架房源，到期时间按当前时间重新计算（默认 15 天）。不消耗任何额度。房东直租房源长期展示，不支持刷新。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 刷新房源，续一个完整的展示窗口",
+                "parameters": [
+                    {
+                        "description": "参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.HouseRefreshReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "新的到期时间",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.refreshResourceResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/house/share": {
+            "post": {
+                "description": "为当前登录用户生成 7 天有效的房源地图分享 token。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "创建我的房源地图分享链接",
                 "parameters": [
                     {
                         "description": "分享参数",
@@ -4454,14 +5073,14 @@ const docTemplate = `{
         },
         "/center/house/share/list": {
             "post": {
-                "description": "[变更接口] 地图点位点击后调用，仍然通过 ZincSearch 按 owner + xiaoqu_id 过滤，再回表补全房源详情。支持筛选条件。",
+                "description": "地图点位点击后调用，仍然通过 ZincSearch 按 owner + xiaoqu_id 过滤，再回表补全房源详情。支持筛选条件。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 通过分享token和小区ID获取点位下房源列表（支持筛选）",
+                "summary": "[本期变更] 通过分享token和小区ID获取点位下房源列表（支持筛选）",
                 "parameters": [
                     {
                         "description": "分享token、小区ID和筛选条件",
@@ -4515,14 +5134,14 @@ const docTemplate = `{
         },
         "/center/house/share/map": {
             "post": {
-                "description": "[变更接口] 未登录也可访问；先返回按小区聚合后的地图点位，前端点击点位后再调用 /center/house/share/list 查看该小区下的房源。支持筛选条件。",
+                "description": "未登录也可访问；先返回按小区聚合后的地图点位，前端点击点位后再调用 /center/house/share/list 查看该小区下的房源。支持筛选条件。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 通过分享token获取地图点位列表（支持筛选）",
+                "summary": "[本期变更] 通过分享token获取地图点位列表（支持筛选）",
                 "parameters": [
                     {
                         "description": "分享token和筛选条件",
@@ -4598,7 +5217,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "房源上下架 可批量",
+                "summary": "[本期变更] 房源上下架 可批量",
                 "parameters": [
                     {
                         "description": "参数",
@@ -4619,14 +5238,14 @@ const docTemplate = `{
         },
         "/center/house/view": {
             "get": {
-                "description": "[变更接口] 房东房源详情页不再返回门牌号，避免地址暴露过细。",
+                "description": "房东房源详情页不再返回门牌号，避免地址暴露过细。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 查看房源详情（房东房源隐藏门牌号）",
+                "summary": "[本期变更] 查看房源详情（房东房源隐藏门牌号）",
                 "parameters": [
                     {
                         "type": "string",
@@ -4660,14 +5279,14 @@ const docTemplate = `{
         },
         "/center/house/xiaoquAgg": {
             "post": {
-                "description": "[变更接口] 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。",
+                "description": "支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "[变更] 地图聚合查询房源小区列表",
+                "summary": "[本期变更] 地图聚合查询房源小区列表",
                 "parameters": [
                     {
                         "description": "查询条件",
@@ -4681,7 +5300,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "返回小区列表 包含每个小区的房源数量（聚合）",
+                        "description": "返回小区列表，num 为房源数量",
                         "schema": {
                             "allOf": [
                                 {
@@ -4706,7 +5325,7 @@ const docTemplate = `{
         },
         "/center/house/xiaoquAggList": {
             "post": {
-                "description": "[变更接口] 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。",
+                "description": "支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4716,7 +5335,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 地图查询指定条件房源列表",
+                "summary": "[本期变更] 地图查询指定条件房源列表",
                 "parameters": [
                     {
                         "description": "查询条件",
@@ -4768,6 +5387,133 @@ const docTemplate = `{
                 }
             }
         },
+        "/center/house/xiaoquPromotionAgg": {
+            "post": {
+                "description": "使用与 xiaoquAgg 相同的筛选条件，仅统计推广房源数量；返回字段 num 表示急租数量。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 地图聚合查询小区急租数量",
+                "parameters": [
+                    {
+                        "description": "查询条件",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.ResourceSearch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "返回小区急租数量",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/response.XiaoquRsp"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/identity/profile": {
+            "get": {
+                "description": "返回脱敏姓名、脱敏证件号、核验方式和核验时间。档案不可编辑。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Identity"
+                ],
+                "summary": "[本期新增] 查看实名档案（经纪人）",
+                "responses": {
+                    "200": {
+                        "description": "脱敏实名档案",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/human.IdentityProfile"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/identity/verify": {
+            "post": {
+                "description": "经纪人提交真实姓名及身份证号，先校验格式，再调用实名服务；核验成功才标记实名。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Identity"
+                ],
+                "summary": "[本期新增] 提交实名核验（经纪人）",
+                "parameters": [
+                    {
+                        "description": "真实姓名和身份证号",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.identitySubmitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "脱敏核验结果",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.identitySubmitResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/center/index": {
             "get": {
                 "consumes": [
@@ -4805,19 +5551,419 @@ const docTemplate = `{
                 }
             }
         },
-        "/center/options": {
-            "get": {
-                "description": "[变更接口] 增加房东房源、返佣和团队房源相关筛选项。",
+        "/center/invite/authorize": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "使用手机号授权登录的房东 token 和邀约分享 token 提交；attachments 可提交原图片或本邀约上传的图片，未传沿用，空对象清空，目前最多 9 张。授权后待审核。",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 获取房源筛选选项",
+                "summary": "[本期新增] 房东授权房源",
+                "parameters": [
+                    {
+                        "description": "房东授权参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.AuthorizeRequest"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "结果",
+                        "description": "授权结果",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.inviteAuthorizeResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/cancel": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 经纪人取消邀约",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/center/invite/create": {
+            "post": {
+                "description": "经纪人需实名且具备邀约资格；提交房源信息或传已有邀约 ID 重新发起，分享 token 有效期 48 小时。房东授权后创建房源。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 经纪人创建房东邀约",
+                "parameters": [
+                    {
+                        "description": "参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.InviteCreateReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "邀约编号和分享token",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.inviteCreateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/image": {
+            "post": {
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 房东通过有效邀约上传房源图片",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "邀约 token",
+                        "name": "token",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "图片",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/list": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "查询当前经纪人发起的邀约；返回房源摘要、状态以及被查看和被联系的聚合次数，不返回查看人或联系人的身份信息。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 经纪人邀请记录",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "状态",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，上限100",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.inviteListData"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/phone": {
+            "post": {
+                "description": "校验邀约并通过微信授权获取手机号，识别或创建房东账号，返回脱敏手机号和房东登录 token；此时不发布房源。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 邀约房东手机号授权并登录",
+                "parameters": [
+                    {
+                        "description": "邀约和微信授权参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.InvitePhoneAuthReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "脱敏手机号和房东token",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.invitePhoneAuthResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/public": {
+            "get": {
+                "description": "凭分享 token 回显邀约、房源和已有图片；不返回手机号。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[本期新增] 按分享token获取授权页数据",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "分享token",
+                        "name": "token",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "授权页数据",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.invitePublicResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/invite/resubmit": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "修改被驳回的邀约房源并重新提交审核",
+                "parameters": [
+                    {
+                        "description": "被驳回房源修改内容",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.InviteRejectedResubmitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/center/membership/center": {
+            "get": {
+                "description": "一次返回当前会员、各权益总量/已用/剩余、批次明细、即将到期提醒、套餐对比和可购买的独立包。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Membership"
+                ],
+                "summary": "[本期新增] 会员中心",
+                "responses": {
+                    "200": {
+                        "description": "会员中心",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/membership.CenterView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/membership/feature": {
+            "get": {
+                "description": "返回 membershipEnabled，默认 false，供小程序控制会员中心入口展示；不影响已发放权益。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Membership"
+                ],
+                "summary": "[本期新增] 获取会员中心入口状态",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.membershipFeatureResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/membership/usage": {
+            "get": {
+                "description": "只返回各权益的总量、已用、剩余，以及会员额度和独立包额度分开的剩余量。比会员中心轻，供\"我的房源\"这类页面用。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Membership"
+                ],
+                "summary": "[本期新增] 会员权益剩余量",
+                "responses": {
+                    "200": {
+                        "description": "权益剩余量",
                         "schema": {
                             "allOf": [
                                 {
@@ -4829,15 +5975,119 @@ const docTemplate = `{
                                         "data": {
                                             "type": "object",
                                             "additionalProperties": {
-                                                "type": "object",
-                                                "additionalProperties": {
-                                                    "type": "string"
-                                                }
+                                                "$ref": "#/definitions/membership.EntitlementSummary"
                                             }
                                         }
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/options": {
+            "get": {
+                "description": "增加房东房源、返佣和团队房源相关筛选项。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "获取房源筛选选项",
+                "responses": {
+                    "200": {
+                        "description": "筛选项和团队房源权限",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": true
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/popup/active": {
+            "get": {
+                "description": "按受众和每人展示次数筛选。返回 null 表示不弹。同一会话重复调用不重复计数。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Popup"
+                ],
+                "summary": "[本期新增] 获取当前可展示的弹窗",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "本次打开的会话标识，不传则服务端生成",
+                        "name": "sessionId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "弹窗内容，data 为 null 表示不弹",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.activePopupResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/center/popup/close": {
+            "post": {
+                "description": "用会话标识定位展示记录。幂等，重复调用不报错。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Popup"
+                ],
+                "summary": "[本期新增] 记录用户关闭弹窗",
+                "parameters": [
+                    {
+                        "description": "弹窗版本和会话标识",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.popupCloseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "记录成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
                         }
                     }
                 }
@@ -4880,7 +6130,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "[新增接口] 小程序前端回传微信昵称、头像和用户补录的微信号，统一写入 sys_users。",
+                "description": "小程序前端回传微信昵称、头像和用户补录的微信号，统一写入 sys_users。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4890,7 +6140,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 小程序设置微信资料",
+                "summary": "小程序设置微信资料",
                 "parameters": [
                     {
                         "description": "微信昵称、头像、微信号",
@@ -4929,7 +6179,7 @@ const docTemplate = `{
         },
         "/center/reward/apply": {
             "post": {
-                "description": "[新增接口] 申请人提交房源和备注后，后端会自动补齐申请人/发布人的手机号和微信号快照；同一个用户对同一套房源只能申请一次。",
+                "description": "申请人提交房源和备注后，后端会自动补齐申请人/发布人的手机号和微信号快照；同一个用户对同一套房源只能申请一次。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4939,7 +6189,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 发起出房有礼申请",
+                "summary": "发起出房有礼申请",
                 "parameters": [
                     {
                         "description": "申请参数",
@@ -4978,7 +6228,7 @@ const docTemplate = `{
         },
         "/center/reward/my/list": {
             "post": {
-                "description": "[新增接口] 申请人查看自己发起的申请记录列表，支持按发布人确认状态和后台审核状态筛选。",
+                "description": "申请人查看自己发起的申请记录列表，支持按发布人确认状态和后台审核状态筛选。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4988,7 +6238,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 申请人查看我的申请有礼记录",
+                "summary": "申请人查看我的申请有礼记录",
                 "parameters": [
                     {
                         "description": "查询参数",
@@ -5042,7 +6292,7 @@ const docTemplate = `{
         },
         "/center/reward/publisher/action": {
             "post": {
-                "description": "[新增接口] 发布人确认后，申请单才会进入后台审核状态。",
+                "description": "发布人确认后，申请单才会进入后台审核状态。",
                 "consumes": [
                     "application/json"
                 ],
@@ -5052,7 +6302,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 发布人确认或拒绝出房有礼申请",
+                "summary": "发布人确认或拒绝出房有礼申请",
                 "parameters": [
                     {
                         "description": "操作参数",
@@ -5091,7 +6341,7 @@ const docTemplate = `{
         },
         "/center/reward/publisher/list": {
             "post": {
-                "description": "[新增接口] 房源发布人查看自己的申请单列表，不等同于后台总审核池。",
+                "description": "房源发布人查看自己的申请单列表，不等同于后台总审核池。",
                 "consumes": [
                     "application/json"
                 ],
@@ -5101,7 +6351,7 @@ const docTemplate = `{
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 发布人查看出房有礼审核列表",
+                "summary": "发布人查看出房有礼审核列表",
                 "parameters": [
                     {
                         "description": "查询参数",
@@ -5155,14 +6405,14 @@ const docTemplate = `{
         },
         "/center/reward/recent": {
             "get": {
-                "description": "[新增接口] 基于 /center/house/mobile 的联系方式点击记录，返回当前登录用户最近 2 个月内最近联系过的房源发布人；结果按“联系电话 + 状态”去重，同一个电话在不同状态下会分别保留最近一次联系记录。",
+                "description": "基于 /center/house/mobile 的联系方式点击记录，返回当前登录用户最近 2 个月内最近联系过的房源发布人；结果按“联系电话 + 状态”去重，同一个电话在不同状态下会分别保留最近一次联系记录。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[新增] 获取最近联系过的房源发布人记录",
+                "summary": "获取最近联系过的房源发布人记录",
                 "responses": {
                     "200": {
                         "description": "最近联系记录",
@@ -5194,17 +6444,17 @@ const docTemplate = `{
         },
         "/center/type/options": {
             "get": {
-                "description": "[变更接口] 增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。",
+                "description": "增加房东房源类型，以及协助对接房东、可带看分佣等亮点选项。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "[变更] 获取新版房型筛选选项",
+                "summary": "获取新版房型筛选选项",
                 "responses": {
                     "200": {
-                        "description": "结果",
+                        "description": "房型和筛选项",
                         "schema": {
                             "allOf": [
                                 {
@@ -6113,6 +7363,7 @@ const docTemplate = `{
         },
         "/house/approvalState": {
             "post": {
+                "description": "state=2 时必须提供 rejectReasonCode；选择 other 时必须填写 rejectReasonText。",
                 "consumes": [
                     "application/json"
                 ],
@@ -6122,7 +7373,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "批量审核房源",
+                "summary": "[本期变更] 批量审核房源",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -6141,6 +7392,1596 @@ const docTemplate = `{
                 }
             }
         },
+        "/house/audit/indexSyncStatus": {
+            "get": {
+                "description": "查单套房源的索引同步状态。规格 §10.1 要求同步状态可查：事务提交后索引由补偿任务异步重试，运营需要能回答\"这套房源为什么搜不到\"。没有记录表示没有待补偿的同步。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "[本期新增] 房源索引同步状态",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "房源 ID",
+                        "name": "resourceId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "同步状态，为 null 表示无待补偿记录",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.resourceIndexSyncResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/audit/list": {
+            "get": {
+                "description": "按对象、事件类型、操作人、来源和时间区间翻审计记录。objectId 需配合 objectType 使用，单传 ID 会被忽略（各表 ID 不通用）。时间区间为半开 [start, end)，日期格式 2006-01-02。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "[本期新增] 操作记录列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "对象类型",
+                        "name": "objectType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "对象 ID，需配合 objectType",
+                        "name": "objectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "事件类型",
+                        "name": "eventType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "操作人 ID",
+                        "name": "operatorId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "来源：api/admin/timer/migrate",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "原因",
+                        "name": "reason",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求 ID",
+                        "name": "requestId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始日期 2006-01-02",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 2006-01-02（含当日）",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，上限 200",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作记录",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/audit.AuditEvent"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/audit/timeline": {
+            "get": {
+                "description": "取单个对象的完整事件时间线，按发生时间正序返回，不分页。排查\"这套房源经历了什么\"用这个接口。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "[本期新增] 对象操作时间线",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "对象类型",
+                        "name": "objectType",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "对象 ID",
+                        "name": "objectId",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "条数上限，默认 200，最大 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "事件时间线",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.auditTimelineResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/create": {
+            "post": {
+                "description": "指定已存在的管理员用户 ID 或手机号；管理员自动成为公司成员。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 后台新增公司",
+                "parameters": [
+                    {
+                        "description": "公司名称和管理员",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminCreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.companyAdminCreateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/joinRequests": {
+            "post": {
+                "description": "仅查看当前公司管理员所属公司的申请和邀请。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 公司管理员查看加入申请和邀请",
+                "parameters": [
+                    {
+                        "description": "分页和状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminJoinListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/membership.CompanyInvitationView"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/list": {
+            "get": {
+                "description": "按公司名和状态翻公司列表，带各公司成员数。status 为空时返回全部状态（含停用）——后台必须能找到停用的公司，不然停用之后就没法重新启用。这一点和经纪人侧的可选公司列表不同，那里只返回启用中的（R-27）。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 公司列表（后台）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "公司名模糊匹配",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态，空=全部",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，上限 100",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "公司列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/membership.CompanyAdminView"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/member/invite": {
+            "post": {
+                "description": "创建待审批邀请，公司管理员审批通过后加入公司。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 后台发起公司成员邀请",
+                "parameters": [
+                    {
+                        "description": "公司和用户",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminMemberRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.companyAdminInviteResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/member/remove": {
+            "post": {
+                "description": "指定公司和用户，不能移除公司管理员。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 后台移除公司成员",
+                "parameters": [
+                    {
+                        "description": "公司和用户",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminMemberRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/members": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 后台查看公司成员",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "公司 ID",
+                        "name": "companyId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/membership.MemberView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/review": {
+            "post": {
+                "description": "仅公司管理员可审核本公司的申请；通过后加入公司。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 公司管理员审核加入申请和邀请",
+                "parameters": [
+                    {
+                        "description": "申请ID和审核结果",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminReviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/company/admin/status": {
+            "post": {
+                "description": "状态为 active 或 disabled；停用不影响已有成员。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "CompanyAdmin"
+                ],
+                "summary": "[本期新增] 后台启用或停用公司",
+                "parameters": [
+                    {
+                        "description": "公司和状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.companyAdminStatusRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "msg": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/feature/list": {
+            "get": {
+                "description": "返回全部开关。数据库里没有记录的键用代码里的默认值补齐，所以列表永远是完整的。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "FeatureSwitch"
+                ],
+                "summary": "[本期新增] 查询功能开关",
+                "responses": {
+                    "200": {
+                        "description": "开关列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/feature.FeatureSwitch"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/feature/toggle": {
+            "post": {
+                "description": "关闭只拒绝新操作，不影响已有记录（R-22）。修改会写审计。改动在本实例立即生效，其他实例最多 30 秒。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "FeatureSwitch"
+                ],
+                "summary": "[本期新增] 修改功能开关",
+                "parameters": [
+                    {
+                        "description": "开关标识和状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.featureToggleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作结果",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/identity/admin/delete": {
+            "post": {
+                "description": "删除一条实名记录，供运营处理认证错误。操作人取自登录态，不读请求体——请求体里的操作人可以被伪造，审计里就会记成别人干的。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IdentityAdmin"
+                ],
+                "summary": "[本期新增] 删除实名记录（后台）",
+                "parameters": [
+                    {
+                        "description": "实名记录 ID",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.GetById"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "msg": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/identity/admin/list": {
+            "get": {
+                "description": "按用户、身份类型、认证结果、脱敏姓名和时间区间翻实名记录。返回脱敏姓名、脱敏证件号和对应账号手机号；真实姓名字段不会返回，证件号明文从未入库。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IdentityAdmin"
+                ],
+                "summary": "[本期新增] 实名记录列表（后台）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户 ID",
+                        "name": "userId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "身份类型：agent/landlord",
+                        "name": "identityType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "认证结果",
+                        "name": "result",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "脱敏姓名前缀，如「张」",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始日期 2006-01-02",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 2006-01-02（含当日）",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，上限 100",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "实名记录列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/human.IdentityVerification"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/invite/admin/list": {
+            "get": {
+                "description": "按状态、邀约人、房源和时间区间翻邀约记录，同时返回各状态数量。过期（expired）与角色冲突失败（failed）分开统计，不合并（R-25）。时间区间为半开 [start, end)，日期格式 2006-01-02。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "InviteAdmin"
+                ],
+                "summary": "[本期新增] 邀约列表（后台）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "状态",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "邀约人 ID",
+                        "name": "inviterUserId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "房源 ID",
+                        "name": "resourceId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "小区名称",
+                        "name": "xiaoqu",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "门牌号",
+                        "name": "doorNo",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "房东授权手机号",
+                        "name": "authorizedPhone",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "邀约人手机号",
+                        "name": "inviterPhone",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始日期 2006-01-02",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 2006-01-02（含当日）",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，上限 100",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "邀约列表与状态汇总",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.inviteAdminListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/invite/admin/qualification": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "InviteAdmin"
+                ],
+                "summary": "[本期新增] 设置经纪人的邀约资格",
+                "parameters": [
+                    {
+                        "description": "资格设置",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.InviteQualificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/landlordDirect/addWechat": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "标记房东直租房源是否已添加微信",
+                "parameters": [
+                    {
+                        "description": "房源和添加微信状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.landlordDirectWechatRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/landlordDirect/all": {
+            "post": {
+                "description": "服务端固定筛选 source_type=landlord_direct 后再分页，支持审核状态、上架状态和编辑时间筛选。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "[本期新增] 后台房东直租房源全部列表",
+                "parameters": [
+                    {
+                        "description": "分页和筛选条件",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.SearchNameResource"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/response.LandlordDirectReviewResponse"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/landlordDirect/list": {
+            "post": {
+                "description": "服务端固定筛选 source_type=landlord_direct 和待审核状态后再分页，支持上架状态和编辑时间筛选。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "[本期新增] 后台房东直租房源审核列表",
+                "parameters": [
+                    {
+                        "description": "分页和筛选条件",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.SearchNameResource"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/response.LandlordDirectReviewResponse"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/disable": {
+            "post": {
+                "description": "停用指定收款对应的会员/权益包；保留收款记录。已用权益不返还，额度不足时按最近上架/推广优先下架或取消推广。必须填写原因。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 立即停用会员权益",
+                "parameters": [
+                    {
+                        "description": "收款ID和停用原因",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.membershipDisableRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/list": {
+            "post": {
+                "description": "按手机号和状态分页返回每笔会员/独立权益包开通，权益数量使用开通时实际发放快照，不读取当前商品默认配置。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 会员及权益开通列表",
+                "parameters": [
+                    {
+                        "description": "手机号、状态和分页参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.membershipAdminListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/membership.AdminGrantListItem"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/package/save": {
+            "post": {
+                "description": "按编码新增或更新。录房包和直租查看包都走这个接口，由 entitlementType 区分。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 保存独立权益包配置",
+                "parameters": [
+                    {
+                        "description": "权益包配置",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/membership.MembershipBenefitPackage"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/house/membership/payment": {
+            "post": {
+                "description": "后台登记线下收款并发放权益。productType 为 membership（会员套餐）或 package（独立权益包）。默认 productCode：membership 可用 free、basic、premium；package 可用 publish_pack_10、landlord_contact_5、promotion_pack_10，实际商品以 /house/membership/product/list 返回为准。会员套餐可通过 rentContactQuota、publishQuota、promotionQuota 覆盖本次发放额度，不传沿用商品配置，0 表示不发放该项。独立权益包可通过 quantity 覆盖本次数量，必须大于 0；不传沿用商品配置。amount 单位为分；paymentDate 和 startsAt 格式为 YYYY-MM-DD，startsAt 可省略；durationDays 为 0 时采用商品配置时长。相同 idempotencyKey 重试返回原结果。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 开通会员权益",
+                "parameters": [
+                    {
+                        "description": "收款和权益发放参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.paymentRegisterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "收款单、会员实例或权益批次及幂等状态",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/membership.GrantResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/payment/cancel": {
+            "post": {
+                "description": "作废不删记录，生成反向权益流水。已被使用过的权益不允许作废，需转人工处理。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 作废线下收款",
+                "parameters": [
+                    {
+                        "description": "作废收款参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.paymentCancelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "作废结果",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/payment/list": {
+            "post": {
+                "description": "R-26 的数据来源，按实际收款日期倒序。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 收款记录查询",
+                "parameters": [
+                    {
+                        "description": "收款查询参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.paymentListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "收款记录",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/membership.OfflinePayment"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/plan/save": {
+            "post": {
+                "description": "按编码新增或更新。改配置只影响新购买实例，已购买的用户读自己的套餐快照。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 保存会员套餐配置",
+                "parameters": [
+                    {
+                        "description": "套餐配置",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/membership.MembershipLevelPackage"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/house/membership/product/list": {
+            "get": {
+                "description": "返回会员套餐和独立权益包的全部配置（含已下架），供后台编辑。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 商品配置列表",
+                "responses": {
+                    "200": {
+                        "description": "会员套餐和权益包配置",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.membershipProductList"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/membership/user": {
+            "get": {
+                "description": "返回该用户的会员实例、各权益汇总和批次明细，供客服排查「为什么我的额度不够」。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "MembershipAdmin"
+                ],
+                "summary": "[本期新增] 查看某个用户的权益明细",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "用户ID",
+                        "name": "userId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "会员、权益汇总和权益批次明细",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/membership.CenterView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/popup/list": {
+            "get": {
+                "description": "按版本倒序返回历史配置。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "PopupAdmin"
+                ],
+                "summary": "[本期新增] 弹窗版本列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "版本列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.PageResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/popup/save": {
+            "post": {
+                "description": "每次保存生成新版本，展示次数按版本重新计数（R-23）。启用新版本会自动停用旧版本。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "PopupAdmin"
+                ],
+                "summary": "[本期新增] 保存弹窗版本",
+                "parameters": [
+                    {
+                        "description": "弹窗配置",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.popupSaveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "保存后的弹窗版本",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/resource.popupModelResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/popup/toggle": {
+            "post": {
+                "description": "启用某版本会自动停用其他版本——同一时间只有一个弹窗在投。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "PopupAdmin"
+                ],
+                "summary": "[本期新增] 启用或停用弹窗版本",
+                "parameters": [
+                    {
+                        "description": "弹窗版本和启用状态",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.popupToggleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作结果",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/house/state": {
             "post": {
                 "consumes": [
@@ -6152,7 +8993,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "房源上下架 可批量",
+                "summary": "[本期变更] 房源上下架 可批量",
                 "parameters": [
                     {
                         "description": "分页获取API列表",
@@ -6167,6 +9008,100 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK"
+                    }
+                }
+            }
+        },
+        "/house/statistics/dashboard": {
+            "post": {
+                "description": "按日期区间返回新增/活跃经纪人、新增房源、浏览、联系方式点击、邀约发出/授权/过期、有效会员和收款汇总。邀约过期只算 expired，角色冲突的 failed 不计入（R-25）。收款只汇总有效的后台登记记录（R-26）。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Statistics"
+                ],
+                "summary": "[本期新增] 数据中心统计",
+                "parameters": [
+                    {
+                        "description": "开始和结束日期，格式 2006-01-02",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.dashboardRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "统计结果",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/statistics.Dashboard"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/house/xiaoqu": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "获取小区列表",
+                "parameters": [
+                    {
+                        "description": "页码, 每页大小",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.SearchXiaoqu"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "分页列表,返回包括列表,总数,页码,每页数量",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.PageResult"
+                                        },
+                                        "msg": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
                     }
                 }
             }
@@ -6723,6 +9658,295 @@ const docTemplate = `{
                                     "properties": {
                                         "msg": {
                                             "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/landlord/house/edit": {
+            "post": {
+                "description": "房东可修改本人房源租金、图片（最多 6 张）及佣金；保存不改变房源上下架及审核状态。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 房东编辑自己的房源",
+                "parameters": [
+                    {
+                        "description": "参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.LandlordEditRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/landlord/house/my": {
+            "post": {
+                "description": "只返回该房东名下的直租房源，带派生状态标签（待审核/已上架/已下架/未通过）和佣金信息。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 房东查看自己的房源列表",
+                "parameters": [
+                    {
+                        "description": "分页参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.PageInfo"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "房东房源列表",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/house.LandlordResourceItem"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/landlord/house/offShelf": {
+            "post": {
+                "description": "签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 房东下架自己的房源",
+                "parameters": [
+                    {
+                        "description": "参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.LandlordOffShelfRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/landlord/house/upload": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "房东编辑房源图片上传",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "房源图片",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/landlord/identity/profile": {
+            "get": {
+                "description": "返回脱敏姓名、脱敏证件号、核验方式和核验时间。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 查看实名档案（房东）",
+                "responses": {
+                    "200": {
+                        "description": "脱敏实名档案",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/human.IdentityProfile"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/landlord/identity/verify": {
+            "post": {
+                "description": "房东提交真实姓名及身份证号进行实名核验；房东授权发布不强制实名。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 提交实名核验（房东）",
+                "parameters": [
+                    {
+                        "description": "真实姓名和身份证号",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/center.identitySubmitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "脱敏核验结果",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.identitySubmitResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/landlord/logout": {
+            "post": {
+                "description": "作废当前房东 token。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 房东退出登录",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/landlord/profile": {
+            "get": {
+                "description": "返回实名状态和脱敏后的对外电话，不返回对外电话明文。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 房东查看自己的档案",
+                "responses": {
+                    "200": {
+                        "description": "房东档案",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/center.landlordProfileResponse"
                                         }
                                     }
                                 }
@@ -9642,7 +12866,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "[变更接口] 支持编辑微信资料、找房超市标识、上架额度和联系方式查看次数。",
+                "description": "支持编辑微信资料、找房超市标识、上架额度和联系方式查看次数。",
                 "consumes": [
                     "application/json"
                 ],
@@ -9652,7 +12876,7 @@ const docTemplate = `{
                 "tags": [
                     "SysUser"
                 ],
-                "summary": "[变更] 设置用户信息",
+                "summary": "设置用户信息",
                 "parameters": [
                     {
                         "description": "ID, 用户名, 昵称, 头像链接",
@@ -9747,14 +12971,14 @@ const docTemplate = `{
         },
         "/user/admin_register": {
             "post": {
-                "description": "[变更接口] 新增找房超市标识、上架额度和联系方式查看次数字段。",
+                "description": "新增找房超市标识、上架额度和联系方式查看次数字段。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "SysUser"
                 ],
-                "summary": "[变更] 用户注册账号",
+                "summary": "用户注册账号",
                 "parameters": [
                     {
                         "description": "用户名, 昵称, 密码, 角色ID",
@@ -10101,14 +13325,14 @@ const docTemplate = `{
         },
         "/user/saler_register": {
             "post": {
-                "description": "[变更接口] 新增找房超市标识、上架额度和联系方式查看次数字段。",
+                "description": "新增找房超市标识、上架额度和联系方式查看次数字段。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 经纪人用户注册",
+                "summary": "经纪人用户注册",
                 "parameters": [
                     {
                         "description": "用户名, 昵称, 密码, 角色ID",
@@ -10252,7 +13476,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "[变更接口] 支持编辑微信资料、找房超市标识、上架额度和联系方式查看次数。",
+                "description": "支持编辑微信资料、找房超市标识、上架额度和联系方式查看次数。",
                 "consumes": [
                     "application/json"
                 ],
@@ -10262,7 +13486,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin"
                 ],
-                "summary": "[变更] 设置经纪人用户信息",
+                "summary": "设置经纪人用户信息",
                 "parameters": [
                     {
                         "description": "ID, 用户名, 昵称, 头像链接",
@@ -10302,16 +13526,20 @@ const docTemplate = `{
         },
         "/wx/getMobile": {
             "post": {
+                "description": "沿用微信登录与手机号授权参数，识别已有经纪人或房东并返回对应角色 token；普通登录不创建账号。user 的字段由 role 决定，经纪人为 SysUser，房东为 WxUser。",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "手机号快速验证 , 向用户发起手机号申请，并且必须经过用户同意",
+                "summary": "[本期变更] 微信手机号授权登录",
                 "parameters": [
                     {
-                        "description": "微信手机号授权code",
+                        "description": "微信登录及手机号授权参数",
                         "name": "data",
                         "in": "body",
                         "required": true,
@@ -10322,7 +13550,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "用户、角色、token 和过期时间；user 字段根据 role 返回经纪人或房东资料",
                         "schema": {
                             "allOf": [
                                 {
@@ -10332,10 +13560,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "string"
-                                        },
-                                        "msg": {
-                                            "type": "string"
+                                            "$ref": "#/definitions/system.wxLoginResponse"
                                         }
                                     }
                                 }
@@ -10347,16 +13572,20 @@ const docTemplate = `{
         },
         "/wx/login": {
             "post": {
+                "description": "通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。本地 Apifox 测试码场景可省略 code，user 的字段由 role 决定。",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Center"
                 ],
-                "summary": "用户登录",
+                "summary": "[本期变更] 经纪人和房东统一微信登录",
                 "parameters": [
                     {
-                        "description": "手机号，短信验证码, 临时登陆凭证code",
+                        "description": "登录参数",
                         "name": "data",
                         "in": "body",
                         "required": true,
@@ -10367,7 +13596,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "返回包括用户信息,token,过期时间",
+                        "description": "用户、角色、token 和过期时间；user 字段根据 role 返回经纪人或房东资料",
                         "schema": {
                             "allOf": [
                                 {
@@ -10377,10 +13606,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/response.LoginResponse"
-                                        },
-                                        "msg": {
-                                            "type": "string"
+                                            "$ref": "#/definitions/system.wxLoginResponse"
                                         }
                                     }
                                 }
@@ -10553,6 +13779,660 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "audit.AuditEvent": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "afterState": {
+                    "type": "string"
+                },
+                "beforeState": {
+                    "description": "BeforeState / AfterState 前后状态。\n规格明确要求记录前后状态——只记\"下架了\"没法判断这次操作是否真的生效，\n也看不出重复操作（两条都是 on_shelf → off_shelf 说明有一条是无效重试）。",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "detail": {
+                    "description": "Detail 补充信息（JSON）。\n\n刻意是自由格式：不同事件要记的东西差别很大（下架要记签约周期，\n权益到期要记批次 ID 和迁移结果）。为每种事件加专用列会让这张表\n长出几十个大部分为空的字段，而且每加一种事件都要改表结构。\n\n代价是不能按 Detail 内容做索引查询。可以接受——审计是按对象\n和时间查的，Detail 只在打开单条记录时看。",
+                    "type": "string"
+                },
+                "eventType": {
+                    "description": "EventType 事件类型，取值见 Event*。",
+                    "type": "string"
+                },
+                "objectId": {
+                    "type": "integer"
+                },
+                "objectType": {
+                    "description": "ObjectType / ObjectID 被操作的对象。\n分成两个字段而不是拼成字符串：按对象查历史是最主要的查询方式\n（\"这套房源经历了什么\"），拼字符串没法走索引。",
+                    "type": "string"
+                },
+                "occurredAt": {
+                    "description": "OccurredAt 事件发生时间。\n\n和 CreatedAt 分开：补写历史审计时（比如迁移脚本回填）\nCreatedAt 是写入时间，而统计和排查要的是动作真正发生的时间。",
+                    "type": "string"
+                },
+                "operatorId": {
+                    "description": "OperatorID 操作人。系统动作为 0。\n\n必须配合 OperatorType 一起读：经纪人 ID 来自 sys_users，\n房东 ID 来自 wx_users，两张表各自自增，ID 会撞。\n只存 OperatorID 的话，审计记录里的\"用户 123\"指谁是不确定的。",
+                    "type": "integer"
+                },
+                "operatorType": {
+                    "description": "OperatorType 操作人类型，取值见 Operator*。",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason 原因码，ReasonText 原因文本。\n原因码用于统计（后台要按下架原因分组），文本用于展示。",
+                    "type": "string"
+                },
+                "reasonText": {
+                    "type": "string"
+                },
+                "requestId": {
+                    "description": "RequestID 请求号，用于把一次请求里的多条审计串起来（规格 §8.2 要求）。\n系统动作填任务的单轮标识。",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source 触发来源，取值见 Source*。\n\n和 OperatorType 不是一回事：后台运营下架是 operator=admin + source=admin，\n定时任务下架是 operator=system + source=timer，\n而经纪人自己在小程序下架是 operator=agent + source=api。\n合成一个字段的话，\"运营在后台点的\"和\"任务自动跑的\"就分不开了，\n而这正是追责时第一个要问的问题。",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                }
+            }
+        },
+        "center.InviteCreateReq": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "$ref": "#/definitions/common.AttachmentMap"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "inviteId": {
+                    "description": "InviteID 可选；传入本人已有邀约 ID 时基于该邀约重新发起。",
+                    "type": "integer"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "promiseAccepted": {
+                    "type": "boolean"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "xiaoquId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "center.InvitePhoneAuthReq": {
+            "type": "object",
+            "required": [
+                "mobileCode",
+                "openidCode",
+                "shareToken"
+            ],
+            "properties": {
+                "mobileCode": {
+                    "type": "string"
+                },
+                "openidCode": {
+                    "type": "string"
+                },
+                "shareToken": {
+                    "type": "string"
+                }
+            }
+        },
+        "center.activePopupResponse": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "$ref": "#/definitions/popup.Content"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "sessionId": {
+                    "description": "SessionID 本次展示的会话标识。\n\n必须回传给前端：关闭接口要用同一个会话标识才能命中同一条展示记录。\n让前端自己生成也行，但那样\"前端没传\"和\"前端传了新的\"无法区分，\n服务端会把一次打开记成两次展示。",
+                    "type": "string"
+                },
+                "shownCount": {
+                    "description": "ShownCount 这个用户已经看过这个版本几次（含本次）。",
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "center.companyApplyRequest": {
+            "type": "object",
+            "required": [
+                "companyId",
+                "name",
+                "phone"
+            ],
+            "properties": {
+                "companyId": {
+                    "description": "CompanyID 申请加入的公司 ID。",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name 申请人姓名。",
+                    "type": "string"
+                },
+                "phone": {
+                    "description": "Phone 申请人联系电话。",
+                    "type": "string"
+                },
+                "remark": {
+                    "description": "Remark 申请备注，最多 255 个字符。",
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "center.companyApplyResponse": {
+            "type": "object",
+            "properties": {
+                "requestId": {
+                    "description": "RequestID 提交成功后生成的加入申请 ID。",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status 当前申请状态，通常为 pending。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.companyDirectAddRequest": {
+            "type": "object",
+            "required": [
+                "phone"
+            ],
+            "properties": {
+                "phone": {
+                    "description": "Phone 已存在的经纪人账号手机号。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.companyInvitationListRequest": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "description": "Page 页码，从 1 开始。",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "PageSize 每页条数。",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status 申请状态筛选；为空时查询全部状态。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.companyInvitationReviewRequest": {
+            "type": "object",
+            "required": [
+                "approve",
+                "requestId"
+            ],
+            "properties": {
+                "approve": {
+                    "description": "Approve 是否批准加入公司。",
+                    "type": "boolean"
+                },
+                "reason": {
+                    "description": "Reason 拒绝原因；批准时可为空。",
+                    "type": "string"
+                },
+                "requestId": {
+                    "description": "RequestID 待审核的申请或邀请 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.companyMemberRequest": {
+            "type": "object",
+            "required": [
+                "userId"
+            ],
+            "properties": {
+                "userId": {
+                    "description": "UserID 经纪人用户 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.contactViewQuotaResponse": {
+            "type": "object",
+            "properties": {
+                "remaining": {
+                    "description": "Remaining 当前剩余的房东电话查看次数。",
+                    "type": "integer"
+                },
+                "unlimited": {
+                    "description": "Unlimited 是否拥有不限次数的查看权益。",
+                    "type": "boolean"
+                }
+            }
+        },
+        "center.createResourceResponse": {
+            "type": "object",
+            "properties": {
+                "resourceId": {
+                    "description": "ResourceID 新建房源 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.houseCallTokenResponse": {
+            "type": "object",
+            "properties": {
+                "callToken": {
+                    "description": "CallToken 联系房东时使用的一次性呼叫凭证。",
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "description": "ExpiresAt 呼叫凭证过期时间。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.houseMobileResponse": {
+            "type": "object",
+            "properties": {
+                "contactViewQuotaTotal": {
+                    "description": "ContactViewQuotaTotal 当前可查看房东联系方式的总次数；不适用时省略。",
+                    "type": "integer"
+                },
+                "mobile": {
+                    "description": "Mobile 房东联系电话。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.identitySubmitRequest": {
+            "type": "object",
+            "required": [
+                "idNumber",
+                "realName"
+            ],
+            "properties": {
+                "idNumber": {
+                    "description": "IDNumber 身份证号码。",
+                    "type": "string"
+                },
+                "realName": {
+                    "description": "RealName 身份证上的真实姓名。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.identitySubmitResponse": {
+            "type": "object",
+            "properties": {
+                "maskedIdNumber": {
+                    "description": "MaskedIDNumber 脱敏后的身份证号码。",
+                    "type": "string"
+                },
+                "realNameMasked": {
+                    "description": "RealNameMasked 脱敏后的姓名。",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status 核验状态。",
+                    "type": "string"
+                },
+                "verified": {
+                    "description": "Verified 本次实名核验是否通过。",
+                    "type": "boolean"
+                },
+                "verifiedAt": {
+                    "description": "VerifiedAt 核验通过时间；未通过时为 null。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.inviteAuthorizeResponse": {
+            "type": "object",
+            "properties": {
+                "result": {
+                    "description": "Result 授权提交结果及新建房源信息。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/house.AuthorizeResult"
+                        }
+                    ]
+                }
+            }
+        },
+        "center.inviteCreateResponse": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "description": "ExpiresAt 邀约失效时间。",
+                    "type": "string"
+                },
+                "inviteId": {
+                    "description": "InviteID 邀约记录 ID。",
+                    "type": "integer"
+                },
+                "inviteNo": {
+                    "description": "InviteNo 邀约编号。",
+                    "type": "string"
+                },
+                "shareToken": {
+                    "description": "ShareToken 分享给房东使用的授权 token。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.inviteListData": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "description": "List 当前页邀约记录。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/house.InviteRecordView"
+                    }
+                },
+                "page": {
+                    "description": "Page 当前页码，从 1 开始。",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "PageSize 每页条数。",
+                    "type": "integer"
+                },
+                "summary": {
+                    "description": "Summary 邀约状态数量汇总；无数据时为 null。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/house.InviteRecordSummary"
+                        }
+                    ]
+                },
+                "total": {
+                    "description": "Total 符合条件的邀约记录总数。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.invitePhoneAuthResponse": {
+            "type": "object",
+            "properties": {
+                "maskedPhone": {
+                    "description": "MaskedPhone 微信授权后返回的脱敏手机号。",
+                    "type": "string"
+                },
+                "token": {
+                    "description": "Token 房东后续操作使用的登录凭证。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.invitePublicResource": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "description": "Attachments 房源图片，按图片类型分组。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/common.AttachmentMap"
+                        }
+                    ]
+                },
+                "doorNo": {
+                    "description": "DoorNo 房源门牌号；授权页展示邀约房源信息。",
+                    "type": "string"
+                },
+                "feature": {
+                    "description": "Feature 房源补充描述。",
+                    "type": "string"
+                },
+                "houseType": {
+                    "description": "HouseType 户型。",
+                    "type": "string"
+                },
+                "price": {
+                    "description": "Price 月租金，单位元。",
+                    "type": "integer"
+                },
+                "rentType": {
+                    "description": "RentType 租赁方式。",
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "description": "Xiaoqu 房源所在小区。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.invitePublicResponse": {
+            "type": "object",
+            "properties": {
+                "canAuthorize": {
+                    "description": "CanAuthorize 当前房东是否仍可提交授权。",
+                    "type": "boolean"
+                },
+                "expiresAt": {
+                    "description": "ExpiresAt 邀约失效时间。",
+                    "type": "string"
+                },
+                "inviteNo": {
+                    "description": "InviteNo 邀约编号。",
+                    "type": "string"
+                },
+                "invitedAt": {
+                    "type": "string"
+                },
+                "inviterCompany": {
+                    "type": "string"
+                },
+                "inviterName": {
+                    "type": "string"
+                },
+                "resource": {
+                    "description": "Resource 邀约房源摘要。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/center.invitePublicResource"
+                        }
+                    ]
+                },
+                "status": {
+                    "description": "Status 邀约状态。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.landlordDirectListRequest": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "description": "Page 页码，从 1 开始；未传时由服务端采用默认值。",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "PageSize 每页条数；未传时由服务端采用默认值。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.landlordDirectListResponse": {
+            "type": "object",
+            "properties": {
+                "contactViewQuota": {
+                    "description": "ContactViewQuota 当前用户查看房东电话的剩余权益。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/center.contactViewQuotaResponse"
+                        }
+                    ]
+                },
+                "list": {
+                    "description": "List 当前页房东直租房源。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/house.LandlordDirectItem"
+                    }
+                },
+                "page": {
+                    "description": "Page 当前页码，从 1 开始。",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "PageSize 每页条数。",
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total 符合条件的房源总数。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.landlordProfileResponse": {
+            "type": "object",
+            "properties": {
+                "firstAuthorizedAt": {
+                    "description": "FirstAuthorizedAt 首次授权发布房源的时间；尚未授权时为 null。",
+                    "type": "string"
+                },
+                "identityStatus": {
+                    "description": "IdentityStatus 实名状态。",
+                    "type": "string"
+                },
+                "identityVerified": {
+                    "description": "IdentityVerified 是否已通过实名核验。",
+                    "type": "boolean"
+                },
+                "publicPhoneMasked": {
+                    "description": "PublicPhoneMasked 房东公开手机号的脱敏值。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.membershipFeatureResponse": {
+            "type": "object",
+            "properties": {
+                "membershipEnabled": {
+                    "description": "MembershipEnabled 是否开放会员中心入口。",
+                    "type": "boolean"
+                }
+            }
+        },
+        "center.myCompanyResponse": {
+            "type": "object",
+            "properties": {
+                "application": {
+                    "description": "Application 当前待审核的申请或邀请；没有时为 null。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/membership.CompanyInvitationView"
+                        }
+                    ]
+                },
+                "company": {
+                    "description": "Company 所属公司；有待审核申请时为申请目标公司，未申请时为 null。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/membership.Company"
+                        }
+                    ]
+                },
+                "isAdmin": {
+                    "description": "IsAdmin 当前用户是否为公司管理员。",
+                    "type": "boolean"
+                },
+                "joinStatus": {
+                    "description": "JoinStatus 加入状态：approved 已加入，pending 待审核，none 未申请。",
+                    "type": "string"
+                },
+                "member": {
+                    "description": "Member 当前用户的公司成员记录；待审核或未申请时为 null。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/membership.CompanyMember"
+                        }
+                    ]
+                }
+            }
+        },
+        "center.popupCloseRequest": {
+            "type": "object",
+            "required": [
+                "sessionId",
+                "version"
+            ],
+            "properties": {
+                "sessionId": {
+                    "description": "SessionID 获取弹窗时返回的会话标识。",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version 弹窗版本号。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.privateLandlordPhoneRequest": {
+            "type": "object",
+            "required": [
+                "phone",
+                "resourceId"
+            ],
+            "properties": {
+                "phone": {
+                    "description": "Phone 房东手机号；传空字符串清除已保存的手机号。",
+                    "type": "string"
+                },
+                "resourceId": {
+                    "description": "ResourceID 房源 ID；必须属于当前经纪人。",
+                    "type": "integer"
+                }
+            }
+        },
+        "center.privateLandlordPhoneResponse": {
+            "type": "object",
+            "properties": {
+                "maskedPhone": {
+                    "description": "MaskedPhone 脱敏手机号，供页面展示。",
+                    "type": "string"
+                },
+                "phone": {
+                    "description": "Phone 当前经纪人录入的完整手机号。",
+                    "type": "string"
+                }
+            }
+        },
+        "center.refreshResourceResponse": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "description": "ExpiresAt 刷新后房源新的展示到期时间。",
+                    "type": "string"
+                }
+            }
+        },
         "common.Attachment": {
             "type": "object",
             "properties": {
@@ -11359,6 +15239,14 @@ const docTemplate = `{
                 "tencent-cos": {
                     "$ref": "#/definitions/config.TencentCOS"
                 },
+                "virtual-call": {
+                    "description": "虚拟号外呼（R-11），未对接供应商时留空即走空实现",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.VirtualCall"
+                        }
+                    ]
+                },
                 "zap": {
                     "$ref": "#/definitions/config.Zap"
                 },
@@ -11514,6 +15402,9 @@ const docTemplate = `{
                 "default": {
                     "type": "string"
                 },
+                "env": {
+                    "type": "string"
+                },
                 "iplimit-count": {
                     "type": "integer"
                 },
@@ -11564,6 +15455,22 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "secret-key": {
+                    "type": "string"
+                }
+            }
+        },
+        "config.VirtualCall": {
+            "type": "object",
+            "properties": {
+                "app-key": {
+                    "description": "AppKey / AppSecret 供应商凭证，到位后填。",
+                    "type": "string"
+                },
+                "app-secret": {
+                    "type": "string"
+                },
+                "provider": {
+                    "description": "Provider 供应商标识，空值表示未对接，走空实现。",
                     "type": "string"
                 }
             }
@@ -11798,6 +15705,44 @@ const docTemplate = `{
                 }
             }
         },
+        "feature.FeatureSwitch": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "changedAt": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Description 说明。关掉之后会发生什么，写给运营看。\n\n这个字段不是装饰：开关的影响面往往不直观（关掉\"邀约\"\n不只是隐藏入口，已发出的邀约还能不能授权是另一回事）。\n没有说明的话运营只能靠猜，或者关掉之后观察用户投诉。",
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "key": {
+                    "description": "Key 开关键，取值见 Key* 常量。唯一索引。\n\n不用自增 ID 作为业务标识：判断点写的是 IsEnabled(KeyInviteEnabled)，\n用 ID 的话每个判断点都得先查一次\"这个功能对应哪个 ID\"。",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name 展示名，给后台列表用。",
+                    "type": "string"
+                },
+                "operatorId": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                }
+            }
+        },
         "github_com_flipped-aurora_gin-vue-admin_server_config.Email": {
             "type": "object",
             "properties": {
@@ -11848,6 +15793,70 @@ const docTemplate = `{
                 },
                 "wxNo": {
                     "description": "微信号",
+                    "type": "string"
+                }
+            }
+        },
+        "house.AuthorizeRequest": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "description": "nil keeps the invited images; an empty map clears them.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/common.AttachmentMap"
+                        }
+                    ]
+                },
+                "commissionAmount": {
+                    "type": "integer"
+                },
+                "commissionEnabled": {
+                    "description": "佣金（R-13）",
+                    "type": "boolean"
+                },
+                "price": {
+                    "description": "房东可改的房源字段",
+                    "type": "integer"
+                },
+                "promiseAccepted": {
+                    "description": "PromiseSnapshot 权利人和房源真实性承诺的快照",
+                    "type": "boolean"
+                },
+                "promiseText": {
+                    "type": "string"
+                },
+                "promiseVersion": {
+                    "type": "string"
+                },
+                "publicPhone": {
+                    "description": "PublicPhone 对外联系电话。可以和授权手机号不同——\n房东可能用自己微信授权，但留家人电话接看房咨询。",
+                    "type": "string"
+                },
+                "shareToken": {
+                    "description": "分享 token 明文",
+                    "type": "string"
+                }
+            }
+        },
+        "house.AuthorizeResult": {
+            "type": "object",
+            "properties": {
+                "authorizedAt": {
+                    "type": "string"
+                },
+                "inviteNo": {
+                    "type": "string"
+                },
+                "maskedPhone": {
+                    "description": "脱敏后的授权手机号",
+                    "type": "string"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "virtualNumber": {
+                    "description": "分配到的虚拟号，功能未开时为空",
                     "type": "string"
                 }
             }
@@ -11982,12 +15991,357 @@ const docTemplate = `{
                 }
             }
         },
+        "house.InviteAdminItem": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "agentPromiseAt": {
+                    "type": "string"
+                },
+                "authorizedAt": {
+                    "type": "string"
+                },
+                "authorizedPhone": {
+                    "type": "string"
+                },
+                "commissionAmount": {
+                    "description": "CommissionAmount 佣金金额。平台不自动结算，只记录。",
+                    "type": "integer"
+                },
+                "commissionEnabled": {
+                    "description": "CommissionEnabled 房东是否给经纪人佣金（R-13）。\n单独一个布尔而不是靠金额判零：金额为 0 和「不给佣金」语义不同，\n前者是填了 0，后者是没选这一项，前端展示也不一样。",
+                    "type": "boolean"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "description": "ExpiresAt 创建时 +48 小时。过期任务按它和 status 一起判断。",
+                    "type": "string"
+                },
+                "failReason": {
+                    "description": "FailReason status = failed 时的原因码。",
+                    "type": "string"
+                },
+                "inviteGroupId": {
+                    "description": "同一房源信息重新发起的邀约使用同一个组，确保只有一个有效邀约。",
+                    "type": "integer"
+                },
+                "inviteNo": {
+                    "description": "InviteNo 对外的邀约编号，给运营和客服报单号用。\n不用自增 ID 对外：ID 连续可枚举，别人能猜出总量。",
+                    "type": "string"
+                },
+                "inviterName": {
+                    "type": "string"
+                },
+                "inviterPhone": {
+                    "type": "string"
+                },
+                "inviterUserId": {
+                    "description": "InviterUserID 发起邀约的经纪人，指向 sys_users.id。",
+                    "type": "integer"
+                },
+                "landlordName": {
+                    "type": "string"
+                },
+                "landlordUserId": {
+                    "description": "LandlordUserID 授权的房东，指向 wx_users.id（不是 sys_users.id）。\n授权前为 0——那时还不知道是谁，甚至账号可能还不存在。",
+                    "type": "integer"
+                },
+                "promiseSnapshot": {
+                    "description": "PromiseSnapshot 权利人和房源真实性承诺的快照（JSON）。\n\n存快照而不是只存一个布尔：承诺文案以后会改版，\n要能证明房东当时勾的是哪个版本的文案。",
+                    "type": "string"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "description": "ResourceID 在房东确认授权、创建房源后才有值。",
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "type": "string"
+                }
+            }
+        },
+        "house.InviteRecordSummary": {
+            "type": "object",
+            "properties": {
+                "contactViewedCount": {
+                    "type": "integer"
+                },
+                "contactedCount": {
+                    "type": "integer"
+                },
+                "viewedCount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "house.InviteRecordView": {
+            "type": "object",
+            "properties": {
+                "authorizedAt": {
+                    "type": "string"
+                },
+                "contactViewedCount": {
+                    "type": "integer"
+                },
+                "contactedCount": {
+                    "type": "integer"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "inviteId": {
+                    "type": "integer"
+                },
+                "inviteNo": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "rejectReason": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "statusLabel": {
+                    "type": "string"
+                },
+                "viewedCount": {
+                    "type": "integer"
+                },
+                "xiaoqu": {
+                    "type": "string"
+                }
+            }
+        },
+        "house.InviteRejectedResubmitRequest": {
+            "type": "object",
+            "required": [
+                "resourceId"
+            ],
+            "properties": {
+                "attachments": {
+                    "$ref": "#/definitions/common.AttachmentMap"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "xiaoquId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "house.InviteStatusSummary": {
+            "type": "object",
+            "properties": {
+                "authorized": {
+                    "type": "integer"
+                },
+                "cancelled": {
+                    "type": "integer"
+                },
+                "expired": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "description": "Failed 和 Expired 必须分开（R-25）。\n合并之后数据中心的\"邀约已过期\"就永久算不对了。",
+                    "type": "integer"
+                },
+                "pendingAuth": {
+                    "type": "integer"
+                }
+            }
+        },
+        "house.LandlordDirectItem": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "$ref": "#/definitions/common.AttachmentMap"
+                },
+                "feature": {
+                    "type": "string"
+                },
+                "hasPic": {
+                    "type": "boolean"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "type": "string"
+                }
+            }
+        },
+        "house.LandlordEditRequest": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "attachments": {
+                    "description": "Attachments 图片，最多 6 张。传 nil 表示不改；\n传空 map 表示清空——这两种要区分开，否则房东改价格时会把图删掉。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/common.AttachmentMap"
+                        }
+                    ]
+                },
+                "commissionAmount": {
+                    "type": "integer"
+                },
+                "commissionEnabled": {
+                    "description": "佣金落在邀约表上，不在房源表。",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "price": {
+                    "description": "月租金，0 表示不改",
+                    "type": "integer"
+                }
+            }
+        },
+        "house.LandlordOffShelfRequest": {
+            "type": "object",
+            "required": [
+                "id",
+                "rentalPeriod"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "rentalPeriod": {
+                    "description": "RentalPeriod 签约周期，必选（R-09）。",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source 操作来源：业主自助或客服代办。",
+                    "type": "string"
+                }
+            }
+        },
+        "house.LandlordResourceItem": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "$ref": "#/definitions/common.AttachmentMap"
+                },
+                "commissionAmount": {
+                    "type": "integer"
+                },
+                "commissionEnabled": {
+                    "type": "boolean"
+                },
+                "doorNo": {
+                    "type": "string"
+                },
+                "houseType": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "invitedAt": {
+                    "type": "string"
+                },
+                "inviterCompany": {
+                    "type": "string"
+                },
+                "inviterName": {
+                    "type": "string"
+                },
+                "inviterUserId": {
+                    "type": "integer"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "rejectReason": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
+                "rentType": {
+                    "type": "string"
+                },
+                "stateLabel": {
+                    "description": "StateLabel 给前端直接展示的状态：待审核/已上架/已下架/未通过。\n房源表上没有单一的状态字段能表达这些，要靠 status + approval_status\n组合推导，所以在服务层算好，不让前端各自拼。",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "type": "string"
+                }
+            }
+        },
         "house.Resource": {
             "type": "object",
             "properties": {
                 "ID": {
                     "description": "主键ID",
                     "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
                 },
                 "approval_status": {
                     "description": "审批状态",
@@ -12037,6 +16391,10 @@ const docTemplate = `{
                     "description": "门牌号",
                     "type": "string"
                 },
+                "expires_at": {
+                    "description": "到期时间，由上架/编辑/刷新三者中最新的时间 + 窗口天数算出（R-01）。\n房东来源房源不参与过期，该字段为空。",
+                    "type": "string"
+                },
                 "feature": {
                     "description": "房源特色",
                     "type": "string"
@@ -12061,9 +16419,25 @@ const docTemplate = `{
                     "description": "房屋类型",
                     "type": "string"
                 },
+                "is_promoted": {
+                    "description": "是否占用推广位。产品已确认\"置顶\"和\"推广\"是同一件事，不要再加 is_top。\n地图和列表排序依赖它，ZincSearch 也必须同步这个字段（R-04）。",
+                    "type": "boolean"
+                },
                 "is_team_house": {
                     "description": "是否团队房源",
                     "type": "boolean"
+                },
+                "landlord_user_id": {
+                    "description": "房东用户 ID，指向 sys_users。只有房东来源的房源才有值，经纪人普通房源为 0。\n\n与 Owner 的分工（重要，不要搞反）：\n  Owner          永远是经纪人，含义不变。全仓库 45 处 owner 查询都按这个语义，\n                 包括录入额度统计（CountOnShelfByUser）、我的房源列表、\n                 团队房源标记、批量导入查重。改它会连带出错。\n  LandlordUserID 只表示房东是谁，不参与上面那些经纪人维度的查询。\n\n两个字段指向不同的表，这点最容易搞错：\n  Owner          → sys_users.id   （系统用户表，经纪人能登管理后台）\n  LandlordUserID → wx_users.id    （普通用户表，房东不能登后台）\n两张表各自自增，所以 Owner=5 和 LandlordUserID=5 毫无关系。\n不要把这两个值放进同一个变量传递，也不要拿一个去查另一张表。\n\n两种来源下两个字段的取值：\n  agent            Owner=经纪人  LandlordUserID=0\n  landlord_direct  Owner=0        LandlordUserID=房东\n\n经纪人邀约、房东授权产生的房源也是 landlord_direct：经纪人只是发起了\n邀约，房东提交的房源跟这个经纪人没有归属关系——不占他的额度、不进他的\n房源列表、他也不能编辑，所以在房源表上和房东自己发布的房源没有区别。\n邀约关系记在 house_landlord_invites 的 inviter_user_id 上，那里才是\n「谁邀约的」的唯一来源，用于邀请记录页的统计和佣金归属（R-13）。\n\n额度统计必须同时按 source_type 过滤，不能只靠 owner=0 兜底：\n漏了过滤条件时 owner=0 不会报错，只会静默算错。",
+                    "type": "integer"
+                },
+                "off_shelf_reason": {
+                    "description": "下架原因，取值见 enums.go 的 OffShelfReason*。",
+                    "type": "string"
+                },
+                "off_shelf_source": {
+                    "description": "下架操作来源：landlord_self（业主自助）或 support（客服代办）。\n原型 17 要求保存来源——客服代办的下架出纠纷时要能查到是谁操作的。\n取值见 service/house/landlord_resource.go 的 OffShelfSource*。",
+                    "type": "string"
                 },
                 "owner": {
                     "description": "房源归属用户ID",
@@ -12077,6 +16451,14 @@ const docTemplate = `{
                     "description": "房源价格",
                     "type": "integer"
                 },
+                "promoted_at": {
+                    "description": "推广开始时间。取消推广时不清空，保留用于追溯。",
+                    "type": "string"
+                },
+                "published_at": {
+                    "description": "最近一次上架时间。重新上架会刷新。",
+                    "type": "string"
+                },
                 "region": {
                     "description": "行政区",
                     "type": "string"
@@ -12087,6 +16469,10 @@ const docTemplate = `{
                 },
                 "rent_type": {
                     "description": "出租类型",
+                    "type": "string"
+                },
+                "rental_period": {
+                    "description": "签约周期，取值见 enums.go 的 RentalPeriod*。\n下架原因为 rented 时必填，只用于统计去化速度，不对外展示（R-09）。",
                     "type": "string"
                 },
                 "room_code": {
@@ -12100,6 +16486,17 @@ const docTemplate = `{
                 "shared": {
                     "description": "分享次数",
                     "type": "integer"
+                },
+                "short_commission": {
+                    "type": "integer"
+                },
+                "short_price": {
+                    "description": "长租价格和返佣使用既有的 Price、CommissionPrice。\n短租价格和返佣，可空。",
+                    "type": "integer"
+                },
+                "source_type": {
+                    "description": "房源来源，取值见 enums.go 的 ResourceSource*。\n决定三件事：是否参与 15 天过期下架、是否占用经纪人额度、是否进房东直租频道。\n存量数据为空串，迁移时统一回填为 agent。",
+                    "type": "string"
                 },
                 "status": {
                     "description": "状态",
@@ -12128,6 +16525,805 @@ const docTemplate = `{
                 "xiaoqu_id": {
                     "description": "所属小区ID",
                     "type": "integer"
+                }
+            }
+        },
+        "human.IdentityProfile": {
+            "type": "object",
+            "properties": {
+                "failReason": {
+                    "type": "string"
+                },
+                "maskedIdNumber": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "realNameMasked": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status 取值同 human.Identity*，前端按它决定展示实名入口还是档案。",
+                    "type": "string"
+                },
+                "verified": {
+                    "type": "boolean"
+                },
+                "verifiedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "human.IdentityVerification": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "failReason": {
+                    "description": "FailReason 失败原因，给运营看。不放第三方的原始报文，那里可能带证件号。",
+                    "type": "string"
+                },
+                "identityType": {
+                    "type": "string"
+                },
+                "maskedIdNumber": {
+                    "description": "MaskedIDNumber 脱敏证件号（110101********34）。原文不存，所以这是唯一留痕。",
+                    "type": "string"
+                },
+                "operatorId": {
+                    "description": "OperatorID 后台人工核验或删除时的操作人（sys_users.id）。",
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "providerRequestId": {
+                    "type": "string"
+                },
+                "realNameMasked": {
+                    "description": "RealNameMasked 脱敏姓名（张*、欧阳*），列表直接展示，不用解密。",
+                    "type": "string"
+                },
+                "result": {
+                    "description": "Result 核验结论，取值复用 Identity*（pending/verified/failed）。\n故意和 LandlordProfile.IdentityStatus 用同一套取值：\n两者表达的是同一件事，分两套取值迟早会出现\"记录通过了但档案还是待核验\"。",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "userId": {
+                    "description": "UserID 配合 IdentityType 才能唯一定位用户，单独用没有意义。",
+                    "type": "integer"
+                },
+                "verifiedAt": {
+                    "description": "VerifiedAt 核验通过时间。失败或待核验时为空。",
+                    "type": "string"
+                }
+            }
+        },
+        "membership.AdminGrantBenefit": {
+            "type": "object",
+            "properties": {
+                "allocated": {
+                    "type": "integer"
+                },
+                "entitlementType": {
+                    "type": "string"
+                },
+                "remaining": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.AdminGrantListItem": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "benefits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.AdminGrantBenefit"
+                    }
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "paymentId": {
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "productCode": {
+                    "type": "string"
+                },
+                "productName": {
+                    "type": "string"
+                },
+                "productType": {
+                    "type": "string"
+                },
+                "remainingDays": {
+                    "type": "integer"
+                },
+                "startsAt": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "statusLabel": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                },
+                "userName": {
+                    "type": "string"
+                }
+            }
+        },
+        "membership.CenterView": {
+            "type": "object",
+            "properties": {
+                "entitlements": {
+                    "description": "Entitlements 各权益的汇总，key 是权益类型。",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/membership.EntitlementSummary"
+                    }
+                },
+                "expiringSoon": {
+                    "description": "ExpiringSoon 即将到期的批次，7 天内。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.LotView"
+                    }
+                },
+                "lots": {
+                    "description": "Lots 批次明细。用户要能看出哪些额度快到期了。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.LotView"
+                    }
+                },
+                "membership": {
+                    "description": "Membership 当前生效的会员。没有生效会员时为 nil，\n前端据此展示\"注册会员\"（免费等级）。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/membership.MembershipView"
+                        }
+                    ]
+                },
+                "packages": {
+                    "description": "Packages 可独立购买的包。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.MembershipBenefitPackage"
+                    }
+                },
+                "plans": {
+                    "description": "Plans 套餐权益对比（原型 13 的套餐表格）。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.MembershipLevelPackage"
+                    }
+                }
+            }
+        },
+        "membership.Company": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "address": {
+                    "type": "string"
+                },
+                "contact": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name 公司名称。\n\n同名校验由创建事务中的名称锁和查询完成。MySQL 对 NULL 的唯一\n索引语义不能用 (name, deleted_at) 保证未删除记录名称唯一。",
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "description": "OwnerUserID 公司管理员（sys_users.id）。\n建公司时指定的管理员。",
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "membership.CompanyAdminView": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "address": {
+                    "type": "string"
+                },
+                "contact": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "memberCount": {
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name 公司名称。\n\n同名校验由创建事务中的名称锁和查询完成。MySQL 对 NULL 的唯一\n索引语义不能用 (name, deleted_at) 保证未删除记录名称唯一。",
+                    "type": "string"
+                },
+                "ownerName": {
+                    "type": "string"
+                },
+                "ownerPhone": {
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "description": "OwnerUserID 公司管理员（sys_users.id）。\n建公司时指定的管理员。",
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "membership.CompanyInvitationView": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "applicantName": {
+                    "type": "string"
+                },
+                "applicantPhone": {
+                    "type": "string"
+                },
+                "companyId": {
+                    "type": "integer"
+                },
+                "companyName": {
+                    "description": "CompanyName 保存提交申请或邀请时已有公司的名称。",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "inviterId": {
+                    "type": "integer"
+                },
+                "isVerified": {
+                    "type": "boolean"
+                },
+                "nickName": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "rejectReason": {
+                    "description": "RejectReason 拒绝原因，给申请人看。",
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "reviewedAt": {
+                    "type": "string"
+                },
+                "reviewerId": {
+                    "description": "ReviewerID 审批人（sys_users.id）。",
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.CompanyMember": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "companyId": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "joinedAt": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "userId": {
+                    "description": "UserID 唯一索引：一个用户同时只能属于一家公司。",
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.EntitlementSummary": {
+            "type": "object",
+            "properties": {
+                "allocated": {
+                    "type": "integer"
+                },
+                "entitlementType": {
+                    "type": "string"
+                },
+                "membershipRemaining": {
+                    "description": "会员额度和独立包额度分开返回（规格明确要求）。\n\n原因是消费顺序是\"会员优先\"，用户买的独立包可能在会员额度\n没用完时闲置到过期。合成一个数字的话，用户看到\"还剩 30\"\n不知道其中 10 是会员的（这个月底清零）、20 是自己买的包。",
+                    "type": "integer"
+                },
+                "nextExpireAt": {
+                    "description": "NextExpireAt 最近一个批次的到期时间，用于\"即将到期提醒\"。",
+                    "type": "string"
+                },
+                "packageRemaining": {
+                    "type": "integer"
+                },
+                "remaining": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.GrantResult": {
+            "type": "object",
+            "properties": {
+                "lots": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.MembershipUserBenefit"
+                    }
+                },
+                "membership": {
+                    "$ref": "#/definitions/membership.MembershipUserLevelPackage"
+                },
+                "payment": {
+                    "$ref": "#/definitions/membership.OfflinePayment"
+                },
+                "replayed": {
+                    "description": "Replayed 命中幂等键返回的是原结果，不是本次新发放的。\n上层要据此决定提示文案——不区分的话，运营重复点一次会以为又开通了一份。",
+                    "type": "boolean"
+                }
+            }
+        },
+        "membership.LotView": {
+            "type": "object",
+            "properties": {
+                "allocated": {
+                    "type": "integer"
+                },
+                "entitlementType": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "productName": {
+                    "type": "string"
+                },
+                "remaining": {
+                    "type": "integer"
+                },
+                "sourceKind": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.MemberView": {
+            "type": "object",
+            "properties": {
+                "isVerified": {
+                    "type": "boolean"
+                },
+                "joinedAt": {
+                    "type": "string"
+                },
+                "nickName": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.MembershipBenefitPackage": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "durationDays": {
+                    "description": "DurationDays 有效天数，0 表示跟随会员有效期。",
+                    "type": "integer"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "entitlementType": {
+                    "description": "EntitlementType 发放的权益类型；推广包使用 promotion_slot。",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "packageType": {
+                    "description": "PackageType 权益包类型：publish 录房包、contact 直租查看包、promotion 房源推广包。",
+                    "type": "string"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "purchaseCondition": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "description": "Quantity 本包提供的数量（10 套 / 5 次）。",
+                    "type": "integer"
+                },
+                "sort": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                }
+            }
+        },
+        "membership.MembershipLevelPackage": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "code": {
+                    "description": "Code 套餐编码，业务主键。后台登记收款时按它选商品。\n唯一索引：编码重复会让\"按编码查套餐\"随机取到一条。",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "durationDays": {
+                    "description": "DurationDays 有效天数。0 表示永久（注册会员）。",
+                    "type": "integer"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "planType": {
+                    "description": "PlanType free 或 paid。free 套餐不产生权益批次。",
+                    "type": "string"
+                },
+                "price": {
+                    "description": "Price 单位分，不用 float。\n用元做浮点数会在累加收款金额时产生误差，对账时解释不清。",
+                    "type": "integer"
+                },
+                "promotionQuota": {
+                    "type": "integer"
+                },
+                "publishQuota": {
+                    "type": "integer"
+                },
+                "rentContactQuota": {
+                    "description": "三个额度。单位分别是\"次\"和\"套\"，0 表示该权益不可用。",
+                    "type": "integer"
+                },
+                "sort": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                }
+            }
+        },
+        "membership.MembershipUserBenefit": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "allocatedAmount": {
+                    "description": "AllocatedAmount 仅用于接口中按实际房源数量计算的展示，不持久化。",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "entitlementType": {
+                    "description": "EntitlementType 权益类型，取值见 Entitlement*。",
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "productSnapshot": {
+                    "description": "ProductSnapshot 购买时的商品快照（JSON），同 MembershipUserLevelPackage.PlanSnapshot。",
+                    "type": "string"
+                },
+                "sourceKind": {
+                    "description": "SourceKind membership 或 package，决定消费优先级。",
+                    "type": "string"
+                },
+                "sourceMembershipId": {
+                    "description": "SourceMembershipID 会员批次关联的会员实例。独立包为 0。\n会员到期时要把它名下的批次一起置为 expired，靠这个字段找。",
+                    "type": "integer"
+                },
+                "sourcePaymentId": {
+                    "type": "integer"
+                },
+                "sourceProductCode": {
+                    "type": "string"
+                },
+                "sourceProductId": {
+                    "description": "SourceProductID 来源商品 ID（membership_level_packages.id 或 membership_benefit_packages.id）。\n具体指哪张表由 SourceKind 决定。",
+                    "type": "integer"
+                },
+                "startsAt": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "totalAmount": {
+                    "description": "TotalAmount 本批次总额度。",
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "usedAmount": {
+                    "description": "UsedAmount 已永久消费的额度。只有消耗型权益（直租查看）用这个。",
+                    "type": "integer"
+                },
+                "userId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.MembershipUserLevelPackage": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "paymentId": {
+                    "description": "PaymentID 来源收款单。对账时从会员反查收款。",
+                    "type": "integer"
+                },
+                "planCode": {
+                    "description": "PlanCode 冗余一份套餐编码，列表和统计直接用，不用联表。",
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "integer"
+                },
+                "planSnapshot": {
+                    "description": "PlanSnapshot 购买时的套餐快照（JSON）。\n\n这是整个商品配置层存在的理由：后台改套餐额度后，\n已购买的用户必须按买的时候的额度算。没有快照的话，\n后台把初级会员从 20 套改成 10 套，所有老用户的额度会一起缩水。",
+                    "type": "string"
+                },
+                "startsAt": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "membership.MembershipView": {
+            "type": "object",
+            "properties": {
+                "daysRemaining": {
+                    "description": "DaysRemaining 剩余天数。前端不自己算：客户端时间可能不准，\n算出负数或者差一天会让用户以为会员被提前收回了。",
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "planCode": {
+                    "type": "string"
+                },
+                "planName": {
+                    "type": "string"
+                },
+                "startsAt": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "membership.OfflinePayment": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "amount": {
+                    "description": "Amount 收款金额，单位分。\n不用 float：按元存浮点数，一万条记录求和就会出现几分钱的误差，\n和运营手里的流水对不上，没法解释。",
+                    "type": "integer"
+                },
+                "cancelOperatorId": {
+                    "type": "integer"
+                },
+                "cancelReason": {
+                    "type": "string"
+                },
+                "cancelledAt": {
+                    "description": "CancelledAt / CancelOperatorID 作废信息（R-19）。\n作废不删记录——删了就没法解释为什么用户的额度被收回了。",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "durationDays": {
+                    "description": "DurationDays 本次开通的天数。从商品快照来，但允许运营覆盖\n（比如补偿多给几天），所以单独存一份而不是每次从商品读。",
+                    "type": "integer"
+                },
+                "idempotencyKey": {
+                    "description": "IdempotencyKey 幂等键（R-21）。\n\n唯一索引是幂等的真正保障。只在服务层\"先查再写\"挡不住并发：\n两个请求同时查到\"没有记录\"，然后都写，用户的额度会翻倍。",
+                    "type": "string"
+                },
+                "operatorId": {
+                    "type": "integer"
+                },
+                "paymentDate": {
+                    "description": "PaymentDate 实际收款日期。和 CreatedAt 不同：\n运营可能隔几天才补录，统计口径要用实际收款日（R-26）。",
+                    "type": "string"
+                },
+                "productCode": {
+                    "type": "string"
+                },
+                "productId": {
+                    "type": "integer"
+                },
+                "productType": {
+                    "description": "ProductType membership 或 package，决定 ProductID 指向哪张表。",
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "startsAt": {
+                    "description": "StartsAt 权益生效时间。允许和收款日期不同（预付下个月）。",
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                },
+                "userPhone": {
+                    "description": "UserPhone 冗余收款时的用户手机号。\n用户后来改手机号不影响这条收款记录——对账要的是\"当时付钱的是谁\"。",
+                    "type": "string"
+                },
+                "voucherUrl": {
+                    "description": "VoucherURL 收款凭证截图地址，可选。",
+                    "type": "string"
                 }
             }
         },
@@ -12176,6 +17372,23 @@ const docTemplate = `{
                 "userID": {
                     "description": "作者",
                     "type": "integer"
+                }
+            }
+        },
+        "popup.Content": {
+            "type": "object",
+            "properties": {
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -12717,6 +17930,59 @@ const docTemplate = `{
                 }
             }
         },
+        "request.HouseCallReq": {
+            "type": "object",
+            "required": [
+                "callToken"
+            ],
+            "properties": {
+                "callToken": {
+                    "type": "string"
+                }
+            }
+        },
+        "request.HouseCallTokenReq": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
+                    "description": "房源id",
+                    "type": "integer"
+                }
+            }
+        },
+        "request.HousePromotionReq": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "id"
+            ],
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "replaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "request.HouseRefreshReq": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
+                    "description": "房源id",
+                    "type": "integer"
+                }
+            }
+        },
         "request.HouseStateReq": {
             "type": "object",
             "properties": {
@@ -12727,8 +17993,14 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
+                "rejectReasonCode": {
+                    "type": "string"
+                },
+                "rejectReasonText": {
+                    "type": "string"
+                },
                 "state": {
-                    "description": "1 上架（通过），2下架（不通过）",
+                    "description": "1 上架（审核接口上同时表示通过），2 下架（审核接口上同时表示不通过）",
                     "type": "integer"
                 }
             }
@@ -13343,6 +18615,14 @@ const docTemplate = `{
                     "description": "排序方式",
                     "type": "boolean"
                 },
+                "hasPic": {
+                    "description": "是否有图片：true/false",
+                    "type": "string"
+                },
+                "isPromoted": {
+                    "description": "是否推广：true/false",
+                    "type": "string"
+                },
                 "keyword": {
                     "description": "关键字",
                     "type": "string"
@@ -13361,6 +18641,10 @@ const docTemplate = `{
                 },
                 "phone": {
                     "description": "手机号",
+                    "type": "string"
+                },
+                "sourceType": {
+                    "description": "房源来源",
                     "type": "string"
                 },
                 "status": {
@@ -13606,6 +18890,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
+                    "description": "wx.login 临时凭证",
                     "type": "string"
                 },
                 "encryptedData": {
@@ -13774,6 +19059,546 @@ const docTemplate = `{
                 }
             }
         },
+        "resource.InviteQualificationRequest": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "userId"
+            ],
+            "properties": {
+                "enabled": {
+                    "description": "Enabled 是否允许该经纪人发起房东邀约。",
+                    "type": "boolean"
+                },
+                "userId": {
+                    "description": "UserID 经纪人用户 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.auditTimelineResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.AuditEvent"
+                    }
+                }
+            }
+        },
+        "resource.companyAdminCreateRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "description": "Name 公司名称。",
+                    "type": "string"
+                },
+                "ownerPhone": {
+                    "description": "OwnerPhone 公司管理员手机号；与 ownerUserId 二选一。",
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "description": "OwnerUserID 公司管理员经纪人用户 ID；与 ownerPhone 二选一。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.companyAdminCreateResponse": {
+            "type": "object",
+            "properties": {
+                "companyId": {
+                    "description": "CompanyID 新建公司的 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.companyAdminInviteResponse": {
+            "type": "object",
+            "properties": {
+                "invitationId": {
+                    "description": "InvitationID 新建的公司成员邀请 ID。",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status 邀请状态，创建后为 pending。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.companyAdminJoinListRequest": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "description": "Page 页码，从 1 开始；小于等于 0 时按第 1 页处理。",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "PageSize 每页条数；无效值按默认值处理。",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status 申请状态筛选，为空时查询全部状态。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.companyAdminMemberRequest": {
+            "type": "object",
+            "required": [
+                "companyId"
+            ],
+            "properties": {
+                "companyId": {
+                    "description": "CompanyID 公司 ID。",
+                    "type": "integer"
+                },
+                "phone": {
+                    "description": "Phone 经纪人手机号；可与 userId 二选一。",
+                    "type": "string"
+                },
+                "userId": {
+                    "description": "UserID 经纪人用户 ID；可与 phone 二选一。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.companyAdminReviewRequest": {
+            "type": "object",
+            "required": [
+                "approve",
+                "requestId"
+            ],
+            "properties": {
+                "approve": {
+                    "description": "Approve 是否通过申请。",
+                    "type": "boolean"
+                },
+                "reason": {
+                    "description": "Reason 拒绝原因；通过时可为空。",
+                    "type": "string"
+                },
+                "requestId": {
+                    "description": "RequestID 待审核的加入申请或邀请 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.companyAdminStatusRequest": {
+            "type": "object",
+            "required": [
+                "companyId",
+                "status"
+            ],
+            "properties": {
+                "companyId": {
+                    "description": "CompanyID 要启用或停用的公司 ID。",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status 公司状态：active 启用，disabled 停用。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.dashboardRequest": {
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ],
+            "properties": {
+                "end": {
+                    "description": "End 结束日期（含）。\n\n对运营来说\"11月1日到11月30日\"是包含 30 日的，\n所以这里收到的是闭区间右端点，服务端加一天转成半开区间。\n让前端传 12月1日 也能工作，但没人会那么填。",
+                    "type": "string"
+                },
+                "start": {
+                    "description": "Start 开始日期（含）。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.featureToggleRequest": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "key"
+            ],
+            "properties": {
+                "enabled": {
+                    "description": "Enabled 用指针：值类型的 false 和\"没传\"无法区分，\n前端漏传这个字段会被当成\"关闭\"，把正在用的功能意外关停。\nEnabled 是否启用该功能。",
+                    "type": "boolean"
+                },
+                "key": {
+                    "description": "Key 功能开关键。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.inviteAdminListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "description": "List 当前页邀约记录。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/house.InviteAdminItem"
+                    }
+                },
+                "page": {
+                    "description": "Page 当前页码，从 1 开始。",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "PageSize 每页条数。",
+                    "type": "integer"
+                },
+                "summary": {
+                    "description": "Summary 所有邀约状态的数量汇总。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/house.InviteStatusSummary"
+                        }
+                    ]
+                },
+                "total": {
+                    "description": "Total 符合筛选条件的邀约总数。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.landlordDirectWechatRequest": {
+            "type": "object",
+            "required": [
+                "added",
+                "resourceId"
+            ],
+            "properties": {
+                "added": {
+                    "type": "boolean"
+                },
+                "resourceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.membershipAdminListRequest": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.membershipDisableRequest": {
+            "type": "object",
+            "required": [
+                "paymentId",
+                "reason"
+            ],
+            "properties": {
+                "paymentId": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.membershipProductList": {
+            "type": "object",
+            "properties": {
+                "packages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.MembershipBenefitPackage"
+                    }
+                },
+                "plans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/membership.MembershipLevelPackage"
+                    }
+                }
+            }
+        },
+        "resource.paymentCancelRequest": {
+            "type": "object",
+            "required": [
+                "paymentId",
+                "reason"
+            ],
+            "properties": {
+                "paymentId": {
+                    "description": "PaymentID 要作废的线下收款记录 ID。",
+                    "type": "integer"
+                },
+                "reason": {
+                    "description": "Reason 作废原因。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.paymentListRequest": {
+            "type": "object",
+            "properties": {
+                "keyword": {
+                    "description": "关键字",
+                    "type": "string"
+                },
+                "page": {
+                    "description": "页码",
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "description": "每页大小",
+                    "type": "integer"
+                },
+                "userId": {
+                    "description": "UserID 可选，0 表示查全部。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.paymentRegisterRequest": {
+            "type": "object",
+            "required": [
+                "idempotencyKey",
+                "paymentDate",
+                "productCode",
+                "productType",
+                "userId"
+            ],
+            "properties": {
+                "amount": {
+                    "description": "Amount 收款金额，单位分。前端传分，不传元——\n传元会在前端做一次浮点乘法，1980 这种金额会变成 1979.9999999。",
+                    "type": "integer"
+                },
+                "durationDays": {
+                    "description": "DurationDays 覆盖商品默认天数，0 表示用商品配置。",
+                    "type": "integer"
+                },
+                "idempotencyKey": {
+                    "description": "IdempotencyKey 幂等键，必填（R-21）。\n前端用「用户ID+商品编码+收款日期」拼，重复提交返回原结果。",
+                    "type": "string"
+                },
+                "paymentDate": {
+                    "description": "PaymentDate 实际收款日期，格式 2006-01-02。",
+                    "type": "string"
+                },
+                "productCode": {
+                    "description": "ProductCode 后台商品配置编码。默认会员套餐：free、basic、premium；默认独立权益包：publish_pack_10、landlord_contact_5、promotion_pack_10。实际可用编码以商品配置列表为准。",
+                    "type": "string"
+                },
+                "productType": {
+                    "description": "ProductType 商品类型：membership 会员套餐，package 独立权益包。",
+                    "type": "string"
+                },
+                "promotionQuota": {
+                    "description": "PromotionQuota 本次会员推广额度；不传使用套餐默认值，可传 0。",
+                    "type": "integer"
+                },
+                "publishQuota": {
+                    "description": "PublishQuota 本次会员可上架房源额度；不传使用套餐默认值，可传 0。",
+                    "type": "integer"
+                },
+                "quantity": {
+                    "description": "Quantity 本次独立权益包数量；不传使用商品默认值，传入时必须大于 0。",
+                    "type": "integer"
+                },
+                "remark": {
+                    "description": "Remark 收款或开通备注。",
+                    "type": "string"
+                },
+                "rentContactQuota": {
+                    "description": "RentContactQuota 本次会员直租查看次数；不传使用套餐默认值，可传 0。",
+                    "type": "integer"
+                },
+                "startsAt": {
+                    "description": "StartsAt 权益生效时间，可空，空表示从收款日期起算。",
+                    "type": "string"
+                },
+                "userId": {
+                    "description": "UserID 经纪人 sys_users.id；不是手机号，也不是房东 wx_users.id。",
+                    "type": "integer"
+                },
+                "voucherUrl": {
+                    "description": "VoucherURL 收款凭证图片地址。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.popupModelResponse": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "audience": {
+                    "description": "Audience 受众，取值见 Audience*。",
+                    "type": "string"
+                },
+                "contentJson": {
+                    "description": "ContentJSON 多行文本和图片列表（原型 01b 的 content_lines + images）。\n\n存 JSON 而不是两个独立字段：文本行数和图片数量都不固定，\n拆成 content_line_1..n 这类字段每次改版都要加列。\n弹窗内容只整体读写、从不按内容查询，JSON 没有任何劣势。",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "endsAt": {
+                    "type": "string"
+                },
+                "maxShowCount": {
+                    "description": "MaxShowCount 每个用户最多展示次数。\n\n0 是特殊值，表示\"每次打开都展示\"（原型 01b 明确写了这个语义）。\n不能用 -1 或 null 表达——运营在后台看到的是一个数字输入框，\n填 0 是最自然的\"不限制\"写法。",
+                    "type": "integer"
+                },
+                "operatorId": {
+                    "description": "OperatorID 保存这个版本的运营。",
+                    "type": "integer"
+                },
+                "startsAt": {
+                    "description": "StartsAt / EndsAt 投放时间窗口。都为空表示不限时间。\n\n分开存而不是存一个\"有效期天数\"：运营排期是按日历做的\n（\"双十一那周投这个\"），存天数每次都要自己算起止日期。",
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version 配置版本号。递增，由服务层在保存时分配。\n\n唯一索引：投放接口要按\"最大的已启用版本\"查，\n重复版本号会让\"当前该投哪个\"变成不确定的。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.popupSaveRequest": {
+            "type": "object",
+            "required": [
+                "title"
+            ],
+            "properties": {
+                "audience": {
+                    "description": "Audience 受众：all / agent / landlord，空按 all 处理。",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Enabled 保存后是否启用该版本。",
+                    "type": "boolean"
+                },
+                "endsAt": {
+                    "description": "EndsAt 投放结束时间，格式 2006-01-02 15:04:05，可空。",
+                    "type": "string"
+                },
+                "images": {
+                    "description": "Images 弹窗图片地址列表。",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "lines": {
+                    "description": "Lines 多行文本，Images 图片列表（原型 01b 的 content_lines + images）。",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "maxShowCount": {
+                    "description": "MaxShowCount 每人最多展示次数，0 表示每次打开都展示。",
+                    "type": "integer"
+                },
+                "startsAt": {
+                    "description": "StartsAt / EndsAt 投放时间窗口，格式 2006-01-02 15:04:05，可空。",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title 弹窗标题。",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.popupToggleRequest": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "id"
+            ],
+            "properties": {
+                "enabled": {
+                    "description": "Enabled 用指针：值类型的 false 和\"没传\"无法区分，\n前端漏传这个字段会被当成\"停用\"，把正在投的弹窗意外关掉。\nEnabled 是否启用该版本。",
+                    "type": "boolean"
+                },
+                "id": {
+                    "description": "ID 要切换状态的弹窗版本 ID。",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.resourceIndexSyncResponse": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "这个包里的模型都手写主键和时间戳，不用 global.GVA_MODEL——\nglobal 包 import 了顶层 search 包，而那个包 import 本包，\n用 GVA_MODEL 会形成 import 环。同包的 StatisData 和 VisitDaily 同理。\n\n顺带的好处是没有 DeletedAt：这是张队列表，软删除对它没有意义，\n而带上软删除会让 resource_id 的唯一索引失效\n（已删除的行仍然占着 resource_id）。",
+                    "type": "integer"
+                },
+                "action": {
+                    "description": "Action 同步动作，取值见 IndexAction*。\n\n必须记下来：删除和更新是两个不同的 Zinc 调用，\n重试时拿不准该调哪个会把已删除的房源重新写回索引。",
+                    "type": "string"
+                },
+                "attemptCount": {
+                    "description": "AttemptCount 已尝试次数。用于退避和放弃判断。",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "generation": {
+                    "description": "Generation changes whenever a newer sync request is queued. A worker\nmust not complete an older request over a newer pending change.",
+                    "type": "integer"
+                },
+                "lastAttemptAt": {
+                    "type": "string"
+                },
+                "lastError": {
+                    "description": "LastError 最后一次失败原因。排查时要看它——\n不存的话只知道\"同步失败了\"，不知道是 Zinc 挂了还是字段格式不对。",
+                    "type": "string"
+                },
+                "nextAttemptAt": {
+                    "description": "NextAttemptAt 下次尝试时间，退避用。\n\n有退避是因为失败原因通常是 Zinc 整体不可用。\n不退避的话任务每分钟对几百条记录各打一次失败请求，\n既拖慢任务又在 Zinc 恢复时给它一波尖峰。",
+                    "type": "string"
+                },
+                "resourceId": {
+                    "description": "ResourceID 待同步的房源。唯一索引：同一套房源只保留一条待办，\n重复失败时更新这一行而不是堆积几十行。\n\n唯一索引是必须的，不能靠服务层\"先查再写\"：\n并发的两次保存都失败时，先查再写会插出两行，\n重试任务会对同一套房源同步两次（无害但浪费），\n而且 status 的更新会互相覆盖，看不出真实重试次数。",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status 取值见 IndexSyncStatus*。",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "response.Area": {
             "type": "object",
             "properties": {
@@ -13929,11 +19754,257 @@ const docTemplate = `{
                 }
             }
         },
+        "response.LandlordDirectReviewResponse": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "description": "主键ID",
+                    "type": "integer"
+                },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
+                },
+                "approval_status": {
+                    "description": "审批状态",
+                    "type": "string"
+                },
+                "area": {
+                    "description": "房源面积",
+                    "type": "string"
+                },
+                "attachments": {
+                    "description": "房源图片",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/common.AttachmentMap"
+                        }
+                    ]
+                },
+                "building_id": {
+                    "description": "楼栋ID",
+                    "type": "string"
+                },
+                "city": {
+                    "description": "所属城市",
+                    "type": "string"
+                },
+                "click": {
+                    "description": "电话获取次数",
+                    "type": "integer"
+                },
+                "commission_price": {
+                    "description": "返佣金额",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "district_ids": {
+                    "description": "所属商圈ID串",
+                    "type": "string"
+                },
+                "districts": {
+                    "description": "所属商圈",
+                    "type": "string"
+                },
+                "door_no": {
+                    "description": "门牌号",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "description": "到期时间，由上架/编辑/刷新三者中最新的时间 + 窗口天数算出（R-01）。\n房东来源房源不参与过期，该字段为空。",
+                    "type": "string"
+                },
+                "feature": {
+                    "description": "房源特色",
+                    "type": "string"
+                },
+                "floor": {
+                    "description": "楼层",
+                    "type": "string"
+                },
+                "follow": {
+                    "description": "关注次数",
+                    "type": "integer"
+                },
+                "hasPic": {
+                    "description": "是否有照片",
+                    "type": "boolean"
+                },
+                "headerImg": {
+                    "description": "头像",
+                    "type": "string"
+                },
+                "house_id": {
+                    "description": "房号ID",
+                    "type": "string"
+                },
+                "house_type": {
+                    "description": "房屋类型",
+                    "type": "string"
+                },
+                "is_promoted": {
+                    "description": "是否占用推广位。产品已确认\"置顶\"和\"推广\"是同一件事，不要再加 is_top。\n地图和列表排序依赖它，ZincSearch 也必须同步这个字段（R-04）。",
+                    "type": "boolean"
+                },
+                "is_team_house": {
+                    "description": "是否团队房源",
+                    "type": "boolean"
+                },
+                "landlordAuthorizedPhone": {
+                    "type": "string"
+                },
+                "landlordName": {
+                    "type": "string"
+                },
+                "landlordPublicPhone": {
+                    "type": "string"
+                },
+                "landlordVerified": {
+                    "type": "boolean"
+                },
+                "landlord_user_id": {
+                    "description": "房东用户 ID，指向 sys_users。只有房东来源的房源才有值，经纪人普通房源为 0。\n\n与 Owner 的分工（重要，不要搞反）：\n  Owner          永远是经纪人，含义不变。全仓库 45 处 owner 查询都按这个语义，\n                 包括录入额度统计（CountOnShelfByUser）、我的房源列表、\n                 团队房源标记、批量导入查重。改它会连带出错。\n  LandlordUserID 只表示房东是谁，不参与上面那些经纪人维度的查询。\n\n两个字段指向不同的表，这点最容易搞错：\n  Owner          → sys_users.id   （系统用户表，经纪人能登管理后台）\n  LandlordUserID → wx_users.id    （普通用户表，房东不能登后台）\n两张表各自自增，所以 Owner=5 和 LandlordUserID=5 毫无关系。\n不要把这两个值放进同一个变量传递，也不要拿一个去查另一张表。\n\n两种来源下两个字段的取值：\n  agent            Owner=经纪人  LandlordUserID=0\n  landlord_direct  Owner=0        LandlordUserID=房东\n\n经纪人邀约、房东授权产生的房源也是 landlord_direct：经纪人只是发起了\n邀约，房东提交的房源跟这个经纪人没有归属关系——不占他的额度、不进他的\n房源列表、他也不能编辑，所以在房源表上和房东自己发布的房源没有区别。\n邀约关系记在 house_landlord_invites 的 inviter_user_id 上，那里才是\n「谁邀约的」的唯一来源，用于邀请记录页的统计和佣金归属（R-13）。\n\n额度统计必须同时按 source_type 过滤，不能只靠 owner=0 兜底：\n漏了过滤条件时 owner=0 不会报错，只会静默算错。",
+                    "type": "integer"
+                },
+                "off_shelf_reason": {
+                    "description": "下架原因，取值见 enums.go 的 OffShelfReason*。",
+                    "type": "string"
+                },
+                "off_shelf_source": {
+                    "description": "下架操作来源：landlord_self（业主自助）或 support（客服代办）。\n原型 17 要求保存来源——客服代办的下架出纠纷时要能查到是谁操作的。\n取值见 service/house/landlord_resource.go 的 OffShelfSource*。",
+                    "type": "string"
+                },
+                "owner": {
+                    "description": "房源归属用户ID",
+                    "type": "integer"
+                },
+                "phone": {
+                    "description": "手机号",
+                    "type": "string"
+                },
+                "price": {
+                    "description": "房源价格",
+                    "type": "integer"
+                },
+                "promiseSnapshot": {
+                    "type": "string"
+                },
+                "promoted_at": {
+                    "description": "推广开始时间。取消推广时不清空，保留用于追溯。",
+                    "type": "string"
+                },
+                "published_at": {
+                    "description": "最近一次上架时间。重新上架会刷新。",
+                    "type": "string"
+                },
+                "region": {
+                    "description": "行政区",
+                    "type": "string"
+                },
+                "remarks": {
+                    "description": "备注信息",
+                    "type": "string"
+                },
+                "rent_type": {
+                    "description": "出租类型",
+                    "type": "string"
+                },
+                "rental_period": {
+                    "description": "签约周期，取值见 enums.go 的 RentalPeriod*。\n下架原因为 rented 时必填，只用于统计去化速度，不对外展示（R-09）。",
+                    "type": "string"
+                },
+                "room_code": {
+                    "description": "房间号",
+                    "type": "string"
+                },
+                "room_number": {
+                    "description": "房间数量",
+                    "type": "integer"
+                },
+                "shared": {
+                    "description": "分享次数",
+                    "type": "integer"
+                },
+                "short_commission": {
+                    "type": "integer"
+                },
+                "short_price": {
+                    "description": "长租价格和返佣使用既有的 Price、CommissionPrice。\n短租价格和返佣，可空。",
+                    "type": "integer"
+                },
+                "source_type": {
+                    "description": "房源来源，取值见 enums.go 的 ResourceSource*。\n决定三件事：是否参与 15 天过期下架、是否占用经纪人额度、是否进房东直租频道。\n存量数据为空串，迁移时统一回填为 agent。",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "状态",
+                    "type": "string"
+                },
+                "submitterCompany": {
+                    "type": "string"
+                },
+                "submitterName": {
+                    "type": "string"
+                },
+                "submitterPhone": {
+                    "type": "string"
+                },
+                "submitterSource": {
+                    "type": "string"
+                },
+                "submitterUserId": {
+                    "type": "integer"
+                },
+                "unit_id": {
+                    "description": "单元ID",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "updated_last_at": {
+                    "description": "最后编辑时间",
+                    "type": "string"
+                },
+                "view": {
+                    "description": "浏览次数",
+                    "type": "integer"
+                },
+                "wechatAdded": {
+                    "type": "boolean"
+                },
+                "wxNickName": {
+                    "description": "微信昵称",
+                    "type": "string"
+                },
+                "wxNo": {
+                    "description": "微信号",
+                    "type": "string"
+                },
+                "xiaoqu": {
+                    "description": "所属小区名称",
+                    "type": "string"
+                },
+                "xiaoqu_id": {
+                    "description": "所属小区ID",
+                    "type": "integer"
+                }
+            }
+        },
         "response.LoginResponse": {
             "type": "object",
             "properties": {
                 "expiresAt": {
                     "type": "integer"
+                },
+                "role": {
+                    "type": "string"
                 },
                 "token": {
                     "type": "string"
@@ -13977,6 +20048,12 @@ const docTemplate = `{
                     "description": "主键ID",
                     "type": "integer"
                 },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
+                },
                 "approval_status": {
                     "description": "审批状态",
                     "type": "string"
@@ -14025,6 +20102,10 @@ const docTemplate = `{
                     "description": "门牌号",
                     "type": "string"
                 },
+                "expires_at": {
+                    "description": "到期时间，由上架/编辑/刷新三者中最新的时间 + 窗口天数算出（R-01）。\n房东来源房源不参与过期，该字段为空。",
+                    "type": "string"
+                },
                 "feature": {
                     "description": "房源特色",
                     "type": "string"
@@ -14049,9 +20130,17 @@ const docTemplate = `{
                     "description": "房屋类型",
                     "type": "string"
                 },
+                "is_promoted": {
+                    "description": "是否占用推广位。产品已确认\"置顶\"和\"推广\"是同一件事，不要再加 is_top。\n地图和列表排序依赖它，ZincSearch 也必须同步这个字段（R-04）。",
+                    "type": "boolean"
+                },
                 "is_team_house": {
                     "description": "是否团队房源",
                     "type": "boolean"
+                },
+                "landlord_user_id": {
+                    "description": "房东用户 ID，指向 sys_users。只有房东来源的房源才有值，经纪人普通房源为 0。\n\n与 Owner 的分工（重要，不要搞反）：\n  Owner          永远是经纪人，含义不变。全仓库 45 处 owner 查询都按这个语义，\n                 包括录入额度统计（CountOnShelfByUser）、我的房源列表、\n                 团队房源标记、批量导入查重。改它会连带出错。\n  LandlordUserID 只表示房东是谁，不参与上面那些经纪人维度的查询。\n\n两个字段指向不同的表，这点最容易搞错：\n  Owner          → sys_users.id   （系统用户表，经纪人能登管理后台）\n  LandlordUserID → wx_users.id    （普通用户表，房东不能登后台）\n两张表各自自增，所以 Owner=5 和 LandlordUserID=5 毫无关系。\n不要把这两个值放进同一个变量传递，也不要拿一个去查另一张表。\n\n两种来源下两个字段的取值：\n  agent            Owner=经纪人  LandlordUserID=0\n  landlord_direct  Owner=0        LandlordUserID=房东\n\n经纪人邀约、房东授权产生的房源也是 landlord_direct：经纪人只是发起了\n邀约，房东提交的房源跟这个经纪人没有归属关系——不占他的额度、不进他的\n房源列表、他也不能编辑，所以在房源表上和房东自己发布的房源没有区别。\n邀约关系记在 house_landlord_invites 的 inviter_user_id 上，那里才是\n「谁邀约的」的唯一来源，用于邀请记录页的统计和佣金归属（R-13）。\n\n额度统计必须同时按 source_type 过滤，不能只靠 owner=0 兜底：\n漏了过滤条件时 owner=0 不会报错，只会静默算错。",
+                    "type": "integer"
                 },
                 "latitude": {
                     "description": "latitude",
@@ -14059,6 +20148,14 @@ const docTemplate = `{
                 },
                 "longitude": {
                     "description": "longitude",
+                    "type": "string"
+                },
+                "off_shelf_reason": {
+                    "description": "下架原因，取值见 enums.go 的 OffShelfReason*。",
+                    "type": "string"
+                },
+                "off_shelf_source": {
+                    "description": "下架操作来源：landlord_self（业主自助）或 support（客服代办）。\n原型 17 要求保存来源——客服代办的下架出纠纷时要能查到是谁操作的。\n取值见 service/house/landlord_resource.go 的 OffShelfSource*。",
                     "type": "string"
                 },
                 "owner": {
@@ -14073,6 +20170,14 @@ const docTemplate = `{
                     "description": "房源价格",
                     "type": "integer"
                 },
+                "promoted_at": {
+                    "description": "推广开始时间。取消推广时不清空，保留用于追溯。",
+                    "type": "string"
+                },
+                "published_at": {
+                    "description": "最近一次上架时间。重新上架会刷新。",
+                    "type": "string"
+                },
                 "region": {
                     "description": "行政区",
                     "type": "string"
@@ -14083,6 +20188,10 @@ const docTemplate = `{
                 },
                 "rent_type": {
                     "description": "出租类型",
+                    "type": "string"
+                },
+                "rental_period": {
+                    "description": "签约周期，取值见 enums.go 的 RentalPeriod*。\n下架原因为 rented 时必填，只用于统计去化速度，不对外展示（R-09）。",
                     "type": "string"
                 },
                 "room_code": {
@@ -14096,6 +20205,17 @@ const docTemplate = `{
                 "shared": {
                     "description": "分享次数",
                     "type": "integer"
+                },
+                "short_commission": {
+                    "type": "integer"
+                },
+                "short_price": {
+                    "description": "长租价格和返佣使用既有的 Price、CommissionPrice。\n短租价格和返佣，可空。",
+                    "type": "integer"
+                },
+                "source_type": {
+                    "description": "房源来源，取值见 enums.go 的 ResourceSource*。\n决定三件事：是否参与 15 天过期下架、是否占用经纪人额度、是否进房东直租频道。\n存量数据为空串，迁移时统一回填为 agent。",
+                    "type": "string"
                 },
                 "status": {
                     "description": "状态",
@@ -14134,6 +20254,12 @@ const docTemplate = `{
                     "description": "主键ID",
                     "type": "integer"
                 },
+                "approvalRejectReasonCode": {
+                    "type": "string"
+                },
+                "approvalRejectReasonText": {
+                    "type": "string"
+                },
                 "approval_status": {
                     "description": "审批状态",
                     "type": "string"
@@ -14182,6 +20308,10 @@ const docTemplate = `{
                     "description": "门牌号",
                     "type": "string"
                 },
+                "expires_at": {
+                    "description": "到期时间，由上架/编辑/刷新三者中最新的时间 + 窗口天数算出（R-01）。\n房东来源房源不参与过期，该字段为空。",
+                    "type": "string"
+                },
                 "feature": {
                     "description": "房源特色",
                     "type": "string"
@@ -14210,9 +20340,25 @@ const docTemplate = `{
                     "description": "房屋类型",
                     "type": "string"
                 },
+                "is_promoted": {
+                    "description": "是否占用推广位。产品已确认\"置顶\"和\"推广\"是同一件事，不要再加 is_top。\n地图和列表排序依赖它，ZincSearch 也必须同步这个字段（R-04）。",
+                    "type": "boolean"
+                },
                 "is_team_house": {
                     "description": "是否团队房源",
                     "type": "boolean"
+                },
+                "landlord_user_id": {
+                    "description": "房东用户 ID，指向 sys_users。只有房东来源的房源才有值，经纪人普通房源为 0。\n\n与 Owner 的分工（重要，不要搞反）：\n  Owner          永远是经纪人，含义不变。全仓库 45 处 owner 查询都按这个语义，\n                 包括录入额度统计（CountOnShelfByUser）、我的房源列表、\n                 团队房源标记、批量导入查重。改它会连带出错。\n  LandlordUserID 只表示房东是谁，不参与上面那些经纪人维度的查询。\n\n两个字段指向不同的表，这点最容易搞错：\n  Owner          → sys_users.id   （系统用户表，经纪人能登管理后台）\n  LandlordUserID → wx_users.id    （普通用户表，房东不能登后台）\n两张表各自自增，所以 Owner=5 和 LandlordUserID=5 毫无关系。\n不要把这两个值放进同一个变量传递，也不要拿一个去查另一张表。\n\n两种来源下两个字段的取值：\n  agent            Owner=经纪人  LandlordUserID=0\n  landlord_direct  Owner=0        LandlordUserID=房东\n\n经纪人邀约、房东授权产生的房源也是 landlord_direct：经纪人只是发起了\n邀约，房东提交的房源跟这个经纪人没有归属关系——不占他的额度、不进他的\n房源列表、他也不能编辑，所以在房源表上和房东自己发布的房源没有区别。\n邀约关系记在 house_landlord_invites 的 inviter_user_id 上，那里才是\n「谁邀约的」的唯一来源，用于邀请记录页的统计和佣金归属（R-13）。\n\n额度统计必须同时按 source_type 过滤，不能只靠 owner=0 兜底：\n漏了过滤条件时 owner=0 不会报错，只会静默算错。",
+                    "type": "integer"
+                },
+                "off_shelf_reason": {
+                    "description": "下架原因，取值见 enums.go 的 OffShelfReason*。",
+                    "type": "string"
+                },
+                "off_shelf_source": {
+                    "description": "下架操作来源：landlord_self（业主自助）或 support（客服代办）。\n原型 17 要求保存来源——客服代办的下架出纠纷时要能查到是谁操作的。\n取值见 service/house/landlord_resource.go 的 OffShelfSource*。",
+                    "type": "string"
                 },
                 "owner": {
                     "description": "房源归属用户ID",
@@ -14226,6 +20372,14 @@ const docTemplate = `{
                     "description": "房源价格",
                     "type": "integer"
                 },
+                "promoted_at": {
+                    "description": "推广开始时间。取消推广时不清空，保留用于追溯。",
+                    "type": "string"
+                },
+                "published_at": {
+                    "description": "最近一次上架时间。重新上架会刷新。",
+                    "type": "string"
+                },
                 "region": {
                     "description": "行政区",
                     "type": "string"
@@ -14236,6 +20390,10 @@ const docTemplate = `{
                 },
                 "rent_type": {
                     "description": "出租类型",
+                    "type": "string"
+                },
+                "rental_period": {
+                    "description": "签约周期，取值见 enums.go 的 RentalPeriod*。\n下架原因为 rented 时必填，只用于统计去化速度，不对外展示（R-09）。",
                     "type": "string"
                 },
                 "room_code": {
@@ -14249,6 +20407,17 @@ const docTemplate = `{
                 "shared": {
                     "description": "分享次数",
                     "type": "integer"
+                },
+                "short_commission": {
+                    "type": "integer"
+                },
+                "short_price": {
+                    "description": "长租价格和返佣使用既有的 Price、CommissionPrice。\n短租价格和返佣，可空。",
+                    "type": "integer"
+                },
+                "source_type": {
+                    "description": "房源来源，取值见 enums.go 的 ResourceSource*。\n决定三件事：是否参与 15 天过期下架、是否占用经纪人额度、是否进房东直租频道。\n存量数据为空串，迁移时统一回填为 agent。",
+                    "type": "string"
                 },
                 "status": {
                     "description": "状态",
@@ -14666,6 +20835,61 @@ const docTemplate = `{
                 },
                 "num": {
                     "description": "房源数量",
+                    "type": "integer"
+                }
+            }
+        },
+        "statistics.Dashboard": {
+            "type": "object",
+            "properties": {
+                "activeAgents": {
+                    "description": "ActiveAgents 活跃经纪人：区间内有有效业务事件的去重用户数。\n\n口径见 activeAgents 的注释。规格要求\"口径必须固定\"，\n所以这个定义写在代码注释里而不是靠口头约定。",
+                    "type": "integer"
+                },
+                "activeMemberships": {
+                    "description": "ActiveMemberships 有效会员：统计时刻处于 active 的会员数。\n\n注意这个指标和区间无关——它是一个\"当前快照\"。\n规格原文是\"统计时刻处于 active 的会员\"，不是\"区间内开通的会员\"。",
+                    "type": "integer"
+                },
+                "contactClicks": {
+                    "description": "ContactClicks 联系方式点击：按联系方式事件统计。\n\n24 小时内重复查看不重复计数——这一点由数据本身保证，\n不需要在查询里去重，见 contactClicks 的注释。",
+                    "type": "integer"
+                },
+                "end": {
+                    "type": "string"
+                },
+                "invitesAuthorized": {
+                    "description": "InvitesAuthorized 邀约已授权：authorized_at 在区间内。",
+                    "type": "integer"
+                },
+                "invitesExpired": {
+                    "description": "InvitesExpired 邀约已过期：只算 status=expired（R-25）。\n\n角色冲突导致的 failed 不计入。这是 R-25 的明确要求，\n也是 expired 和 failed 必须分成两个状态的原因。",
+                    "type": "integer"
+                },
+                "invitesSent": {
+                    "description": "InvitesSent 邀约发出：created_at 在区间内。",
+                    "type": "integer"
+                },
+                "newAgents": {
+                    "description": "NewAgents 新增经纪人：sys_users.created_at 在区间内。",
+                    "type": "integer"
+                },
+                "newResources": {
+                    "description": "NewResources 新增房源：区间内创建的房源数（去重房源，不是事件数）。",
+                    "type": "integer"
+                },
+                "paymentAmount": {
+                    "type": "integer"
+                },
+                "paymentCount": {
+                    "description": "PaymentCount / PaymentAmount 收款笔数和金额（R-26）。\n\n只汇总有效的后台线下收款记录。作废的不计入，金额单位是分。",
+                    "type": "integer"
+                },
+                "start": {
+                    "description": "区间回显，让前端确认服务端理解的区间和它传的一致。",
+                    "type": "string"
+                },
+                "views": {
+                    "description": "Views 浏览次数：按访问事件统计。",
                     "type": "integer"
                 }
             }
@@ -15401,6 +21625,9 @@ const docTemplate = `{
                     "description": "微信绑定时间",
                     "type": "string"
                 },
+                "canInviteLandlord": {
+                    "type": "boolean"
+                },
                 "contactViewQuotaTotal": {
                     "description": "该次数用于房东房源联系方式查看扣减。",
                     "type": "integer"
@@ -15584,6 +21811,27 @@ const docTemplate = `{
                 "updatedAt": {
                     "description": "更新时间",
                     "type": "string"
+                }
+            }
+        },
+        "system.wxLoginResponse": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "description": "ExpiresAt 登录凭证过期时间戳，Unix 秒。",
+                    "type": "integer"
+                },
+                "role": {
+                    "description": "Role 登录身份：agent 经纪人，landlord 房东。",
+                    "type": "string"
+                },
+                "token": {
+                    "description": "Token 登录凭证。",
+                    "type": "string"
+                },
+                "user": {
+                    "description": "User 登录用户资料；字段结构由 role 决定，经纪人为 SysUser，房东为 WxUser。",
+                    "type": "object"
                 }
             }
         }

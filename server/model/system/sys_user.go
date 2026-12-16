@@ -31,6 +31,7 @@ type SysUser struct {
 	// 1. 该用户发布的房源会被标记为团队房源
 	// 2. 该用户可以看到团队房源筛选和团队房源数据
 	IsFindHouseSupermarket bool `json:"isFindHouseSupermarket" gorm:"default:false;comment:找房超市标识"`
+	CanInviteLandlord      bool `json:"canInviteLandlord" gorm:"default:false;comment:邀约房东资格"`
 	// 上架额度限制的是“同时处于待出租状态的房源数量”。
 	IsPublish         bool `json:"isPublish"  gorm:"default:false;comment:上架权限"`
 	PublishQuotaTotal int  `json:"publishQuotaTotal" gorm:"default:0;comment:可上架房源总数"`

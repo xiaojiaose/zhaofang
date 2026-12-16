@@ -95,7 +95,7 @@ type GetUserList struct {
 type WxLogin struct {
 	Mobile string `json:"mobile"` // 出租人手机号
 	Smn    string `json:"smn"`    // 短息验证码
-	Code   string `json:"code"`
+	Code   string `json:"code"`   // wx.login 临时凭证
 	WxLoginRequest
 }
 

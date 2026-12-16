@@ -6,13 +6,16 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/accountidentity"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 //@author: [piexlmax](https://github.com/piexlmax)
@@ -26,19 +29,45 @@ type UserService struct{}
 var UserServiceApp = new(UserService)
 
 func (userService *UserService) Register(u system.SysUser) (userInter system.SysUser, err error) {
-	var user system.SysUser
-	if !errors.Is(global.GVA_DB.Where("username = ?", u.Username).First(&user).Error, gorm.ErrRecordNotFound) { // 判断用户名是否注册
-		return userInter, errors.New("用户名已注册")
-	}
-
-	if !errors.Is(global.GVA_DB.Where("phone = ?", u.Phone).First(&user).Error, gorm.ErrRecordNotFound) { // 判断用户名是否注册
-		return userInter, errors.New("手机号已注册")
-	}
-	// 否则 附加uuid 密码hash加密 注册
 	u.Password = utils.BcryptHash(u.Password)
 	u.UUID = uuid.New()
-	err = global.GVA_DB.Create(&u).Error
+	err = global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		if err := accountidentity.Lock(tx, u.Phone, u.Openid); err != nil {
+			return err
+		}
+		if err := rejectLandlordIdentity(tx, u.Phone, u.Openid); err != nil {
+			return err
+		}
+		var user system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("username = ?", u.Username).First(&user).Error; err == nil {
+			return errors.New("用户名已注册")
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("phone = ?", u.Phone).First(&user).Error; err == nil {
+			return errors.New("手机号已注册")
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		return tx.Create(&u).Error
+	})
 	return u, err
+}
+
+func rejectLandlordIdentity(tx *gorm.DB, mobile, openid string) error {
+	if mobile == "" && openid == "" {
+		return nil
+	}
+	var matches []human.WxUser
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("(mobile = ? AND mobile <> '') OR (openid = ? AND openid <> '')", mobile, openid).
+		Limit(1).Find(&matches).Error; err != nil {
+		return err
+	}
+	if len(matches) != 0 {
+		return errors.New("手机号或微信已被房东账号使用")
+	}
+	return nil
 }
 
 func (userService *UserService) FindUserByOpenid(openid string) (userInter *system.SysUser) {
@@ -296,24 +325,38 @@ func (userService *UserService) DeleteUser(id int) (err error) {
 //@return: err error, user model.SysUser
 
 func (userService *UserService) SetUserInfo(req system.SysUser) error {
-	return global.GVA_DB.Model(&system.SysUser{}).
-		Select("updated_at", "nick_name", "header_img", "phone", "email", "enable", "openid", "wx_nick_name", "wx_no", "is_publish", "is_find_house_supermarket", "publish_quota_total", "contact_view_quota_total").
-		Where("id=?", req.ID).
-		Updates(map[string]interface{}{
-			"updated_at":                time.Now(),
-			"nick_name":                 req.NickName,
-			"header_img":                req.HeaderImg,
-			"phone":                     req.Phone,
-			"email":                     req.Email,
-			"enable":                    req.Enable,
-			"openid":                    req.Openid,
-			"wx_nick_name":              req.WxNickName,
-			"wx_no":                     req.WxNo,
-			"is_publish":                req.IsPublish,
-			"is_find_house_supermarket": req.IsFindHouseSupermarket,
-			"publish_quota_total":       req.PublishQuotaTotal,
-			"contact_view_quota_total":  req.ContactViewQuotaTotal,
-		}).Error
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		if err := accountidentity.Lock(tx, req.Phone, req.Openid); err != nil {
+			return err
+		}
+		var current system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, req.ID).Error; err != nil {
+			return err
+		}
+		if req.Phone != current.Phone || req.Openid != current.Openid {
+			if err := rejectLandlordIdentity(tx, req.Phone, req.Openid); err != nil {
+				return err
+			}
+		}
+		return tx.Model(&system.SysUser{}).
+			Select("updated_at", "nick_name", "header_img", "phone", "email", "enable", "openid", "wx_nick_name", "wx_no", "is_publish", "is_find_house_supermarket", "publish_quota_total", "contact_view_quota_total").
+			Where("id=?", req.ID).
+			Updates(map[string]interface{}{
+				"updated_at":                time.Now(),
+				"nick_name":                 req.NickName,
+				"header_img":                req.HeaderImg,
+				"phone":                     req.Phone,
+				"email":                     req.Email,
+				"enable":                    req.Enable,
+				"openid":                    req.Openid,
+				"wx_nick_name":              req.WxNickName,
+				"wx_no":                     req.WxNo,
+				"is_publish":                req.IsPublish,
+				"is_find_house_supermarket": req.IsFindHouseSupermarket,
+				"publish_quota_total":       req.PublishQuotaTotal,
+				"contact_view_quota_total":  req.ContactViewQuotaTotal,
+			}).Error
+	})
 }
 
 //@author: [piexlmax](https://github.com/piexlmax)
@@ -323,9 +366,21 @@ func (userService *UserService) SetUserInfo(req system.SysUser) error {
 //@return: err error, user model.SysUser
 
 func (userService *UserService) SetSelfInfo(req system.SysUser) error {
-	return global.GVA_DB.Model(&system.SysUser{}).
-		Where("id=?", req.ID).
-		Updates(req).Error
+	return global.GVA_DB.Transaction(func(tx *gorm.DB) error {
+		if err := accountidentity.Lock(tx, req.Phone, req.Openid); err != nil {
+			return err
+		}
+		var current system.SysUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, req.ID).Error; err != nil {
+			return err
+		}
+		if (req.Phone != "" && req.Phone != current.Phone) || (req.Openid != "" && req.Openid != current.Openid) {
+			if err := rejectLandlordIdentity(tx, req.Phone, req.Openid); err != nil {
+				return err
+			}
+		}
+		return tx.Model(&system.SysUser{}).Where("id=?", req.ID).Updates(req).Error
+	})
 }
 
 func (userService *UserService) SetWxProfile(id uint, profile systemReq.WxProfileSync) error {

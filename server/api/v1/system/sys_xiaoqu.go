@@ -113,7 +113,7 @@ func (receiver *XiaoQuApi) List(c *gin.Context) {
 
 // GetDictTree
 // @Tags     XiaoQu
-// @Summary  [新增] 获取小区楼盘字典树
+// @Summary  获取小区楼盘字典树
 // @Produce  application/json
 // @Param    id  query     int  true  "小区ID"
 // @Success  200 {object}  response.Response{data=response2.XiaoQuDictTreeResponse,msg=string}  "楼盘字典树"
@@ -134,7 +134,7 @@ func (receiver *XiaoQuApi) GetDictTree(c *gin.Context) {
 
 // UpsertDict
 // @Tags      XiaoQu
-// @Summary   [修改] 保存楼盘字典新增和修改
+// @Summary   保存楼盘字典新增和修改
 // @Security  ApiKeyAuth
 // @accept    application/json
 // @Produce   application/json
@@ -157,7 +157,7 @@ func (receiver *XiaoQuApi) UpsertDict(c *gin.Context) {
 
 // DeleteDict
 // @Tags      XiaoQu
-// @Summary   [修改] 删除楼盘字典节点
+// @Summary   删除楼盘字典节点
 // @Security  ApiKeyAuth
 // @accept    application/json
 // @Produce   application/json

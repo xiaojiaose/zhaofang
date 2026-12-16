@@ -6,5 +6,5 @@ import (
 
 type JwtBlacklist struct {
 	global.GVA_MODEL
-	Jwt string `gorm:"type:text;comment:jwt"`
+	Jwt string `gorm:"type:text;index:idx_jwt_blacklist_token,length:191;comment:jwt"`
 }

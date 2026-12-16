@@ -78,9 +78,9 @@ func (service *ResourceService) BatchUpload(userID uint, header *multipart.FileH
 	// 关键修复：下架前先拿到受影响 id，下架后立即按 id 回写 Zinc，
 	// 避免“数据库已下架但索引还是待出租”造成地图误展示。
 	var onShelfIDs []uint
-	_ = global.GVA_DB.Model(&house.Resource{}).Where("owner = ? AND status = ?", userID, "待出租").Pluck("id", &onShelfIDs).Error
+	_ = global.GVA_DB.Model(&house.Resource{}).Where("owner = ? AND status = ?", userID, house.ResourceStatusOnShelf).Pluck("id", &onShelfIDs).Error
 	if len(onShelfIDs) > 0 {
-		if err = global.GVA_DB.Model(&house.Resource{}).Where("id IN ?", onShelfIDs).Update("status", "已下架").Error; err != nil {
+		if err = global.GVA_DB.Model(&house.Resource{}).Where("id IN ?", onShelfIDs).Update("status", house.ResourceStatusOffShelf).Error; err != nil {
 			return nil, err
 		}
 		if err = service.SyncIndexByIDs(onShelfIDs); err != nil {
@@ -201,7 +201,7 @@ func (service *ResourceService) BatchUpload(userID uint, header *multipart.FileH
 		}
 		entity.Feature = feature
 		entity.Remarks = remarks
-		entity.Status = "待出租"
+		entity.Status = house.ResourceStatusOnShelf
 		entity.UpdatedLastAt = time.Now()
 
 		// 继续复用统一的 CreateOrUpdate，确保团队房源、联系方式、上架额度等规则保持一致。

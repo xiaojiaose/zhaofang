@@ -20,7 +20,6 @@ type XiaoQuApi struct{}
 // @Produce  application/json
 // @Param    data  query    request.GetById  true  "id"
 // @Success  200   {object}  response.Response{data=system.XiaoQu,msg=string}  "结果"
-// @Router   /center/xiaoqu/show [get]
 func (receiver *XiaoQuApi) Show(c *gin.Context) {
 	var api request.GetById
 	err := c.ShouldBindQuery(&api)
@@ -46,7 +45,6 @@ func (receiver *XiaoQuApi) Show(c *gin.Context) {
 // @Param   lat    query    int     true  "lat"
 // @Param   lng  query    int  false "lng"
 // @Success   200   {object}  response.Response{data=[]system.XiaoQu,msg=string}
-// @Router    /center/distance [get]
 func (receiver *XiaoQuApi) Distance(c *gin.Context) {
 	lat, _ := strconv.ParseFloat(c.Query("lat"), 64)
 	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
@@ -65,7 +63,7 @@ func (receiver *XiaoQuApi) Distance(c *gin.Context) {
 // @Produce   application/json
 // @Param     data  body      request.SearchXiaoqu    true  "页码, 每页大小"
 // @Success   200   {object}  response.Response{data=response.PageResult,msg=string}  "分页列表,返回包括列表,总数,页码,每页数量"
-// @Router    /center/xiaoqu/list [post]
+// @Router    /house/xiaoqu [post]
 func (receiver *XiaoQuApi) List(c *gin.Context) {
 	var pageInfo request.SearchXiaoqu
 	err := c.ShouldBindJSON(&pageInfo)
