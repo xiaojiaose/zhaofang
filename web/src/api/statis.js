@@ -24,3 +24,12 @@ export const getPostList = (data) => {
     data
   })
 }
+
+// 数据中心统计（新增接口）：{ start, end }，格式 YYYY-MM-DD，闭区间
+export const getDashboard = (data) => {
+  return service({
+    url: '/house/statistics/dashboard',
+    method: 'post',
+    data
+  })
+}
