@@ -110,7 +110,7 @@ const handleReset = () => {
 };
 
 const handleDelete = async (row) => {
-  await ElMessageBox.confirm(`确认删除 ${row.name} 的实名记录吗？`, "提示", {
+  await ElMessageBox.confirm(`确认删除 ${row.realNameMasked} 的实名记录吗？`, "提示", {
     confirmButtonText: "确定",
     cancelButtonText: "取消",
     type: "warning",

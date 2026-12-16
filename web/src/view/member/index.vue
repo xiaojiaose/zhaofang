@@ -17,9 +17,10 @@
             placeholder="请选择状态"
             style="width: 160px"
           >
-            <el-option label="有效" value="有效" />
-            <el-option label="到期" value="到期" />
-            <el-option label="已停用" value="已停用" />
+            <el-option label="有效" value="active" />
+            <el-option label="待生效" value="pending" />
+            <el-option label="到期" value="expired" />
+            <el-option label="已停用" value="cancelled" />
           </el-select>
         </el-form-item>
         <el-form-item>
@@ -52,49 +53,48 @@
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="tableData" border stripe>
+      <el-table v-loading="loading" :data="tableData" row-key="ID" border stripe>
         <el-table-column prop="name" label="经纪人姓名" min-width="110" />
         <el-table-column prop="phone" label="手机号" min-width="140" />
-        <el-table-column prop="level" label="等级" min-width="110" />
-        <el-table-column prop="benefits" label="权益" min-width="260" />
-        <el-table-column prop="startDate" label="开始日期" min-width="120" />
-        <el-table-column prop="endDate" label="到期日" min-width="120" />
-        <el-table-column label="剩余" min-width="140">
+        <el-table-column label="等级" min-width="140">
           <template #default="scope">
-            <template v-if="scope.row.memberType === 'package'">
-              <el-tooltip
-                v-if="scope.row.remainingKnown"
-                :content="
-                  scope.row.remainingDetail ||
-                  '按该用户该项权益的剩余合计展示（同一用户多笔同类包显示相同值）'
-                "
-                placement="top"
-              >
+            <div>{{ scope.row.level }}</div>
+            <el-tag v-if="scope.row.memberType === 'package'" size="small" type="info">权益包</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="权益内容" min-width="280">
+          <template #default="scope">
+            <template v-if="scope.row.benefitItems.length">
+              <div v-for="item in scope.row.benefitItems" :key="item.type" class="benefit-line">
+                <span class="benefit-name">{{ item.label }}</span>
+                <span class="benefit-quota">共 {{ item.total }} {{ item.unit }}</span>
+                <span class="benefit-used">已用 {{ item.used }}</span>
                 <span
-                  class="remain-text"
-                  :class="scope.row.remainingCount > 0 ? 'is-ok' : 'is-over'"
+                  class="benefit-remain"
+                  :class="item.remaining > 0 ? 'is-ok' : 'is-over'"
                 >
-                  {{
-                    scope.row.remainingCount > 0
-                      ? `剩 ${scope.row.remainingCount} ${scope.row.packageUnit}`
-                      : '已用完'
-                  }}
+                  剩 {{ item.remaining }}{{ item.unit }}
                 </span>
-              </el-tooltip>
-              <el-tooltip
-                v-else
-                content="收款记录不含剩余数量，可在用户权益里查看该项剩余"
-                placement="top"
-              >
-                <span class="remain-text is-over">—</span>
-              </el-tooltip>
+              </div>
             </template>
-            <template v-else-if="scope.row.daysLeft > 0">
-              <div
-                class="remain-text"
-                :class="scope.row.daysLeft <= 7 ? 'is-warning' : 'is-ok'"
-              >
-                {{ scope.row.daysLeft }} 天
+            <span v-else-if="scope.row.hasBenefits" class="remain-text is-over">未发放额度</span>
+            <span v-else class="remain-text is-over">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="有效期" min-width="180">
+          <template #default="scope">
+            <div>{{ scope.row.startDate }}</div>
+            <div class="date-sub">至 {{ scope.row.endDate }}</div>
+            <div v-if="scope.row.permanent" class="date-sub is-ok">永久有效</div>
+            <template v-else-if="scope.row.expired">
+              <div class="date-sub is-over">已到期</div>
+              <div class="remain-bar">
+                <div class="remain-bar-inner is-over" style="width: 0" />
+              </div>
+            </template>
+            <template v-else>
+              <div class="date-sub" :class="scope.row.daysLeft <= 7 ? 'is-warning' : ''">
+                剩 {{ scope.row.daysLeft }} 天
               </div>
               <div class="remain-bar">
                 <div
@@ -102,12 +102,6 @@
                   :class="scope.row.daysLeft <= 7 ? 'is-warning' : 'is-ok'"
                   :style="{ width: getPercent(scope.row) + '%' }"
                 />
-              </div>
-            </template>
-            <template v-else>
-              <span class="remain-text is-over">已到期</span>
-              <div class="remain-bar">
-                <div class="remain-bar-inner is-over" style="width: 0" />
               </div>
             </template>
           </template>
@@ -119,21 +113,22 @@
         </el-table-column>
         <el-table-column label="状态" min-width="100">
           <template #default="scope">
-            <el-tag :type="statusTagType(scope.row.status)" size="small">
-              {{ scope.row.status }}
+            <el-tag :type="statusTagType(scope.row.rawStatus)" size="small">
+              {{ scope.row.statusLabel }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" min-width="100" fixed="right">
           <template #default="scope">
             <el-button
+              v-if="canDisable(scope.row)"
               link
-              type="primary"
-              :disabled="scope.row.status === '已停用'"
+              type="danger"
               @click="handleDisable(scope.row)"
             >
-              {{ scope.row.status === '已停用' ? '已停用' : '停用' }}
+              停用
             </el-button>
+            <span v-else class="remain-text is-over">—</span>
           </template>
         </el-table-column>
       </el-table>
@@ -310,15 +305,12 @@ import dayjs from 'dayjs'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, QuestionFilled } from '@element-plus/icons-vue'
 import {
-  getMemberList,
   createMember,
-  disableMember,
   matchMemberAgent,
-  getMembershipProducts,
-  getMemberDetail
+  getMembershipProducts
 } from '@/api/member'
+import { getMembershipGrantList, disableMembershipGrant } from '@/api/membership'
 import { getFeatureList, toggleFeature } from '@/api/feature'
-import { getUserList } from '@/api/user'
 
 defineOptions({ name: 'Member' })
 
@@ -448,13 +440,6 @@ const PACKAGE_KINDS = {
   promotion: { label: '房源推广', unit: '套' }
 }
 
-// 列表「权益」列的短写法（与原型一致：直租 25 次 · 录入 80 套 · 推广 8 套）
-const PACKAGE_BRIEF = {
-  publish: { label: '录入', unit: '套' },
-  contact: { label: '直租', unit: '次' },
-  promotion: { label: '推广', unit: '套' }
-}
-
 // 后端权益批次类型（model/membership/enums.go）→ 列表里的短标签
 const GRANT_BRIEF = {
   landlord_contact: { label: '直租', unit: '次' },
@@ -464,21 +449,6 @@ const GRANT_BRIEF = {
 
 // 展示顺序与原型一致：直租、录入、推广
 const GRANT_ORDER = ['landlord_contact', 'publish_slot', 'promotion_slot']
-
-// 本次实际发放的批次 → 「直租 25 次 · 录入 80 套 · 推广 8 套」
-// 后端不会为额度为 0 的权益建批次，所以这里不补 0；同类型多条批次（理论上不会出现）合计。
-const grantedBenefitsText = (lots) => {
-  if (!Array.isArray(lots) || !lots.length) return ''
-  const sums = {}
-  lots.forEach((lot) => {
-    const type = String(lot?.entitlementType || '')
-    if (!GRANT_BRIEF[type]) return
-    sums[type] = (sums[type] || 0) + (Number(lot.totalAmount) || 0)
-  })
-  return GRANT_ORDER.filter((type) => sums[type] > 0)
-    .map((type) => `${GRANT_BRIEF[type].label} ${sums[type]} ${GRANT_BRIEF[type].unit}`)
-    .join(' · ')
-}
 
 const packageKind = (product) => {
   if (!product || product.productType !== 'package') return ''
@@ -492,31 +462,27 @@ const packageKind = (product) => {
 // 会员套餐三项额度（0 表示本次不发放，负数为非法值）
 const QUOTA_KEYS = ['rentContactQuota', 'publishQuota', 'promotionQuota']
 
-const findProduct = (code) =>
-  products.value.find((item) => item.code === code) ||
-  FALLBACK_PRODUCTS.find((item) => item.code === code)
-
-// 收款行上后端应带本次实际发放的额度（登记收款时运营可覆盖）：
-// 会员套餐 rentContactQuota / publishQuota / promotionQuota，独立权益包 quantity。
-// 三个字段全部缺失才算「接口没返回」，回落到商品配置；
-// 返回了但都是 0，说明这笔收款没发额度，显示「—」而不能显示成"发了"。
-const quotaTextFromPayment = (item, isPackage, productCode) => {
-  if (isPackage) {
-    const raw = pick(item, ['quantity'], null)
-    if (raw === null) return ''
-    const quantity = Number(raw) || 0
-    if (quantity <= 0) return '—'
-    const product = findProduct(productCode)
-    const kind = (product && PACKAGE_BRIEF[packageKind(product)]) || PACKAGE_BRIEF.publish
-    return `${kind.label} ${quantity} ${kind.unit}`
-  }
-  const values = QUOTA_KEYS.map((key) => pick(item, [key], null))
-  if (values.every((val) => val === null)) return ''
-  const parts = []
-  if (Number(values[0]) > 0) parts.push(`直租 ${Number(values[0])} 次`)
-  if (Number(values[1]) > 0) parts.push(`录入 ${Number(values[1])} 套`)
-  if (Number(values[2]) > 0) parts.push(`推广 ${Number(values[2])} 套`)
-  return parts.join(' · ') || '—'
+// /house/membership/list 行上的 benefits：开通时实际发放的快照，
+// 不再读商品默认配置，所以运营改过的额度也能看到。
+// 额度为 0 的项后端也会返回，这里过滤掉，避免列表里全是「0 次」。
+const benefitItemsOf = (item) => {
+  const raw = Array.isArray(item.benefits) ? item.benefits : []
+  const map = {}
+  raw.forEach((entry) => {
+    const type = String(entry?.entitlementType || '')
+    if (!type) return
+    const brief = GRANT_BRIEF[type] || { label: type, unit: '' }
+    map[type] = {
+      type,
+      label: brief.label,
+      unit: brief.unit,
+      total: Number(entry.total) || 0,
+      used: Number(entry.used) || 0,
+      allocated: Number(entry.allocated) || 0,
+      remaining: Math.max(0, Number(entry.remaining) || 0)
+    }
+  })
+  return GRANT_ORDER.filter((type) => map[type] && map[type].total > 0).map((type) => map[type])
 }
 
 const benefitRows = computed(() => {
@@ -612,276 +578,75 @@ const LEVEL_LABELS = {
   free: '注册会员'
 }
 
-const BENEFIT_LABELS = {
-  rentContactQuota: '直租',
-  rentContact: '直租',
-  contactViewQuota: '直租',
-  publishQuota: '录入',
-  publish: '录入',
-  promotionQuota: '推广',
-  promotion: '推广'
-}
-
-// 状态筛选值 → 后端枚举
-const STATUS_QUERY = {
-  有效: 'valid',
-  到期: 'expired',
-  已停用: 'cancelled'
-}
-
-// 权益：后端可能返回对象（{rentContact:25,...}）或数组（[{type,quota,used}]）
-const formatBenefits = (item) => {
-  const raw = pick(item, ['entitlements', 'quotas', 'benefits', 'entitlementSummary'], null)
-  if (!raw) return ''
-  const parts = []
-  if (Array.isArray(raw)) {
-    raw.forEach((entry) => {
-      const key = pick(entry, ['type', 'entitlementType', 'key'], '')
-      const label = BENEFIT_LABELS[key] || pick(entry, ['name', 'label'], '')
-      const quota = pick(entry, ['quota', 'quantity', 'total', 'amount'], '')
-      const used = pick(entry, ['used', 'usedQuantity'], '')
-      if (label && quota !== '') {
-        parts.push(`${label} ${used !== '' ? `${used}/` : ''}${quota}`)
-      }
-    })
-  } else if (typeof raw === 'object') {
-    Object.keys(raw).forEach((key) => {
-      const label = BENEFIT_LABELS[key]
-      const val = raw[key]
-      if (label && val !== null && val !== undefined && val !== '') parts.push(`${label} ${val}`)
-    })
-  }
-  return parts.join(' · ')
-}
-
-// 最后兜底：接口没带本次额度时，按商品配置回显（同一等级的行文字相同）。
-const productBenefitText = (productCode, isPackage) => {
-  const product = findProduct(productCode)
-  if (!product) return '—'
-  if (isPackage || product.productType === 'package') {
-    const kind = PACKAGE_BRIEF[packageKind(product)] || PACKAGE_BRIEF.publish
-    return product.quantity > 0 ? `${kind.label} ${product.quantity} ${kind.unit}` : '—'
-  }
-  const parts = []
-  if (product.rentContactQuota > 0) parts.push(`直租 ${product.rentContactQuota} 次`)
-  if (product.publishQuota > 0) parts.push(`录入 ${product.publishQuota} 套`)
-  if (product.promotionQuota > 0) parts.push(`推广 ${product.promotionQuota} 套`)
-  return parts.join(' · ') || '—'
-}
-
-// 权益包类型 → 权益类型（后端 entitlementType 枚举）
-const PACKAGE_ENTITLEMENT = {
-  publish: 'publish_slot',
-  contact: 'landlord_contact',
-  promotion: 'promotion_slot'
-}
-
-// 收款记录只有 productCode，剩余数量要按权益类型去用户权益里查
-const entitlementTypeOf = (productCode) => {
-  const product = products.value.find((item) => item.code === productCode)
-  if (product?.entitlementType) return product.entitlementType
-  const code = String(productCode || '').toLowerCase()
-  if (code.includes('publish')) return PACKAGE_ENTITLEMENT.publish
-  if (code.includes('contact')) return PACKAGE_ENTITLEMENT.contact
-  if (code.includes('promotion')) return PACKAGE_ENTITLEMENT.promotion
-  return ''
-}
-
-// 收款记录 → 原型表格行
+// 收款记录 → 表格行
+// 数据来自 POST /house/membership/list：每行是「一笔开通」，benefits 是开通时
+// 实际发放的权益快照（total/used/allocated/remaining），不是商品当前默认值。
 const normalizeMember = (item = {}) => {
-  const planCode = pick(item, ['planCode', 'packageCode', 'productCode', 'code'], '')
-  const levelName = pick(item, ['planName', 'packageName', 'levelName', 'productName', 'level'], '')
-  const level = levelName || LEVEL_LABELS[planCode] || planCode || '—'
+  const planCode = item.productCode || ''
+  const isPackage = item.productType === 'package'
+  const level = item.productName || LEVEL_LABELS[planCode] || planCode || '—'
 
-  const startRaw = pick(
-    item,
-    ['startsAt', 'startDate', 'startAt', 'validFrom', 'beginDate', 'startTime'],
-    ''
-  )
-  const durationDays =
-    Number(pick(item, ['durationDays', 'days'], 0)) || 0
-  // 收款记录只有 startsAt + durationDays，到期日由两者推算
-  const endRaw = pick(
-    item,
-    ['endDate', 'endAt', 'validTo', 'expireAt', 'expiresAt', 'expiredAt'],
-    ''
-  )
-  const start = startRaw ? dayjs(startRaw) : null
-  const end = endRaw
-    ? dayjs(endRaw)
-    : start && durationDays > 0
-      ? start.add(durationDays, 'day')
-      : null
-  const totalDays = durationDays || (start && end && end.isAfter(start) ? end.diff(start, 'day') : 0)
-  const daysLeft = end ? Math.max(0, end.endOf('day').diff(dayjs(), 'day')) : 0
+  const start = item.startsAt ? dayjs(item.startsAt) : null
+  const end = item.expiresAt ? dayjs(item.expiresAt) : null
+  // expiresAt 为空表示永久（后端只有非永久才写到期时间）
+  const permanent = !end
+  // 后端已算好剩余天数，避免前端因时区/边界日差一天
+  const daysLeft = Number(item.remainingDays) || 0
+  const totalDays = start && end && end.isAfter(start) ? end.diff(start, 'day') : 0
+  const expired =
+    !permanent && (item.status === 'expired' || end.isBefore(dayjs(), 'day'))
 
-  // 独立权益包（录房包/直租查看包/房源推广包）按剩余套数展示，会员按剩余天数展示
-  const isPackage =
-    pick(item, ['productType'], '') === 'package' ||
-    !!pick(item, ['packageCode', 'packageId'], '') ||
-    String(level).includes('包')
-  // 收款记录本身不带「剩余数量」，只有接口真返回了剩余字段才算已知
-  // （否则 0 会被误读成「已用完」，剩余要去用户权益里反查）
-  const rawRemaining = pick(
-    item,
-    ['remainingCount', 'remainQuantity', 'leftCount', 'remaining'],
-    null
-  )
-  const remainingCount = rawRemaining === null ? 0 : Number(rawRemaining) || 0
-  const remainingKnown = rawRemaining !== null
-
-  // 直租查看包按「次」，录房包/推广包按「套」
-  const packageUnit =
-    entitlementTypeOf(planCode) === 'landlord_contact' || String(level).includes('直租查看')
-      ? '次'
-      : '套'
-
-  const rawStatus = String(pick(item, ['status', 'payStatus', 'state'], '')).toLowerCase()
-  const cancelled = ['cancelled', 'canceled', 'void', 'invalid', '已作废', '已停用'].includes(
-    rawStatus
-  )
-  // 后端没有「停用会员」，作废收款即等于停用；到期由到期日推算
-  const expired = !cancelled && !!end && end.isBefore(dayjs(), 'day')
-  const status = cancelled ? '已停用' : expired ? '到期' : '有效'
-
-  const amountFen = Number(
-    pick(item, ['amount', 'payAmount', 'totalAmount', 'receivedAmount', 'paidAmount'], 0)
-  ) || 0
+  const benefitItems = benefitItemsOf(item)
+  // 后端返回了 benefits 但额度全是 0：说明这笔开通就没发额度，跟「接口没返回」要区分开
+  const hasBenefits = Array.isArray(item.benefits) && item.benefits.length > 0
+  const rawStatus = String(item.status || '')
+  const statusLabel =
+    item.statusLabel ||
+    { active: '有效', pending: '待生效', expired: '到期', cancelled: '已停用' }[rawStatus] ||
+    rawStatus ||
+    '—'
 
   return {
-    ID: pick(item, ['ID', 'id', 'paymentId'], ''),
-    userId: pick(item, ['userId', 'userID'], ''),
+    ID: item.paymentId,
+    userId: item.userId,
     productCode: planCode,
-    entitlementType: isPackage ? entitlementTypeOf(planCode) : '',
-    name: pick(item, ['userName', 'nickName', 'agentName', 'realName', 'name'], '') || '—',
-    phone: pick(item, ['phone', 'mobile', 'userPhone'], '') || '—',
+    name: item.userName || '—',
+    phone: item.phone || '—',
     level,
-    benefits:
-      // 顺序：收款行上的本次额度（运营改过的值）→ 后端若给批次明细也兼容 →
-      // 接口真没带才回落到商品配置
-      quotaTextFromPayment(item, isPackage, planCode) ||
-      (Array.isArray(item.granted) ? grantedBenefitsText(item.granted) || '—' : '') ||
-      formatBenefits(item) ||
-      productBenefitText(planCode, isPackage),
+    benefitItems,
+    hasBenefits,
     startDate: start ? start.format('YYYY-MM-DD') : '—',
-    endDate: end ? end.format('YYYY-MM-DD') : '—',
+    endDate: end ? end.format('YYYY-MM-DD') : '永久',
+    permanent,
     totalDays,
     daysLeft,
+    expired,
+    // 独立权益包按剩余套/次数展示，会员按剩余天数展示
     memberType: isPackage ? 'package' : 'plan',
-    remainingCount,
-    remainingKnown,
-    remainingDetail: '',
-    packageUnit,
-    amount: amountFen / 100,
-    status,
+    amount: (Number(item.amount) || 0) / 100,
+    statusLabel,
     rawStatus
   }
 }
 
-// 收款记录只返回 userId + userPhone，姓名要另外按手机号查 sys_users 补齐
-const userCache = new Map()
+const canDisable = (row) => row.rawStatus === 'active' || row.rawStatus === 'pending'
 
-const resolveNames = async (rows) => {
-  const phones = [
-    ...new Set(
-      rows.map((row) => row.phone).filter((phone) => phone && phone !== '—' && !userCache.has(phone))
-    )
-  ]
-  await Promise.all(
-    phones.map(async (phone) => {
-      try {
-        const res = await getUserList({ page: 1, pageSize: 10, phone })
-        const list = res.code === 0 ? res.data?.list || [] : []
-        const hit = list.find((user) => user.phone === phone) || list[0]
-        userCache.set(phone, hit ? hit.nickName || hit.userName || '' : '')
-      } catch {
-        userCache.set(phone, '')
-      }
-    })
-  )
-  rows.forEach((row) => {
-    const name = userCache.get(row.phone)
-    if (name) row.name = name
-  })
-}
-
-// 包类记录的「剩余」：收款记录里没有这个字段，按 userId 查权益汇总反推
-// 每个用户只查一次，翻页/搜索复用缓存
-const userEntitlementCache = new Map()
-
-const resolvePackageRemaining = async (rows) => {
-  const targets = rows.filter(
-    (row) => row.memberType === 'package' && row.userId && row.entitlementType
-  )
-  if (!targets.length) return
-  const userIds = [...new Set(targets.map((row) => String(row.userId)))]
-  await Promise.all(
-    userIds.map(async (userId) => {
-      if (userEntitlementCache.has(userId)) return
-      try {
-        const res = await getMemberDetail(userId)
-        userEntitlementCache.set(userId, res.code === 0 ? res.data || null : null)
-      } catch {
-        userEntitlementCache.set(userId, null)
-      }
-    })
-  )
-  targets.forEach((row) => {
-    const view = userEntitlementCache.get(String(row.userId))
-    // 接口没返回（或失败）：保持未知，显示「—」，不再把 0 当成真实剩余
-    if (!view) return
-    const entitlements = view.entitlements || view.entitlementSummary || null
-    const lots = Array.isArray(view.lots) ? view.lots : null
-    const detail = entitlements ? entitlements[row.entitlementType] : null
-    if (detail) {
-      // packageRemaining 只统计独立包批次，不含会员自带额度
-      const remaining = Number(detail.packageRemaining ?? detail.remaining)
-      if (!Number.isFinite(remaining)) return
-      row.remainingCount = Math.max(0, remaining)
-      row.remainingKnown = true
-      row.remainingDetail = `总计 ${detail.total ?? '—'} · 已用 ${detail.used ?? 0} · 占用 ${detail.allocated ?? 0} · 剩余 ${detail.remaining ?? remaining}`
-      return
-    }
-    if (!lots) return
-    // 汇总里没有时按批次明细自己合计
-    const mine = lots.filter((lot) => lot?.entitlementType === row.entitlementType)
-    if (!mine.length) {
-      row.remainingCount = 0
-      row.remainingKnown = true
-      row.remainingDetail = '该用户当前没有此项权益的有效批次（已过期或用完）'
-      return
-    }
-    const sum = (key) => mine.reduce((acc, lot) => acc + (Number(lot[key]) || 0), 0)
-    row.remainingCount = Math.max(0, sum('remaining'))
-    row.remainingKnown = true
-    row.remainingDetail = `总计 ${sum('total')} · 已用 ${sum('used')} · 占用 ${sum('allocated')} · 剩余 ${sum('remaining')}（按批次合计）`
-  })
-}
-
+// 后端 /house/membership/list 已直接返回姓名、手机号、权益快照和剩余额度，
+// 不再需要按手机号补姓名、按 userId 反查剩余。
 const getTableData = async () => {
   loading.value = true
   try {
-    const res = await getMemberList({
+    const res = await getMembershipGrantList({
       page: page.value,
       pageSize: pageSize.value,
-      phone: searchInfo.value.phone || undefined,
-      status: STATUS_QUERY[searchInfo.value.status] || undefined
+      phone: searchInfo.value.phone || '',
+      status: searchInfo.value.status || ''
     })
     if (res.code === 0) {
       const data = res.data || {}
       const list = data.list || data.items || data.rows || []
-      const rows = list.map(normalizeMember)
-      // 后端 payment/list 只支持分页和 userId，手机号与状态在前端兜底过滤
-      const keyword = searchInfo.value.phone
-      const filtered = rows.filter((row) => {
-        if (keyword && !String(row.phone).includes(keyword)) return false
-        if (searchInfo.value.status && row.status !== searchInfo.value.status) return false
-        return true
-      })
-      await resolveNames(filtered)
-      await resolvePackageRemaining(filtered)
-      tableData.value = filtered
-      total.value = Number(data.total) || rows.length
+      tableData.value = list.map(normalizeMember)
+      total.value = Number(data.total) || list.length
     }
   } finally {
     loading.value = false
@@ -905,8 +670,9 @@ const getPercent = (row) => {
 }
 
 const statusTagType = (status) => {
-  if (status === '有效') return 'success'
-  if (status === '已停用') return 'danger'
+  if (status === 'active') return 'success'
+  if (status === 'pending') return 'warning'
+  if (status === 'cancelled') return 'danger'
   return 'info'
 }
 
@@ -1101,23 +867,35 @@ const submitAdd = async () => {
   }
 }
 
+// 停用走 /house/membership/disable：立即撤销这笔开通的会员/权益包，
+// 收款记录保留并继续计入营收；已使用权益不返还，额度不足会按规则下架房源或取消推广。
 const handleDisable = async (row) => {
   if (!row.ID) {
-    ElMessage.warning('缺少收款记录 ID，无法停用')
+    ElMessage.warning('缺少开通记录 ID，无法停用')
     return
   }
+  let reason = ''
   try {
-    await ElMessageBox.confirm(
-      `确定要停用 ${row.name} 的会员吗？停用会作废这笔收款并回退已发放的权益。`,
-      '提示',
-      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    const { value } = await ElMessageBox.prompt(
+      '停用后立即撤销这笔开通的剩余权益；已使用权益不返还，收款记录保留并继续计入营收。若录房或推广额度不足，会按规则下架房源或取消推广。',
+      `确认停用「${row.level}」？`,
+      {
+        confirmButtonText: '确认停用',
+        cancelButtonText: '取消',
+        inputPlaceholder: '请填写停用原因',
+        inputType: 'textarea',
+        inputValidator: (val) => Boolean(val && val.trim()) || '请填写停用原因',
+        type: 'warning'
+      }
     )
-  } catch {
+    reason = value.trim()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') throw error
     return
   }
-  const res = await disableMember(row.ID, `后台停用${row.name ? ' ' + row.name : ''} 的会员`)
+  const res = await disableMembershipGrant({ paymentId: row.ID, reason })
   if (res.code === 0) {
-    ElMessage.success('已停用')
+    ElMessage.success('权益已停用')
     getTableData()
   }
 }
@@ -1216,6 +994,56 @@ initPage()
 
   &.is-over {
     color: #909399;
+  }
+}
+
+.benefit-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.9;
+  white-space: nowrap;
+
+  .benefit-name {
+    color: #303133;
+    min-width: 32px;
+  }
+
+  .benefit-quota {
+    color: #606266;
+  }
+
+  .benefit-used {
+    color: #909399;
+  }
+
+  .benefit-remain {
+    &.is-ok {
+      color: #67c23a;
+    }
+
+    &.is-over {
+      color: #909399;
+    }
+  }
+}
+
+.date-sub {
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.6;
+
+  &.is-ok {
+    color: #67c23a;
+  }
+
+  &.is-warning {
+    color: #e6a23c;
+  }
+
+  &.is-over {
+    color: #f56c6c;
   }
 }
 

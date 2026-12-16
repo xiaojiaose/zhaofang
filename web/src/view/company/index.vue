@@ -147,11 +147,11 @@
 
     <!-- 新增公司 -->
     <el-dialog v-model="createDialog" title="新增公司" width="480px">
-      <el-form :model="createForm" label-width="100px">
+      <el-form :model="createForm" label-width="120px">
         <el-form-item label="公司名称" required>
           <el-input v-model="createForm.name" placeholder="请输入公司名称" />
         </el-form-item>
-        <el-form-item label="管理员手机号">
+        <el-form-item label="管理员手机号" required>
           <el-input
             v-model="createForm.ownerPhone"
             placeholder="请输入已存在用户的手机号"
@@ -167,7 +167,7 @@
 
     <!-- 邀请经纪人 -->
     <el-dialog v-model="inviteDialog" title="邀请经纪人" width="420px">
-      <el-form :model="inviteForm" label-width="100px">
+      <el-form :model="inviteForm" label-width="120px">
         <el-form-item label="经纪人手机号" required>
           <el-input v-model="inviteForm.phone" placeholder="请输入经纪人手机号" />
         </el-form-item>
@@ -361,6 +361,10 @@ const handleCreate = () => {
 const submitCreate = async () => {
   if (!createForm.value.name) {
     ElMessage.warning('请输入公司名称')
+    return
+  }
+  if (!createForm.value.ownerPhone) {
+    ElMessage.warning('请输入管理员手机号')
     return
   }
   const payload = { name: createForm.value.name }

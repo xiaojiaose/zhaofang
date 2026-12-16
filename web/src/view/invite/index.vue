@@ -11,9 +11,6 @@
         <el-form-item label="授权手机号">
           <el-input v-model="searchInfo.authPhone" clearable placeholder="授权手机号" style="width: 150px" />
         </el-form-item>
-        <el-form-item label="业主授权手机号">
-          <el-input v-model="searchInfo.ownerPhone" clearable placeholder="业主授权手机号" style="width: 160px" />
-        </el-form-item>
         <el-form-item label="邀约人手机">
           <el-input v-model="searchInfo.inviterPhone" clearable placeholder="经纪人手机号" style="width: 150px" />
         </el-form-item>
@@ -32,7 +29,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="发放时间">
+        <el-form-item label="发出时间">
           <el-date-picker
             v-model="searchInfo.dateRange"
             type="daterange"
@@ -55,32 +52,37 @@
       <el-table v-loading="loading" :data="tableData" row-key="id">
         <el-table-column label="房源信息" min-width="260">
           <template #default="scope">
-            <div class="house-cell">
-              <div class="house-cover">
-                <el-image
-                  v-if="scope.row.cover"
-                  :src="scope.row.cover"
-                  fit="cover"
-                  class="cover-img"
-                >
-                  <template #error>
-                    <div class="cover-empty">
-                      <el-icon><Picture /></el-icon>
-                    </div>
-                  </template>
-                </el-image>
-                <div v-else class="cover-empty">
+            <div class="house-info">
+              <div class="thumb-grid">
+                <template v-if="scope.row.images.length">
+                  <div
+                    v-for="(url, index) in visibleThumbs(scope.row)"
+                    :key="index"
+                    class="thumb"
+                  >
+                    <el-image :src="url" fit="cover" class="thumb__img">
+                      <template #error>
+                        <div class="thumb__empty">
+                          <el-icon><Picture /></el-icon>
+                        </div>
+                      </template>
+                    </el-image>
+                  </div>
+                  <div v-if="moreCount(scope.row)" class="thumb thumb--more">
+                    +{{ moreCount(scope.row) }}
+                  </div>
+                </template>
+                <div v-else class="thumb--placeholder">
                   <el-icon><Picture /></el-icon>
                 </div>
-                <span v-if="scope.row.images.length > 1" class="cover-more">
-                  +{{ scope.row.images.length - 1 }}
-                </span>
               </div>
-              <div class="house-info">
-                <div class="house-xiaoqu">{{ scope.row.xiaoqu || '—' }}</div>
-                <div class="house-no" :title="scope.row.inviteNo">
-                  {{ scope.row.doorNo || '—' }}
-                  <span v-if="scope.row.code"> · {{ scope.row.code }}</span>
+              <div class="house-info__text">
+                <div class="house-info__xiaoqu">{{ scope.row.xiaoqu || '—' }}</div>
+                <div
+                  class="house-info__door"
+                  :title="scope.row.inviteNo ? `邀约编号：${scope.row.inviteNo}` : ''"
+                >
+                  {{ scope.row.doorNo || '—' }}<span v-if="scope.row.code"> · {{ scope.row.code }}</span>
                 </div>
               </div>
             </div>
@@ -88,7 +90,7 @@
         </el-table-column>
 
         <el-table-column label="出租类型" min-width="110">
-          <template #default="scope">{{ scope.row.rentType || '—' }}</template>
+          <template #default="scope">{{ scope.row.rentTypeText || '—' }}</template>
         </el-table-column>
 
         <el-table-column label="房东" min-width="100">
@@ -124,7 +126,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="发放时间" min-width="160">
+        <el-table-column label="发出时间" min-width="160">
           <template #default="scope">{{ formatTime(scope.row.sentAt) }}</template>
         </el-table-column>
 
@@ -153,13 +155,12 @@ import { ref, computed } from 'vue'
 import dayjs from 'dayjs'
 import { Picture } from '@element-plus/icons-vue'
 import { getInviteList } from '@/api/invite'
-import { getSaler } from '@/api/user'
 
 defineOptions({
   name: 'InviteList'
 })
 
-// 后端字段命名不完全统一，取值时忽略大小写与下划线/连字符
+// 后端 key 命名不完全统一（ID / CreatedAt 为首字母大写），取值时忽略大小写与下划线/连字符
 const normalizeKey = (key) => String(key).replace(/[_\-\s]/g, '').toLowerCase()
 
 const pick = (obj, keys, fallback = '') => {
@@ -173,25 +174,6 @@ const pick = (obj, keys, fallback = '') => {
     if (val !== undefined && val !== null && val !== '') return val
   }
   return fallback
-}
-
-const toList = (raw) => {
-  if (!raw) return []
-  if (Array.isArray(raw)) return raw.filter(Boolean).map(String)
-  const text = String(raw).trim()
-  if (!text) return []
-  if (text.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(text)
-      if (Array.isArray(parsed)) return parsed.filter(Boolean).map(String)
-    } catch {
-      // 非 JSON，按逗号串处理
-    }
-  }
-  return text
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
 }
 
 const formatTime = (val) => {
@@ -244,15 +226,6 @@ const SUMMARY_KEYS = {
   cancelled: 'cancelled'
 }
 
-const countOf = (status) => {
-  const map = summary.value || {}
-  const target = SUMMARY_KEYS[status]
-  if (!target) return null
-  const hit = Object.keys(map).find((key) => normalizeKey(key) === normalizeKey(target))
-  if (hit === undefined) return null
-  return Number(map[hit]) || 0
-}
-
 const statusBaseOptions = [
   { value: 'pending_owner_auth', label: '待业主授权' },
   { value: 'authorized', label: '已授权上架' },
@@ -263,82 +236,145 @@ const statusBaseOptions = [
 
 const statusOptions = computed(() =>
   statusBaseOptions.map((item) => {
-    const num = countOf(item.value)
-    return { ...item, label: num === null ? item.label : `${item.label}（${num}）` }
+    return { ...item, label: item.label }
   })
 )
 
-// 列表只返回 inviterUserId，用经纪人列表补姓名与手机号；取不到就留空
-const userMap = ref({})
-const SALER_PAGE_SIZE = 100
-
-const loadSalerMap = async () => {
-  const map = {}
-  try {
-    for (let current = 1; current <= 5; current++) {
-      const res = await getSaler({ page: current, pageSize: SALER_PAGE_SIZE, phone: '' })
-      const list = res?.data?.list || []
-      list.forEach((user) => {
-        const id = Number(pick(user, ['id'], 0))
-        if (!id) return
-        map[id] = {
-          name: pick(user, ['nickName', 'nickname', 'userName', 'phone'], ''),
-          phone: pick(user, ['phone', 'mobile'], '')
-        }
-      })
-      if (list.length < SALER_PAGE_SIZE) break
+// 兼容后端直接返回 images / imageUrls 的三种形态：数组、JSON 字符串、逗号串
+const toList = (raw) => {
+  if (!raw) return []
+  if (Array.isArray(raw)) return raw
+  const text = String(raw).trim()
+  if (!text) return []
+  if (text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text)
+      if (Array.isArray(parsed)) return parsed
+    } catch {
+      // 非 JSON，按逗号串处理
     }
-  } catch {
-    // 无权限或接口异常时降级：邀约人姓名/手机留空
   }
-  userMap.value = map
+  return text.split(',')
 }
 
+// 房源图片：优先 attachments.house[].url（与房东直租页一致），其次 images / imageUrls / cover
+const pickImages = (item = {}) => {
+  const urls = []
+  const attachments = item.attachments || item.Attachments
+  const house = attachments?.house || attachments?.House
+  if (Array.isArray(house)) {
+    house.forEach((att) => {
+      const url = att?.url || att?.Url
+      if (url) urls.push(url)
+    })
+  }
+  if (!urls.length) {
+    for (const key of ['images', 'imageUrls', 'imageList', 'houseImages', 'pics']) {
+      const list = toList(item[key])
+        .map((it) => (typeof it === 'string' ? it : it?.url || it?.Url || ''))
+        .filter(Boolean)
+      if (list.length) {
+        urls.push(...list)
+        break
+      }
+    }
+  }
+  if (!urls.length) {
+    const cover = item.cover || item.coverImg || item.coverUrl
+    if (cover) urls.push(cover)
+  }
+  return urls
+}
+
+// 宫格最多 4 格：图片超过 4 张时展示前 3 张 + 第 4 格「+N」
+const visibleThumbs = (row) => {
+  const list = row.images || []
+  return list.length > 4 ? list.slice(0, 3) : list
+}
+
+const moreCount = (row) => {
+  const count = (row.images || []).length
+  return count > 4 ? count - 3 : 0
+}
+
+// 楼层：数字补「层」，已是「2层」文案则原文返回
+const floorText = (val) => {
+  if (val === undefined || val === null || val === '') return ''
+  const text = String(val).trim()
+  if (!text) return ''
+  if (text.includes('层')) return text
+  return /^\d+$/.test(text) ? `${text}层` : text
+}
+
+// 出租类型列：出租方式 + 楼层，如「整租 2层」
+const rentTypeText = (rentType, floor) => {
+  return [rentType, floorText(floor)].filter(Boolean).join(' ')
+}
+
+// 邀约人姓名与手机号由 /house/invite/admin/list 直接返回（inviterName / inviterPhone），
+// 不再调 /user/getSaler 反查经纪人。
+
+// /house/invite/admin/list 确认返回字段：
+// ID / CreatedAt / UpdatedAt / inviteNo / resourceId / inviteGroupId / inviterUserId /
+// agentPromiseAt / landlordUserId / status / failReason / expiresAt / authorizedAt /
+// commissionEnabled / commissionAmount / promiseSnapshot /
+// xiaoqu / doorNo / rentType / landlordName / authorizedPhone / inviterName / inviterPhone
 const normalizeRow = (item = {}) => {
-  const images = toList(pick(item, ['images', 'imageList', 'houseImages', 'pics'], []))
-  const cover =
-    images[0] ||
-    pick(item, ['cover', 'coverImg', 'headerImg', 'firstImage', 'image'], '')
   const inviterUserId = Number(pick(item, ['inviterUserId'], 0)) || 0
-  const inviter = userMap.value[inviterUserId] || {}
+  const landlordUserId = Number(pick(item, ['landlordUserId'], 0)) || 0
   const resourceId = Number(pick(item, ['resourceId'], 0)) || 0
+  const rentType = pick(item, ['rentType'], '')
+  const floor = pick(
+    item,
+    ['floor', 'floorNo', 'floorText', 'floorLevel', 'floorDesc', 'houseType'],
+    ''
+  )
 
   return {
-    id: pick(item, ['ID', 'id'], ''),
+    id: pick(item, ['ID'], ''),
     inviteNo: pick(item, ['inviteNo'], ''),
-    images: images.length ? images : cover ? [cover] : [],
-    cover,
-    // 以下房源字段列表接口暂未返回，取到才展示，否则显示 —
-    xiaoqu: pick(item, ['xiaoquName', 'xiaoqu', 'communityName', 'village', 'houseName'], ''),
-    doorNo: pick(item, ['doorNo', 'houseNo', 'roomNo', 'address'], ''),
-    code: pick(item, ['houseCode', 'code', 'resourceCode', 'serialNo'], ''),
-    rentType: pick(item, ['rentTypeText', 'rentType', 'houseType', 'layout', 'typeText'], ''),
-    landlord: pick(item, ['landlordName', 'landlord', 'ownerName', 'hostName'], ''),
-    authPhone: pick(
-      item,
-      ['authPhone', 'authorizedPhone', 'landlordPhone', 'ownerPhone', 'ownerMobile'],
-      ''
-    ),
-    // 邀约人：优先真实姓名字段，其次用经纪人列表映射
-    inviter: pick(item, ['inviterName', 'inviter', 'salerName', 'agentName'], '') || inviter.name || '',
-    inviterPhone:
-      pick(item, ['inviterPhone', 'salerPhone', 'agentPhone', 'inviterMobile'], '') ||
-      inviter.phone ||
-      '',
-    status: pick(item, ['status', 'inviteStatus', 'state'], ''),
+    inviteGroupId: pick(item, ['inviteGroupId'], ''),
+    resourceId,
+    images: pickImages(item),
+    xiaoqu: pick(item, ['xiaoqu'], ''),
+    doorNo: pick(item, ['doorNo'], ''),
+    // 房源编号（列表当前未返回，返回后自动拼在门牌号后面）
+    code: pick(item, ['houseCode', 'code', 'resourceCode'], ''),
+    rentType,
+    floor,
+    rentTypeText: rentTypeText(rentType, floor),
+    // 房东未实名（landlordName 为空）时直接显示「—」，不拼 ID 兜底
+    landlord: pick(item, ['landlordName'], ''),
+    authPhone: pick(item, ['authorizedPhone'], ''),
+    // 邀约人：后端直出 inviterName / inviterPhone，取不到时用 ID 兜底姓名
+    inviter:
+      pick(item, ['inviterName'], '') ||
+      (inviterUserId ? `经纪人#${inviterUserId}` : ''),
+    inviterPhone: pick(item, ['inviterPhone'], ''),
+    inviterUserId,
+    landlordUserId,
+    status: pick(item, ['status'], ''),
     failReason: pick(item, ['failReason'], ''),
-    sentAt: pick(item, ['createdAt', 'sentAt', 'dispatchedAt', 'sendTime'], ''),
-    authorizedAt: pick(item, ['authorizedAt', 'authorizeTime', 'authTime', 'publishedAt'], ''),
-    resourceId
+    // 发放时间取 CreatedAt（后端未单独返回 createdAt）
+    sentAt: pick(item, ['CreatedAt'], ''),
+    agentPromiseAt: pick(item, ['agentPromiseAt'], ''),
+    authorizedAt: pick(item, ['authorizedAt'], ''),
+    expiresAt: pick(item, ['expiresAt'], ''),
+    promiseSnapshot: pick(item, ['promiseSnapshot'], '')
   }
 }
 
 const loading = ref(false)
 const tableData = ref([])
-const rawRows = ref([])
+// 接口原始行：筛选项变化时本地重算，避免重复请求列表
+const rawList = ref([])
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
+
+const rebuildTable = () => {
+  tableData.value = applyLocalFilter(rawList.value.map(normalizeRow))
+}
 
 const defaultSearchInfo = () => ({
   xiaoqu: '',
@@ -392,10 +428,9 @@ const getList = async () => {
     })
     if (res.code === 0) {
       const data = res.data || {}
-      const list = data.list || data.items || data.rows || []
-      rawRows.value = list.map(normalizeRow)
-      tableData.value = applyLocalFilter(rawRows.value)
-      total.value = Number(data.total) || list.length
+      rawList.value = data.list || data.items || data.rows || []
+      rebuildTable()
+      total.value = Number(data.total) || rawList.value.length
       summary.value = data.summary || data.counts || {}
     }
   } finally {
@@ -425,79 +460,86 @@ const handleCurrentChange = (val) => {
   getList()
 }
 
-// 先取经纪人映射，再拉列表，保证邀约人姓名/手机号首屏可见
-const initPage = async () => {
-  await loadSalerMap()
-  getList()
-}
-
-initPage()
+getList()
 </script>
 
 <style lang="scss" scoped>
-.house-cell {
+/* 房源信息列：缩略图宫格 + 小区/户室（与房东直租页保持一致） */
+.house-info {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.house-cover {
-  position: relative;
-  width: 58px;
-  height: 42px;
-  flex: 0 0 58px;
-  border-radius: 4px;
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  grid-auto-rows: 30px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.thumb {
+  width: 44px;
+  height: 30px;
+  border-radius: 3px;
   overflow: hidden;
   background: #f2f3f5;
 }
 
-.cover-img {
+.thumb__img {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
 }
 
-.cover-empty {
-  width: 100%;
-  height: 100%;
+.thumb__empty {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  height: 100%;
   color: #c0c4cc;
-  font-size: 16px;
+  font-size: 12px;
 }
 
-.cover-more {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  padding: 0 4px;
-  font-size: 10px;
-  line-height: 14px;
+.thumb--more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #5a574d;
   color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.house-info {
+.thumb--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  height: 64px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 3px;
+  color: #c0c4cc;
+  font-size: 18px;
+}
+
+.house-info__text {
   min-width: 0;
 }
 
-.house-xiaoqu {
-  font-size: 13px;
+.house-info__xiaoqu {
+  font-size: 14px;
   color: #303133;
-  line-height: 20px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
+  word-break: break-all;
 }
 
-.house-no {
-  font-size: 12px;
+.house-info__door {
+  margin-top: 3px;
+  font-size: 13px;
   color: #909399;
-  line-height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
 }
 </style>
