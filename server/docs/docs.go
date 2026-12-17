@@ -13572,7 +13572,7 @@ const docTemplate = `{
         },
         "/wx/login": {
             "post": {
-                "description": "通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。本地 Apifox 测试码场景可省略 code，user 的字段由 role 决定。",
+                "description": "经纪人使用目标手机号、该手机号的短信验证码和当前微信的有效 wx.login code 登录，不写入微信绑定。房东仍须校验手机号和微信身份。仅登录已有账号；本地 Apifox 测试码场景可省略 code。user 的字段由 role 决定。",
                 "consumes": [
                     "application/json"
                 ],
@@ -13611,6 +13611,58 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/wx/silentLogin": {
+            "post": {
+                "description": "通过 wx.login code 识别当前微信已绑定的经纪人或房东。未绑定返回 code=7、data.reason=WX_NOT_BOUND。不会创建账号或修改微信绑定。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Center"
+                ],
+                "summary": "[新增] 小程序微信静默登录",
+                "parameters": [
+                    {
+                        "description": "微信登录凭证",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.WxSilentLogin"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "登录成功时返回用户、角色、token 和过期时间",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/system.wxLoginResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "经纪人账号已冻结",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
                         }
                     }
                 }
@@ -18900,7 +18952,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "mobile": {
-                    "description": "出租人手机号",
+                    "description": "要登录的账号手机号",
                     "type": "string"
                 },
                 "rawData": {
@@ -18910,7 +18962,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "smn": {
-                    "description": "短息验证码",
+                    "description": "发到该手机号的短信验证码",
                     "type": "string"
                 }
             }
@@ -18936,6 +18988,18 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "signature": {
+                    "type": "string"
+                }
+            }
+        },
+        "request.WxSilentLogin": {
+            "type": "object",
+            "required": [
+                "code"
+            ],
+            "properties": {
+                "code": {
+                    "description": "wx.login 临时凭证",
                     "type": "string"
                 }
             }
@@ -21818,7 +21882,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "expiresAt": {
-                    "description": "ExpiresAt 登录凭证过期时间戳，Unix 秒。",
+                    "description": "ExpiresAt 登录凭证过期时间戳，Unix 毫秒。",
                     "type": "integer"
                 },
                 "role": {

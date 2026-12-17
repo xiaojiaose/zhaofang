@@ -32,10 +32,49 @@ type wxLoginResponse struct {
 	User interface{} `json:"user" swaggertype:"object"`
 	// Token 登录凭证。
 	Token string `json:"token"`
-	// ExpiresAt 登录凭证过期时间戳，Unix 秒。
+	// ExpiresAt 登录凭证过期时间戳，Unix 毫秒。
 	ExpiresAt int64 `json:"expiresAt"`
 	// Role 登录身份：agent 经纪人，landlord 房东。
 	Role string `json:"role,omitempty"`
+}
+
+// SilentLogin
+// @Tags Center
+// @Summary [新增] 小程序微信静默登录
+// @Description 通过 wx.login code 识别当前微信已绑定的经纪人或房东。未绑定返回 code=7、data.reason=WX_NOT_BOUND。不会创建账号或修改微信绑定。
+// @Accept json
+// @Produce json
+// @Param data body systemReq.WxSilentLogin true "微信登录凭证"
+// @Success 200 {object} response.Response{data=wxLoginResponse} "登录成功时返回用户、角色、token 和过期时间"
+// @Failure 401 {object} response.Response "经纪人账号已冻结"
+// @Router /wx/silentLogin [post]
+func (wx *WxUserApi) SilentLogin(c *gin.Context) {
+	var req systemReq.WxSilentLogin
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Code) == "" {
+		response.FailWithMessage("请提供微信登录凭证", c)
+		return
+	}
+	openid, err := resolveWxOpenID(req.Code)
+	if err != nil || openid == "" {
+		response.FailWithMessage("微信登录凭证无效", c)
+		return
+	}
+	account, err := findWxLoginAccountByOpenID(openid)
+	switch {
+	case errors.Is(err, errLoginAccountDisabled):
+		response.NoAuth(err.Error(), c)
+	case errors.Is(err, errLoginIdentityConflict):
+		response.FailWithMessage(err.Error(), c)
+	case errors.Is(err, errLoginAccountNotFound), err == nil && account == nil:
+		response.FailWithDetailed(gin.H{"reason": "WX_NOT_BOUND"}, "当前微信尚未绑定账号", c)
+	case err != nil:
+		global.GVA_LOG.Warn("微信静默登录失败", zap.Error(err))
+		response.FailWithMessage("登录失败，请稍后重试", c)
+	case account.landlord != nil:
+		wx.landlordTokenNext(c, account.landlord)
+	default:
+		wx.TokenNext(c, account.agent)
+	}
 }
 
 // GetWxMobile
@@ -112,7 +151,7 @@ func updateUserInfoIfChanged(h *system.SysUser, userInfo *systemReq.UserInfo) {
 // WxLogin
 // @Tags Center
 // @Summary [本期变更] 经纪人和房东统一微信登录
-// @Description 通过手机号和微信身份识别经纪人或房东并签发对应 token；普通登录不自动创建账号。本地 Apifox 测试码场景可省略 code，user 的字段由 role 决定。
+// @Description 经纪人使用目标手机号、该手机号的短信验证码和当前微信的有效 wx.login code 登录，不写入微信绑定。房东仍须校验手机号和微信身份。仅登录已有账号；本地 Apifox 测试码场景可省略 code。user 的字段由 role 决定。
 // @accept application/json
 // @Produce application/json
 // @Param data body systemReq.WxLogin true "登录参数"
@@ -145,13 +184,12 @@ func (wx *WxUserApi) WxLogin(c *gin.Context) {
 	if testLogin {
 		account, err = findWxLoginAccountByStoredMobile(req.Mobile)
 	} else {
-		var openid string
-		openid, err = resolveWxOpenID(req.Code)
-		if err != nil || openid == "" {
+		openid, resolveErr := resolveWxOpenID(req.Code)
+		if resolveErr != nil || openid == "" {
 			response.FailWithMessage("微信登录凭证无效", c)
 			return
 		}
-		account, err = findWxLoginAccount(openid, req.Mobile)
+		account, err = findWxSMSLoginAccount(openid, req.Mobile)
 	}
 	if err != nil {
 		if errors.Is(err, errLoginAccountDisabled) {
@@ -159,7 +197,7 @@ func (wx *WxUserApi) WxLogin(c *gin.Context) {
 		} else if errors.Is(err, errLoginAccountNotFound) || errors.Is(err, errLoginIdentityConflict) {
 			response.FailWithMessage(err.Error(), c)
 		} else if errors.Is(err, errWxLoginTestOpenIDMissing) {
-			response.FailWithMessage("测试账号尚未绑定微信，请先用小程序登录一次", c)
+			response.FailWithMessage("测试账号尚未绑定微信，请先在小程序使用微信手机号授权登录", c)
 		} else {
 			global.GVA_LOG.Warn("微信登录失败", zap.Error(err))
 			response.FailWithMessage("登录失败，请稍后重试", c)

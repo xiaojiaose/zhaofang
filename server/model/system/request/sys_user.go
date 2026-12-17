@@ -93,10 +93,14 @@ type GetUserList struct {
 }
 
 type WxLogin struct {
-	Mobile string `json:"mobile"` // 出租人手机号
-	Smn    string `json:"smn"`    // 短息验证码
+	Mobile string `json:"mobile"` // 要登录的账号手机号
+	Smn    string `json:"smn"`    // 发到该手机号的短信验证码
 	Code   string `json:"code"`   // wx.login 临时凭证
 	WxLoginRequest
+}
+
+type WxSilentLogin struct {
+	Code string `json:"code" binding:"required"` // wx.login 临时凭证
 }
 
 type WxMobileLogin struct {

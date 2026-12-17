@@ -83,15 +83,18 @@ func findWxLoginAccountByOpenID(openid string) (*wxLoginAccount, error) {
 	}
 	if len(agents) == 1 {
 		if agents[0].Phone == "" {
+			if agents[0].Openid != openid {
+				return nil, errLoginIdentityConflict
+			}
 			if agents[0].Enable == 2 {
 				return nil, errLoginAccountDisabled
 			}
 			return &wxLoginAccount{agent: &agents[0]}, nil
 		}
-		return findWxLoginAccount(openid, agents[0].Phone)
+		return resolveWxLoginAccount(openid, agents[0].Phone, false)
 	}
 	if len(landlords) == 1 {
-		return findWxLoginAccount(openid, landlords[0].Mobile)
+		return resolveWxLoginAccount(openid, landlords[0].Mobile, false)
 	}
 	return nil, nil
 }
@@ -101,6 +104,39 @@ func findWxLoginAccountByOpenID(openid string) (*wxLoginAccount, error) {
 // then delegates normal identity conflict and enabled checks to
 // findWxLoginAccount. It never creates or binds a new identity.
 func findWxLoginAccountByStoredMobile(mobile string) (*wxLoginAccount, error) {
+	account, err := findWxLoginAccountByMobile(mobile)
+	if err != nil {
+		return nil, err
+	}
+	openid := ""
+	if account.agent != nil {
+		openid = account.agent.Openid
+	} else {
+		openid = account.landlord.Openid
+	}
+	if openid == "" {
+		return nil, errWxLoginTestOpenIDMissing
+	}
+	return findWxLoginAccount(openid, mobile)
+}
+
+// SMS selects the agent account without changing its WeChat binding. A
+// landlord account still requires its matching WeChat identity.
+func findWxSMSLoginAccount(openid, mobile string) (*wxLoginAccount, error) {
+	account, err := findWxLoginAccountByMobile(mobile)
+	if err != nil {
+		return nil, err
+	}
+	if account.landlord != nil {
+		return findWxLoginAccount(openid, mobile)
+	}
+	if account.agent.Enable == 2 {
+		return nil, errLoginAccountDisabled
+	}
+	return account, nil
+}
+
+func findWxLoginAccountByMobile(mobile string) (*wxLoginAccount, error) {
 	var agents []system.SysUser
 	if err := global.GVA_DB.Where("phone = ?", mobile).Limit(2).Find(&agents).Error; err != nil {
 		return nil, err
@@ -109,27 +145,27 @@ func findWxLoginAccountByStoredMobile(mobile string) (*wxLoginAccount, error) {
 	if err := global.GVA_DB.Where("mobile = ?", mobile).Limit(2).Find(&landlords).Error; err != nil {
 		return nil, err
 	}
-	if len(agents)+len(landlords) != 1 || len(agents) > 1 || len(landlords) > 1 {
-		if len(agents)+len(landlords) == 0 {
-			return nil, errLoginAccountNotFound
-		}
+	if len(agents) > 1 || len(landlords) > 1 || (len(agents) > 0 && len(landlords) > 0) {
 		return nil, errLoginIdentityConflict
 	}
-	openid := ""
 	if len(agents) == 1 {
-		openid = agents[0].Openid
-	} else {
-		openid = landlords[0].Openid
+		return &wxLoginAccount{agent: &agents[0]}, nil
 	}
-	if openid == "" {
-		return nil, errWxLoginTestOpenIDMissing
+	if len(landlords) == 1 {
+		return &wxLoginAccount{landlord: &landlords[0]}, nil
 	}
-	return findWxLoginAccount(openid, mobile)
+	return nil, errLoginAccountNotFound
 }
 
 // findWxLoginAccount checks both identifiers in both tables before changing a
 // binding. It never creates an account; landlord creation is invite-only.
 func findWxLoginAccount(openid, mobile string) (*wxLoginAccount, error) {
+	return resolveWxLoginAccount(openid, mobile, true)
+}
+
+// OpenID-only login must recheck the existing binding without restoring it
+// if it was removed between the lookup and the locked identity check.
+func resolveWxLoginAccount(openid, mobile string, allowFirstBinding bool) (*wxLoginAccount, error) {
 	if openid == "" || mobile == "" {
 		return nil, errors.New("微信身份信息不完整")
 	}
@@ -157,8 +193,10 @@ func findWxLoginAccount(openid, mobile string) (*wxLoginAccount, error) {
 			if agent.Enable == 2 {
 				return errLoginAccountDisabled
 			}
-			if agent.Openid != openid {
-				// Preserve the existing agent login behavior of binding by verified phone.
+			if agent.Openid != openid && (!allowFirstBinding || agent.Openid != "") {
+				return errLoginIdentityConflict
+			}
+			if agent.Openid == "" {
 				now := time.Now()
 				if err := tx.Model(&agent).Updates(map[string]interface{}{"openid": openid, "bind_at": now}).Error; err != nil {
 					return err
@@ -171,7 +209,7 @@ func findWxLoginAccount(openid, mobile string) (*wxLoginAccount, error) {
 		}
 		if len(landlords) == 1 {
 			landlord := landlords[0]
-			if landlord.Mobile != mobile || (landlord.Openid != "" && landlord.Openid != openid) {
+			if landlord.Mobile != mobile || (landlord.Openid != openid && (!allowFirstBinding || landlord.Openid != "")) {
 				return errLoginIdentityConflict
 			}
 			if landlord.Openid == "" {

@@ -24,6 +24,7 @@ func (s *BaseRouter) InitWxBaseRouter(Router *gin.RouterGroup) (R gin.IRoutes) {
 	baseRouter := Router.Group("wx")
 	{
 		baseRouter.POST("login", wxApi.WxLogin)
+		baseRouter.POST("silentLogin", wxApi.SilentLogin)
 		baseRouter.POST("getMobile", wxApi.GetWxMobile)
 	}
 
