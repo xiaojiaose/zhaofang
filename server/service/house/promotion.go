@@ -72,8 +72,8 @@ func (service *ResourceService) SetPromotion(userID, resourceID uint, enabled bo
 			changed = append(changed, resource.ID)
 			return nil
 		}
-		if resource.Status != house.ResourceStatusOnShelf || resource.ApprovalStatus != house.ResourceApprovalPassed {
-			return errors.New("只有审核通过且已上架的房源可以推广")
+		if resource.Status != house.ResourceStatusOnShelf {
+			return errors.New("只有已上架的房源可以推广")
 		}
 		if resource.IsPromoted {
 			return nil

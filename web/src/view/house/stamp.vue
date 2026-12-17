@@ -611,7 +611,7 @@ const handleBatchDown = async () => {
   } catch {
     return;
   }
-  const res = await batchPass({
+  const res = await changeHouseState({
     ids: selectedRows.value.map((i) => i.ID),
     state: 2,
   });
