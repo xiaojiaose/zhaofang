@@ -409,6 +409,11 @@ type LandlordOffShelfRequest struct {
 	Source string `json:"source"`
 }
 
+// LandlordOnShelfRequest 房东重新上架房源。
+type LandlordOnShelfRequest struct {
+	ID uint `json:"id" binding:"required"`
+}
+
 // 下架操作来源。
 const (
 	OffShelfSourceSelf    = "landlord_self" // 业主自助
@@ -421,8 +426,14 @@ const (
 // 房东随便传个字符串就能绕过"必须选签约周期"。
 func IsValidRentalPeriod(period string) bool {
 	switch period {
-	case house.RentalPeriodNone, house.RentalPeriodUnderYear,
-		house.RentalPeriodOneYear, house.RentalPeriodOverYear:
+	case house.RentalPeriodNone, house.RentalPeriodOneMonth,
+		house.RentalPeriodTwoMonths, house.RentalPeriodThreeMonths,
+		house.RentalPeriodFourMonths, house.RentalPeriodFiveMonths,
+		house.RentalPeriodSixMonths, house.RentalPeriodSevenMonths,
+		house.RentalPeriodEightMonths, house.RentalPeriodNineMonths,
+		house.RentalPeriodTenMonths, house.RentalPeriodElevenMonths,
+		house.RentalPeriodUnderYear, house.RentalPeriodOneYear,
+		house.RentalPeriodOverYear:
 		return true
 	default:
 		return false
@@ -523,4 +534,30 @@ func (service *LandlordResourceService) OffShelf(landlordUserID uint, req Landlo
 		global.GVA_LOG.Error("房东下架后同步搜索索引失败")
 	}
 	return nil
+}
+
+// OnShelf 房东重新上架自己的房源。
+//
+// 只有审核通过且当前已下架的房东直租房源可以直接恢复展示。房东直租
+// 房源不占经纪人上架额度，也不需要重新审核。
+func (service *LandlordResourceService) OnShelf(landlordUserID uint, req LandlordOnShelfRequest) error {
+	if landlordUserID == 0 {
+		return errors.New("请以业主身份登录")
+	}
+
+	var resource house.Resource
+	if err := global.GVA_DB.Where("id = ?", req.ID).First(&resource).Error; err != nil {
+		return err
+	}
+	if !resource.BelongsToLandlord(landlordUserID) {
+		return errors.New("无权操作该房源")
+	}
+	if resource.Status == house.ResourceStatusOnShelf {
+		return errors.New("该房源已是上架状态")
+	}
+	if resource.ApprovalStatus != house.ResourceApprovalPassed {
+		return errors.New("房源需要先通过审核")
+	}
+
+	return (&ResourceService{}).setOnShelfWithQuota([]uint{resource.ID}, nil)
 }

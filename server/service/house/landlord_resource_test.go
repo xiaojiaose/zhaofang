@@ -3,7 +3,13 @@ package house
 import (
 	"testing"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	auditModel "github.com/flipped-aurora/gin-vue-admin/server/model/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
+	"github.com/glebarez/sqlite"
+	"go.uber.org/zap"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // R-09：签约周期必选。只靠 binding:"required" 不够——
@@ -11,6 +17,17 @@ import (
 func TestIsValidRentalPeriod(t *testing.T) {
 	valid := []string{
 		house.RentalPeriodNone,
+		house.RentalPeriodOneMonth,
+		house.RentalPeriodTwoMonths,
+		house.RentalPeriodThreeMonths,
+		house.RentalPeriodFourMonths,
+		house.RentalPeriodFiveMonths,
+		house.RentalPeriodSixMonths,
+		house.RentalPeriodSevenMonths,
+		house.RentalPeriodEightMonths,
+		house.RentalPeriodNineMonths,
+		house.RentalPeriodTenMonths,
+		house.RentalPeriodElevenMonths,
 		house.RentalPeriodUnderYear,
 		house.RentalPeriodOneYear,
 		house.RentalPeriodOverYear,
@@ -104,5 +121,51 @@ func TestMaxLandlordImages(t *testing.T) {
 func TestOffShelfSourcesAreDistinct(t *testing.T) {
 	if OffShelfSourceSelf == OffShelfSourceSupport {
 		t.Error("业主自助和客服代办的取值不能相同")
+	}
+}
+
+func TestLandlordOnShelfRestoresApprovedOwnResource(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:landlord-on-shelf?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&house.Resource{}, &auditModel.AuditEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	oldDB, oldSearch, oldLog := global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG
+	global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG = db, nil, zap.NewNop()
+	t.Cleanup(func() { global.GVA_DB, global.Gva_ResourceSearch, global.GVA_LOG = oldDB, oldSearch, oldLog })
+
+	resource := house.Resource{
+		SourceType:     house.ResourceSourceLandlordDirect,
+		LandlordUserID: 7,
+		Status:         house.ResourceStatusOffShelf,
+		ApprovalStatus: house.ResourceApprovalPassed,
+		RentalPeriod:   house.RentalPeriodOneYear,
+	}
+	if err := db.Create(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := &LandlordResourceService{}
+	if err := service.OnShelf(8, LandlordOnShelfRequest{ID: resource.ID}); err == nil {
+		t.Fatal("another landlord must not re-publish this resource")
+	}
+	if err := service.OnShelf(7, LandlordOnShelfRequest{ID: resource.ID}); err != nil {
+		t.Fatal(err)
+	}
+	var updated house.Resource
+	if err := db.First(&updated, resource.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updated.Status != house.ResourceStatusOnShelf || updated.ApprovalStatus != house.ResourceApprovalPassed {
+		t.Fatalf("resource was not restored: %+v", updated)
+	}
+
+	rejected := house.Resource{SourceType: house.ResourceSourceLandlordDirect, LandlordUserID: 7, Status: house.ResourceStatusOffShelf, ApprovalStatus: house.ResourceApprovalRejected}
+	if err := db.Create(&rejected).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := service.OnShelf(7, LandlordOnShelfRequest{ID: rejected.ID}); err == nil {
+		t.Fatal("rejected resource must not bypass review")
 	}
 }

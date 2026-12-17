@@ -98,6 +98,7 @@ func (s *CenterRouter) InitCenterAuthRouter(Router *gin.RouterGroup, publicRoute
 		landlordRouter.POST("house/upload", landlordApi.Upload)
 		landlordRouter.POST("house/edit", landlordApi.Edit)
 		landlordRouter.POST("house/offShelf", landlordApi.OffShelf)
+		landlordRouter.POST("house/onShelf", landlordApi.OnShelf)
 		landlordRouter.GET("profile", landlordApi.Profile)
 		landlordRouter.POST("logout", landlordApi.Logout)
 

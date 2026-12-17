@@ -116,7 +116,7 @@ func (a *LandlordResourceApi) Edit(c *gin.Context) {
 // OffShelf
 // @Tags      Landlord
 // @Summary   [本期新增] 房东下架自己的房源
-// @Description 签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
+// @Description 签约周期必选（not_rent/one_month/two_months/three_months/four_months/five_months/six_months/seven_months/eight_months/nine_months/ten_months/eleven_months/one_year/over_1_year）。under_1_year 为旧版兼容值。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
 // @accept    application/json
 // @Produce   application/json
 // @Param     data  body      houseService.LandlordOffShelfRequest  true  "参数"
@@ -136,6 +136,31 @@ func (a *LandlordResourceApi) OffShelf(c *gin.Context) {
 		return
 	}
 	response.OkWithMessage("下架成功", c)
+}
+
+// OnShelf
+// @Tags      Landlord
+// @Summary   [本期新增] 房东重新上架自己的房源
+// @Description 只能重新上架审核通过且已下架的本人房东直租房源，不需要重新审核，也不占经纪人上架额度。
+// @accept    application/json
+// @Produce   application/json
+// @Param     data  body      houseService.LandlordOnShelfRequest  true  "参数"
+// @Success   200
+// @Router    /landlord/house/onShelf [post]
+func (a *LandlordResourceApi) OnShelf(c *gin.Context) {
+	var req houseService.LandlordOnShelfRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+
+	landlordID := utils.GetLandlordUserID(c)
+	if err := LandlordResourceService.OnShelf(landlordID, req); err != nil {
+		global.GVA_LOG.Error("房东重新上架房源失败!", zap.Error(err))
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("上架成功", c)
 }
 
 // Profile

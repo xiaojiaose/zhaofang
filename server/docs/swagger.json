@@ -9753,7 +9753,7 @@
         },
         "/landlord/house/offShelf": {
             "post": {
-                "description": "签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。",
+                "description": "签约周期必选（not_rent/one_month/two_months/three_months/four_months/five_months/six_months/seven_months/eight_months/nine_months/ten_months/eleven_months/one_year/over_1_year）。under_1_year 为旧版兼容值。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。",
                 "consumes": [
                     "application/json"
                 ],
@@ -9772,6 +9772,37 @@
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/house.LandlordOffShelfRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/landlord/house/onShelf": {
+            "post": {
+                "description": "只能重新上架审核通过且已下架的本人房东直租房源，不需要重新审核，也不占经纪人上架额度。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Landlord"
+                ],
+                "summary": "[本期新增] 房东重新上架自己的房源",
+                "parameters": [
+                    {
+                        "description": "参数",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/house.LandlordOnShelfRequest"
                         }
                     }
                 ],
@@ -16314,6 +16345,17 @@
                 "source": {
                     "description": "Source 操作来源：业主自助或客服代办。",
                     "type": "string"
+                }
+            }
+        },
+        "house.LandlordOnShelfRequest": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
                 }
             }
         },

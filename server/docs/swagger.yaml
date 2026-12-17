@@ -1787,6 +1787,13 @@ definitions:
     - id
     - rentalPeriod
     type: object
+  house.LandlordOnShelfRequest:
+    properties:
+      id:
+        type: integer
+    required:
+    - id
+    type: object
   house.LandlordResourceItem:
     properties:
       attachments:
@@ -11703,7 +11710,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 签约周期必选（not_rent/under_1_year/one_year/over_1_year）。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
+      description: 签约周期必选（not_rent/one_month/two_months/three_months/four_months/five_months/six_months/seven_months/eight_months/nine_months/ten_months/eleven_months/one_year/over_1_year）。under_1_year
+        为旧版兼容值。下架后房源移出直租池、虚拟号立即失效、未使用的呼叫凭证作废。
       parameters:
       - description: 参数
         in: body
@@ -11717,6 +11725,26 @@ paths:
         "200":
           description: OK
       summary: '[本期新增] 房东下架自己的房源'
+      tags:
+      - Landlord
+  /landlord/house/onShelf:
+    post:
+      consumes:
+      - application/json
+      description: 只能重新上架审核通过且已下架的本人房东直租房源，不需要重新审核，也不占经纪人上架额度。
+      parameters:
+      - description: 参数
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/house.LandlordOnShelfRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+      summary: '[本期新增] 房东重新上架自己的房源'
       tags:
       - Landlord
   /landlord/house/upload:

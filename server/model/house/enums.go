@@ -69,10 +69,21 @@ const (
 // 签约周期，对应本期新增的 Resource.RentalPeriod 字段。
 // 下架原因为 rented 时必填，只用于统计去化速度，不对外展示（R-09）。
 const (
-	RentalPeriodNone      = "not_rent"     // 不租了
-	RentalPeriodUnderYear = "under_1_year" // 1~11 个月
-	RentalPeriodOneYear   = "one_year"     // 1 年
-	RentalPeriodOverYear  = "over_1_year"  // 1 年以上
+	RentalPeriodNone         = "not_rent"      // 不租了
+	RentalPeriodOneMonth     = "one_month"     // 1 个月
+	RentalPeriodTwoMonths    = "two_months"    // 2 个月
+	RentalPeriodThreeMonths  = "three_months"  // 3 个月
+	RentalPeriodFourMonths   = "four_months"   // 4 个月
+	RentalPeriodFiveMonths   = "five_months"   // 5 个月
+	RentalPeriodSixMonths    = "six_months"    // 6 个月
+	RentalPeriodSevenMonths  = "seven_months"  // 7 个月
+	RentalPeriodEightMonths  = "eight_months"  // 8 个月
+	RentalPeriodNineMonths   = "nine_months"   // 9 个月
+	RentalPeriodTenMonths    = "ten_months"    // 10 个月
+	RentalPeriodElevenMonths = "eleven_months" // 11 个月
+	RentalPeriodUnderYear    = "under_1_year"  // 旧版兼容值，表示 1~11 个月
+	RentalPeriodOneYear      = "one_year"      // 1 年
+	RentalPeriodOverYear     = "over_1_year"   // 1 年以上
 )
 
 // 审核驳回原因码，对应 house_review_records.reason_code（R-08）。

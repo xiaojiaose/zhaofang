@@ -345,7 +345,18 @@ const OFF_SHELF_REASON_LABELS = {
 
 const RENTAL_PERIOD_LABELS = {
   not_rent: "不租了",
-  under_1_year: "1~11 个月",
+  one_month: "1 个月",
+  two_months: "2 个月",
+  three_months: "3 个月",
+  four_months: "4 个月",
+  five_months: "5 个月",
+  six_months: "6 个月",
+  seven_months: "7 个月",
+  eight_months: "8 个月",
+  nine_months: "9 个月",
+  ten_months: "10 个月",
+  eleven_months: "11 个月",
+  under_1_year: "1~11 个月（旧值）",
   one_year: "1 年",
   over_1_year: "1 年以上",
 };
