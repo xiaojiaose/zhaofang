@@ -35,9 +35,6 @@ func TestCreateResourceRollsBackWhenSlotUnavailable(t *testing.T) {
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&human.IdentityVerification{UserID: user.ID, IdentityType: human.IdentityTypeAgent, Result: human.IdentityVerified}).Error; err != nil {
-		t.Fatal(err)
-	}
 	lot := membership.MembershipUserBenefit{UserID: user.ID, EntitlementType: membership.EntitlementPublishSlot, SourceKind: membership.SourceKindMembership, TotalAmount: 0, Status: membership.LotStatusActive, StartsAt: time.Now().Add(-time.Hour)}
 	if err := db.Create(&lot).Error; err != nil {
 		t.Fatal(err)
@@ -55,6 +52,10 @@ func TestCreateResourceRollsBackWhenSlotUnavailable(t *testing.T) {
 	}
 	resource.ID = 0
 	if err := (&ResourceService{}).CreateOrUpdate(&resource); err != nil {
+		t.Fatal(err)
+	}
+	// New listings do not require identity verification. Re-publication still does.
+	if err := db.Create(&human.IdentityVerification{UserID: user.ID, IdentityType: human.IdentityTypeAgent, Result: human.IdentityVerified}).Error; err != nil {
 		t.Fatal(err)
 	}
 	originalPublished := *resource.PublishedAt

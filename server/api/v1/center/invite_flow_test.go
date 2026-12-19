@@ -13,6 +13,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/account"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/house"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/human"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/membership"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
@@ -30,7 +31,7 @@ func TestInviteHTTPFlowCreatesResourceOnlyOnAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&system.SysUser{}, &system.XiaoQu{}, &human.IdentityVerification{}, &human.WxUser{}, &human.LandlordProfile{}, &account.IdentityLock{}, &system.JwtBlacklist{}, &house.Resource{}, &house.LandlordInvite{}); err != nil {
+	if err := db.AutoMigrate(&system.SysUser{}, &system.XiaoQu{}, &human.IdentityVerification{}, &human.WxUser{}, &human.LandlordProfile{}, &account.IdentityLock{}, &system.JwtBlacklist{}, &house.Resource{}, &house.LandlordInvite{}, &membership.Company{}, &membership.CompanyMember{}); err != nil {
 		t.Fatal(err)
 	}
 	oldDB, oldLog, oldResolve := global.GVA_DB, global.GVA_LOG, resolveLandlordWxIdentity
@@ -45,8 +46,15 @@ func TestInviteHTTPFlowCreatesResourceOnlyOnAuthorization(t *testing.T) {
 		global.GVA_DB, global.GVA_LOG, resolveLandlordWxIdentity = oldDB, oldLog, oldResolve
 		global.GVA_CONFIG, global.BlackCache = oldConfig, oldCache
 	})
-	user := system.SysUser{UUID: uuid.New(), Username: "invite-http-agent", CanInviteLandlord: true}
+	user := system.SysUser{UUID: uuid.New(), Username: "invite-http-agent", NickName: "系统昵称", WxNickName: "微信昵称", CanInviteLandlord: true}
 	if err := db.Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
+	company := membership.Company{Name: "测试公司"}
+	if err := db.Create(&company).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&membership.CompanyMember{UserID: user.ID, CompanyID: company.ID}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&human.IdentityVerification{UserID: user.ID, IdentityType: human.IdentityTypeAgent, Result: human.IdentityVerified}).Error; err != nil {
@@ -100,11 +108,16 @@ func TestInviteHTTPFlowCreatesResourceOnlyOnAuthorization(t *testing.T) {
 	}
 	public := call(http.MethodGet, "/public?token="+data.ShareToken, "", "")
 	var publicData struct {
-		Resource     map[string]json.RawMessage `json:"resource"`
-		CanAuthorize bool                       `json:"canAuthorize"`
+		Resource       map[string]json.RawMessage `json:"resource"`
+		CanAuthorize   bool                       `json:"canAuthorize"`
+		InviterName    string                     `json:"inviterName"`
+		InviterCompany string                     `json:"inviterCompany"`
 	}
 	if err := json.Unmarshal(public["data"], &publicData); err != nil || !publicData.CanAuthorize || string(publicData.Resource["price"]) != "1200" || publicData.Resource["id"] != nil {
 		t.Fatalf("unexpected public response: %s %v", public["data"], err)
+	}
+	if publicData.InviterName != user.Username || publicData.InviterCompany != company.Name {
+		t.Fatalf("unexpected inviter identity: %s, %s", publicData.InviterName, publicData.InviterCompany)
 	}
 	phone := call(http.MethodPost, "/phone", fmt.Sprintf(`{"shareToken":%q,"openidCode":"code1","mobileCode":"code2"}`, data.ShareToken), "")
 	var phoneData struct {

@@ -133,15 +133,6 @@ func (service *ResourceService) CreateOrUpdate(resource *house.Resource, updateR
 	if resource.Status == "" {
 		resource.Status = house.ResourceStatusOnShelf
 	}
-	// 只有新建房源（ID==0）且要上架时才校验额度，编辑已有房源不校验。
-	if resource.ID == 0 && resource.Status == house.ResourceStatusOnShelf {
-		// 实名校验排在额度校验之前：没实名的人连额度都不该去查，
-		// 否则他会先看到"额度不足"，实名之后才发现真正的拦截点是另一个。
-		if err = service.ensureIdentityVerified(resource.Owner); err != nil {
-			return err
-		}
-	}
-
 	// R-01：重算到期时间。创建和编辑都算一次，起算点就是这次保存的时间
 	// （编辑保存是「更新」，窗口要重新开始）。
 	//

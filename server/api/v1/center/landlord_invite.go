@@ -265,13 +265,7 @@ func (a *LandlordInviteApi) Public(c *gin.Context) {
 	if invite.InviterUserID != 0 {
 		var inviter systemModel.SysUser
 		if err := global.GVA_DB.First(&inviter, invite.InviterUserID).Error; err == nil {
-			inviterName = inviter.NickName
-			if inviterName == "" {
-				inviterName = inviter.WxNickName
-			}
-			if inviterName == "" {
-				inviterName = inviter.Username
-			}
+			inviterName = inviter.Username
 			var member membershipModel.CompanyMember
 			if err := global.GVA_DB.Where("user_id = ?", inviter.ID).First(&member).Error; err == nil && member.CompanyID != 0 {
 				var company membershipModel.Company

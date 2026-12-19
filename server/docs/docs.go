@@ -4529,7 +4529,7 @@ const docTemplate = `{
         },
         "/center/house/create": {
             "post": {
-                "description": "经纪人发布普通房源需完成实名并有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。",
+                "description": "经纪人发布普通房源需有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。",
                 "produces": [
                     "application/json"
                 ],

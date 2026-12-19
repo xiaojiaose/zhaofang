@@ -819,7 +819,7 @@ func (h *HouseResourceApi) ListByUserId(c *gin.Context) {
 // Create
 // @Tags     Center
 // @Summary  [本期变更] 创建房源
-// @Description 经纪人发布普通房源需完成实名并有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。
+// @Description 经纪人发布普通房源需有可用录房槽位；找房超市备注仅有资格者可提交。成功返回 resourceId，私有房东电话通过单独接口保存。
 // @Produce  application/json
 // @Param    data  body      house.Resource  true  "初始化内容"
 // @Success  200   {object}  response.Response{data=createResourceResponse}  "结果，包含 resourceId"
