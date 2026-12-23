@@ -14149,6 +14149,10 @@ const docTemplate = `{
                 "mobile": {
                     "description": "Mobile 房东联系电话。",
                     "type": "string"
+                },
+                "username": {
+                    "description": "Username 房源发布人的账号用户名。",
+                    "type": "string"
                 }
             }
         },
@@ -14480,13 +14484,19 @@ const docTemplate = `{
         "center.privateLandlordPhoneRequest": {
             "type": "object",
             "required": [
-                "phone",
                 "resourceId"
             ],
             "properties": {
                 "phone": {
-                    "description": "Phone 房东手机号；传空字符串清除已保存的手机号。",
+                    "description": "Phone 兼容旧客户端的单个手机号字段。",
                     "type": "string"
+                },
+                "phones": {
+                    "description": "Phones 房东手机号列表，至少一个，优先使用此字段。",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "resourceId": {
                     "description": "ResourceID 房源 ID；必须属于当前经纪人。",
@@ -14501,9 +14511,23 @@ const docTemplate = `{
                     "description": "MaskedPhone 脱敏手机号，供页面展示。",
                     "type": "string"
                 },
+                "maskedPhones": {
+                    "description": "MaskedPhones 脱敏手机号列表。",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "phone": {
                     "description": "Phone 当前经纪人录入的完整手机号。",
                     "type": "string"
+                },
+                "phones": {
+                    "description": "Phones 当前经纪人录入的手机号列表。",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

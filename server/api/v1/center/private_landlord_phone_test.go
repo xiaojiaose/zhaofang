@@ -72,11 +72,21 @@ func TestPrivatePhoneOnlyOwnerWithPermission(t *testing.T) {
 	if resource.LandlordPrivatePhone != phone {
 		t.Fatal("phone was not stored")
 	}
+	multipleBody := fmt.Sprintf(`{"resourceId":%d,"phones":["%s","13900001234"]}`, resource.ID, phone)
+	if result := call(owner.ID, http.MethodPost, "/phone", multipleBody); !strings.Contains(result, `"code":0`) {
+		t.Fatal(result)
+	}
+	if err = db.First(&resource, resource.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if resource.LandlordPrivatePhone != phone+",13900001234" {
+		t.Fatalf("multiple phones were not stored: %q", resource.LandlordPrivatePhone)
+	}
 	path := fmt.Sprintf("/phone?id=%d", resource.ID)
 	if result := call(other.ID, http.MethodGet, path, ""); strings.Contains(result, phone) {
 		t.Fatal("another agent could see phone")
 	}
-	if result := call(owner.ID, http.MethodGet, path, ""); !strings.Contains(result, phone) {
+	if result := call(owner.ID, http.MethodGet, path, ""); !strings.Contains(result, "13900001234") {
 		t.Fatalf("owner cannot see phone: %s", result)
 	}
 	if err = db.Model(&owner).Update("is_find_house_supermarket", false).Error; err != nil {

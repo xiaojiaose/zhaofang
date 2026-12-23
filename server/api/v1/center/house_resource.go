@@ -38,6 +38,8 @@ type houseCallTokenResponse struct {
 type houseMobileResponse struct {
 	// Mobile 房东联系电话。
 	Mobile string `json:"mobile"`
+	// Username 房源发布人的账号用户名。
+	Username string `json:"username,omitempty"`
 	// ContactViewQuotaTotal 当前可查看房东联系方式的总次数；不适用时省略。
 	ContactViewQuotaTotal *int `json:"contactViewQuotaTotal,omitempty"`
 }
@@ -102,8 +104,7 @@ func (h *HouseResourceApi) View(c *gin.Context) {
 	}
 	agentID := utils.GetAgentUserID(c)
 	if info.Status != house.ResourceStatusOnShelf || info.ApprovalStatus == house.ResourceApprovalRejected ||
-		(isLandlordResource(*info) && info.ApprovalStatus != house.ResourceApprovalPassed) ||
-		(info.IsTeamHouse && (agentID == 0 || !userHasTeamPermission(agentID))) {
+		(isLandlordResource(*info) && info.ApprovalStatus != house.ResourceApprovalPassed) {
 		response.FailWithMessage("房源不存在或不可查看", c)
 		return
 	}
@@ -360,14 +361,14 @@ func (h *HouseResourceApi) GetMobile(c *gin.Context) {
 		response.OkWithDetailed(houseMobileResponse{Mobile: binding.MaskedPhone, ContactViewQuotaTotal: &remaining}, "获取成功", c)
 		return
 	}
-	if len(info.Phone) == 0 {
-		u, err := userService.FindUserById(int(info.Owner))
-		if err != nil {
-			return
+	username := ""
+	if user, userErr := userService.FindUserById(int(info.Owner)); userErr == nil {
+		username = user.Username
+		if len(info.Phone) == 0 {
+			info.Phone = user.Phone
 		}
-		info.Phone = u.Phone
 	}
-	data := houseMobileResponse{Mobile: info.Phone}
+	data := houseMobileResponse{Mobile: info.Phone, Username: username}
 
 	err = ResourceService.FollowViewClickAdd(uint(req.ID), "click")
 	if err != nil {

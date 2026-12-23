@@ -252,7 +252,7 @@ func (service *LandlordResourceService) loadInviterDetails(rows []house.Resource
 	}
 	for resourceID, invite := range inviteByResource {
 		user := agents[invite.InviterUserID]
-		name := preferredUserName(user)
+		name := user.Username
 		companyName := ""
 		if companyID, ok := memberCompany[invite.InviterUserID]; ok {
 			companyName = companies[companyID].Name

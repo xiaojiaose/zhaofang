@@ -41,7 +41,7 @@ type Resource struct {
 	ApprovalRejectReasonCode string               `json:"approvalRejectReasonCode" gorm:"size:32;comment:审核驳回原因码"`
 	ApprovalRejectReasonText string               `json:"approvalRejectReasonText" gorm:"size:255;comment:审核驳回补充说明"`
 	Phone                    string               `json:"phone"` // 联系手机号
-	LandlordPrivatePhone     string               `json:"-" gorm:"size:32;comment:找房超市私有房东电话"`
+	LandlordPrivatePhone     string               `json:"-" gorm:"size:255;comment:找房超市私有房东电话，多个号码逗号分隔"`
 	UpdatedLastAt            time.Time            `json:"updated_last_at"` // 最后编辑时间
 	Follow                   int                  `json:"follow"`          // 关注次数
 	View                     int                  `json:"view"`            // 浏览次数
