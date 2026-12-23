@@ -54,7 +54,7 @@ func (service *ResourceService) FilterOptions1() (list []request.RentType, err e
 			Feature:   []string{"带阳台", "可短租", "有电梯", "有独卫", "可做饭", "纯女生"},
 		},
 		request.RentType{
-			Name:      "房东房源",
+			Name:      "房东直租",
 			HouseType: []string{"1居", "2居", "3居", "4居+", "开间"}, // 可短租，有电梯，可注册办公，密码看房、包物业
 			Feature:   []string{"可短租", "包物业", "有电梯", "密码看房", "可办公注册"},
 		},

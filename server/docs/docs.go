@@ -14355,6 +14355,14 @@ const docTemplate = `{
         "center.landlordDirectListRequest": {
             "type": "object",
             "properties": {
+                "districts": {
+                    "description": "Districts 按位置/商圈名称模糊筛选。",
+                    "type": "string"
+                },
+                "houseType": {
+                    "description": "HouseType 按户型筛选。",
+                    "type": "string"
+                },
                 "page": {
                     "description": "Page 页码，从 1 开始；未传时由服务端采用默认值。",
                     "type": "integer"
@@ -14362,6 +14370,17 @@ const docTemplate = `{
                 "pageSize": {
                     "description": "PageSize 每页条数；未传时由服务端采用默认值。",
                     "type": "integer"
+                },
+                "xiaoquIds": {
+                    "description": "XiaoquIds 按小区 ID 筛选，沿用地图找房参数。",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "xiaoquName": {
+                    "description": "XiaoquName 按小区名称模糊筛选。",
+                    "type": "string"
                 }
             }
         },

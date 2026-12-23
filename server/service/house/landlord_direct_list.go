@@ -2,6 +2,7 @@ package house
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common"
@@ -24,7 +25,7 @@ type LandlordDirectItem struct {
 
 // ListLandlordDirect returns approved, on-shelf listings whose source is
 // landlord_direct. It intentionally does not rely on rent_type text matching.
-func (service *ResourceService) ListLandlordDirect(page, pageSize int) ([]LandlordDirectItem, int64, error) {
+func (service *ResourceService) ListLandlordDirect(page, pageSize int, xiaoquIDs []int, xiaoquName, districts, houseType string) ([]LandlordDirectItem, int64, error) {
 	if page < 0 || pageSize < 0 {
 		return nil, 0, errors.New("分页参数不合法")
 	}
@@ -39,6 +40,18 @@ func (service *ResourceService) ListLandlordDirect(page, pageSize int) ([]Landlo
 	}
 	query := global.GVA_DB.Model(&house.Resource{}).
 		Where("source_type = ? AND status = ? AND approval_status = ?", house.ResourceSourceLandlordDirect, house.ResourceStatusOnShelf, house.ResourceApprovalPassed)
+	if len(xiaoquIDs) > 0 {
+		query = query.Where("xiaoqu_id IN ?", xiaoquIDs)
+	}
+	if value := strings.TrimSpace(xiaoquName); value != "" {
+		query = query.Where("xiaoqu LIKE ?", "%"+value+"%")
+	}
+	if value := strings.TrimSpace(districts); value != "" {
+		query = query.Where("districts LIKE ?", "%"+value+"%")
+	}
+	if value := strings.TrimSpace(houseType); value != "" {
+		query = query.Where("house_type LIKE ?", "%"+value+"%")
+	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err

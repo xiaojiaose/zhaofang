@@ -1072,6 +1072,14 @@ type landlordDirectListRequest struct {
 	Page int `json:"page"`
 	// PageSize 每页条数；未传时由服务端采用默认值。
 	PageSize int `json:"pageSize"`
+	// XiaoquIds 按小区 ID 筛选，沿用地图找房参数。
+	XiaoquIds []int `json:"xiaoquIds"`
+	// XiaoquName 按小区名称模糊筛选。
+	XiaoquName string `json:"xiaoquName"`
+	// Districts 按位置/商圈名称模糊筛选。
+	Districts string `json:"districts"`
+	// HouseType 按户型筛选。
+	HouseType string `json:"houseType"`
 }
 
 // LandlordDirectList
@@ -1094,7 +1102,7 @@ func (h *HouseResourceApi) LandlordDirectList(c *gin.Context) {
 		response.NoAuth("请以经纪人身份登录", c)
 		return
 	}
-	items, total, err := ResourceService.ListLandlordDirect(req.Page, req.PageSize)
+	items, total, err := ResourceService.ListLandlordDirect(req.Page, req.PageSize, req.XiaoquIds, req.XiaoquName, req.Districts, req.HouseType)
 	if err != nil {
 		global.GVA_LOG.Error("获取房东直租房源列表失败", zap.Error(err))
 		response.FailWithMessage("获取房东直租房源列表失败", c)
