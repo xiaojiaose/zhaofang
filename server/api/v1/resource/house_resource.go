@@ -489,6 +489,7 @@ func (h *HouseResourceApi) Edit(c *gin.Context) {
 	origin.HouseType = req.HouseType
 	origin.RentType = req.RentType
 	origin.Remarks = req.Remarks
+	origin.DoorNo = req.DoorNo
 	origin.RoomCode = req.RoomCode
 	origin.Phone = req.Phone
 

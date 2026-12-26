@@ -415,6 +415,26 @@ func applyHouseSourceCondition(condition *searchx.Condition, houseSource string,
 	}
 }
 
+func applyMapRentTypeCondition(condition *searchx.Condition, rentType string) {
+	switch rentType = strings.TrimSpace(rentType); rentType {
+	case "":
+		return
+	case "房东直租":
+		condition.Terms = append(condition.Terms,
+			searchx.Term{Field: "source_type", Value: house.ResourceSourceLandlordDirect},
+			searchx.Term{Field: "approval_status", Value: house.ResourceApprovalPassed},
+		)
+	case "整租":
+		// 地图上的整租也包含房东房源。
+		condition.Nots[0].Terms = append(condition.Nots[0].Terms,
+			searchx.Term{Field: "rent_type", Value: "分整租*"},
+			searchx.Term{Field: "rent_type", Value: "合租*"},
+		)
+	default:
+		condition.Terms = append(condition.Terms, searchx.Term{Field: "rent_type", Value: rentType + "*"})
+	}
+}
+
 // @Summary   [本期变更] 地图聚合查询房源小区列表
 // @Description 支持返佣、房东房源、团队房源筛选；普通用户后端默认过滤团队房源。
 // @accept    application/json
@@ -494,15 +514,7 @@ func aggregateXiaoqu(c *gin.Context, req request.ResourceSearch, promotedOnly bo
 			}
 		}
 	}
-	if rentType := strings.TrimSpace(req.RentType); rentType != "" {
-		if rentType == "整租" {
-			condition.Nots[0].Terms = append(condition.Nots[0].Terms,
-				searchx.Term{Field: "rent_type", Value: "分整租*"},
-				searchx.Term{Field: "rent_type", Value: "合租*"})
-		} else {
-			condition.Terms = append(condition.Terms, searchx.Term{Field: "rent_type", Value: rentType + "*"})
-		}
-	}
+	applyMapRentTypeCondition(&condition, req.RentType)
 	canSeeTeam := userHasTeamPermission(utils.GetUserID(c))
 	if !canSeeTeam {
 		condition.Terms = append(condition.Terms, searchx.Term{Field: "is_team_house", Value: "0"})
@@ -611,19 +623,7 @@ func (h *HouseResourceApi) ListByXiaoquAggList(c *gin.Context) {
 		}
 	}
 
-	// 临时需求：搜索整租 要求 房东房源也返回
-	if rentType := strings.TrimSpace(req.RentType); rentType != "" {
-		if rentType == "整租" {
-			// 当前出租类型只有：整租、分整租、合租、房东房源。
-			// 前台选“整租”时，业务上要同时包含“房东房源”，所以排除另外两类即可保持一次 Zinc 查询。
-			condition.Nots[0].Terms = append(condition.Nots[0].Terms,
-				searchx.Term{Field: "rent_type", Value: "分整租*"},
-				searchx.Term{Field: "rent_type", Value: "合租*"},
-			)
-		} else {
-			condition.Terms = append(condition.Terms, searchx.Term{Field: "rent_type", Value: rentType + "*"})
-		}
-	}
+	applyMapRentTypeCondition(&condition, req.RentType)
 
 	if !userHasTeamPermission(utils.GetUserID(c)) {
 		// 聚合接口和列表接口都需要做同样的权限兜底，避免两边数据口径不一致。

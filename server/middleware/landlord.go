@@ -1,9 +1,14 @@
 package middleware
 
 import (
+	"bytes"
+	"io"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // LandlordAuth 房东身份校验，挂在房东侧路由组上。
@@ -63,6 +68,17 @@ func AgentOrLandlordAuth() gin.HandlerFunc {
 // landlord IDs from being interpreted as IDs from sys_users.
 func AgentOrSystemAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		body, err := io.ReadAll(c.Request.Body)
+		if err == nil {
+			c.Request.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		global.GVA_LOG.Info("agent/system request",
+			zap.String("method", c.Request.Method),
+			zap.String("path", c.Request.URL.Path),
+			zap.String("query", c.Request.URL.RawQuery),
+			zap.String("body", string(body)),
+		)
+
 		if utils.GetClaimType(c) == utils.ClaimTypeLandlord {
 			response.NoAuth("请以经纪人身份登录", c)
 			c.Abort()
